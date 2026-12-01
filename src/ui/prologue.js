@@ -3,9 +3,9 @@
  */
 
 import { CHARACTERS } from '../data/characters.js';
-import { PROLOGUE_STEPS } from '../data/prologue.js?v=43';
-import { STAGES } from '../data/stages.js?v=43';
-import { collectTermIdsFromTexts } from '../data/glossary.js?v=43';
+import { PROLOGUE_STEPS } from '../data/prologue.js?v=44';
+import { STAGES } from '../data/stages.js?v=44';
+import { collectTermIdsFromTexts } from '../data/glossary.js?v=44';
 import {
   isChapter1Cleared,
   isChapter2Unlocked,
@@ -16,15 +16,17 @@ import {
   isChapter4Cleared,
   isChapter5Unlocked,
   isChapter5Cleared,
-} from '../state/storage.js?v=43';
-import { sound } from '../audio/sound.js?v=43';
+  isChapter6Unlocked,
+  isChapter6Cleared,
+} from '../state/storage.js?v=44';
+import { sound } from '../audio/sound.js?v=44';
 import {
   mountRichText,
   updateRichTextProgress,
   bindGlossaryDelegation,
   glossaryPopover,
-} from './glossaryPopover.js?v=43';
-import { EndingSceneCanvas } from './endingCanvas.js?v=43';
+} from './glossaryPopover.js?v=44';
+import { EndingSceneCanvas } from './endingCanvas.js?v=44';
 
 export class PrologueOverlay {
   constructor(
@@ -36,11 +38,13 @@ export class PrologueOverlay {
       onStartChapter3,
       onStartChapter4,
       onStartChapter5,
+      onStartChapter6,
       onReplayEnding1,
       onReplayEnding2,
       onReplayEnding3,
       onReplayEnding4,
       onReplayEnding5,
+      onReplayEnding6,
     }
   ) {
     this.root = rootEl;
@@ -50,11 +54,13 @@ export class PrologueOverlay {
     this.onStartChapter3 = onStartChapter3;
     this.onStartChapter4 = onStartChapter4;
     this.onStartChapter5 = onStartChapter5;
+    this.onStartChapter6 = onStartChapter6;
     this.onReplayEnding1 = onReplayEnding1;
     this.onReplayEnding2 = onReplayEnding2;
     this.onReplayEnding3 = onReplayEnding3;
     this.onReplayEnding4 = onReplayEnding4;
     this.onReplayEnding5 = onReplayEnding5;
+    this.onReplayEnding6 = onReplayEnding6;
 
     this.titleScreen = rootEl.querySelector('#title-screen');
     this.storyScreen = rootEl.querySelector('#prologue-story');
@@ -64,6 +70,7 @@ export class PrologueOverlay {
     this.btnChapter3 = rootEl.querySelector('#btn-title-chapter3');
     this.btnChapter4 = rootEl.querySelector('#btn-title-chapter4');
     this.btnChapter5 = rootEl.querySelector('#btn-title-chapter5');
+    this.btnChapter6 = rootEl.querySelector('#btn-title-chapter6');
     this.btnReplayPrologue = rootEl.querySelector('#btn-title-prologue');
     this.endingReplaysWrap = rootEl.querySelector('#title-ending-replays');
     this.btnReplayEnd1 = rootEl.querySelector('#btn-title-end1');
@@ -71,6 +78,7 @@ export class PrologueOverlay {
     this.btnReplayEnd3 = rootEl.querySelector('#btn-title-end3');
     this.btnReplayEnd4 = rootEl.querySelector('#btn-title-end4');
     this.btnReplayEnd5 = rootEl.querySelector('#btn-title-end5');
+    this.btnReplayEnd6 = rootEl.querySelector('#btn-title-end6');
     this.titleProgressMeta = rootEl.querySelector('#title-progress-meta');
 
     this.bgImg = rootEl.querySelector('#pro-bg');
@@ -165,6 +173,17 @@ export class PrologueOverlay {
       this.onStartChapter5?.();
     });
 
+    this.btnChapter6?.addEventListener('click', () => {
+      if (this.btnChapter6.classList.contains('locked')) {
+        sound.playSwitch(false);
+        this.onStartChapter6?.();
+        return;
+      }
+      sound.playPowerUp();
+      this.hide();
+      this.onStartChapter6?.();
+    });
+
     this.btnReplayPrologue.addEventListener('click', () => {
       sound.playPowerUp();
       this.startStory();
@@ -193,6 +212,11 @@ export class PrologueOverlay {
     this.btnReplayEnd5?.addEventListener('click', () => {
       sound.playPowerUp();
       this.onReplayEnding5?.();
+    });
+
+    this.btnReplayEnd6?.addEventListener('click', () => {
+      sound.playPowerUp();
+      this.onReplayEnding6?.();
     });
 
     this.btnSkip.addEventListener('click', (e) => {
@@ -329,18 +353,40 @@ export class PrologueOverlay {
             : '⚡ 第五章：OSカーネル中核（STAGE 55〜）';
       }
     }
+    if (this.btnChapter6) {
+      const ch6Open = isChapter6Unlocked(save);
+      const ch6Stages = STAGES.filter((s) => s.chapter === 6);
+      const clearedSet = new Set(save.clearedStages || []);
+      const anyCh6Cleared = ch6Stages.some((s) => clearedSet.has(s.id));
+      const nextCh6 = ch6Stages.find((s) => !clearedSet.has(s.id)) || ch6Stages[ch6Stages.length - 1];
+      this.btnChapter6.classList.toggle('locked', !ch6Open);
+      this.btnChapter6.setAttribute('aria-disabled', ch6Open ? 'false' : 'true');
+      if (!ch6Open) {
+        this.btnChapter6.textContent = '🔒 第六章：UNIX環境 ARK-OS（第五章クリアで解放）';
+      } else {
+        this.btnChapter6.textContent =
+          anyCh6Cleared && nextCh6
+            ? `🐚 第六章：UNIX環境 ARK-OS（STAGE ${nextCh6.code}〜）`
+            : '🐚 第六章：UNIX環境 ARK-OS（最終章・STAGE 63〜）';
+      }
+    }
     if (this.endingReplaysWrap) {
       const ch1Done = isChapter1Cleared(save);
       const ch2Done = isChapter2Cleared(save);
       const ch3Done = isChapter3Cleared(save);
       const ch4Done = isChapter4Cleared(save);
       const ch5Done = isChapter5Cleared(save);
-      this.endingReplaysWrap.classList.toggle('hidden', !ch1Done && !ch2Done && !ch3Done && !ch4Done && !ch5Done);
+      const ch6Done = isChapter6Cleared(save);
+      this.endingReplaysWrap.classList.toggle(
+        'hidden',
+        !ch1Done && !ch2Done && !ch3Done && !ch4Done && !ch5Done && !ch6Done
+      );
       this.btnReplayEnd1?.classList.toggle('hidden', !ch1Done);
       this.btnReplayEnd2?.classList.toggle('hidden', !ch2Done);
       this.btnReplayEnd3?.classList.toggle('hidden', !ch3Done);
       this.btnReplayEnd4?.classList.toggle('hidden', !ch4Done);
       this.btnReplayEnd5?.classList.toggle('hidden', !ch5Done);
+      this.btnReplayEnd6?.classList.toggle('hidden', !ch6Done);
     }
   }
 

@@ -342,7 +342,7 @@ function emitCircuitModule(modName, circuit, portTable, workingChips, { commentL
  */
 export function exportSiliconBlueprint(
   customChips = {},
-  { romCircuit = null, romRows = null, romArch = null, stageTitle = '' } = {}
+  { romCircuit = null, romRows = null, romArch = null, stageTitle = '', bankedRam = false } = {}
 ) {
   const workingChips = {};
   for (const [id, def] of Object.entries(customChips || {})) {
@@ -578,7 +578,9 @@ export function exportSiliconBlueprint(
     ...(isArk8Os
       ? [
           `// Board Silicon  : MEM_BUS8 + MMIO_DEC + TMR_IRQ + MMU_8B + 4xREG_8B (${boardSupportM.nandCount} NAND = ${boardSupportM.swCount} MOSFET + ${boardSupportM.pullCount} Pull-up Resistors)`,
-          '// Unified Memory : 256-Byte Von Neumann RAM (16x verified SRAM_16B banks, 0x00..0xEF RAM / 0xF0..0xFF MMIO)',
+          bankedRam
+            ? '// Banked Memory  : 2x 256-Byte Physical RAM Banks (Bank 0 Kernel / Bank 1 User via +1x REG_8B RAM_BANK at 0xFA = +283 NAND / +566 MOSFET -> Board Total 19,446 MOSFET)'
+            : '// Unified Memory : 256-Byte Von Neumann RAM (16x verified SRAM_16B banks, 0x00..0xEF RAM / 0xF0..0xFF MMIO; Ch.6 adds +1x REG_8B RAM_BANK at 0xFA for 2x256B Bank 0/1)',
         ]
       : []),
     `// Key Encoder    : ${encDef ? encDef.id : 'NONE'} (${stats.encNandCount} NAND = ${stats.encSwCount} MOSFET + ${stats.encPullCount} Pull-up Resistors)`,

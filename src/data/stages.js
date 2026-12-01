@@ -1,11 +1,12 @@
 /**
- * SILICON GENESIS — 67-Stage Bottom-Up Campaign (Chapter I–V / 14 Acts)
+ * SILICON GENESIS — 73-Stage Bottom-Up Campaign (Chapter I–VI / 16 Acts)
  * Every stage builds strictly from silicon physics & NAND + custom chips the player has forged.
  */
 
 import { CHAPTER3_STAGES } from './chapter3Stages.js';
 import { CHAPTER4_STAGES } from './chapter4Stages.js';
 import { CHAPTER5_STAGES } from './chapter5Stages.js';
+import { CHAPTER6_STAGES } from './chapter6Stages.js';
 
 function bits4(n) {
   const v = ((n % 16) + 16) % 16;
@@ -129,6 +130,8 @@ export const ACTS = [
   { id: 11, roman: 'ACT XI', title: '第四章：特権保護とOS対応CPU『ARK8_OS_HW』', subtitle: 'K/Uリング・割込ベクタ・16命令・OS保護実戦', color: '#ff8cb0', chapter: 4 },
   { id: 12, roman: 'ACT XII', title: '第五章：起動とメモリ管理', subtitle: 'ブート起動・呼出規約＆スタック・malloc/strdup・kalloc・sbrk・SYSCALL', color: '#45d4a8', chapter: 5 },
   { id: 13, roman: 'ACT XIII', title: '第五章：マルチタスクとカーネル中核', subtitle: 'PCB切替・タイマー割込RR・障害隔離・ARK-OS中核統合', color: '#ff7b54', chapter: 5 },
+  { id: 14, roman: 'ACT XIV', title: 'UNIXプロセスモデル', subtitle: 'RAM_BANK・fork・wait・exec', color: '#52c8ff', chapter: 6 },
+  { id: 15, roman: 'ACT XV', title: 'UNIXファイルシステム＆arksh', subtitle: 'inode・fd・永続化・最終対話シェル', color: '#ffd166', chapter: 6 },
 ];
 
 export const STAGES = [
@@ -3382,6 +3385,7 @@ export const STAGES = [
   ...CHAPTER3_STAGES,
   ...CHAPTER4_STAGES,
   ...CHAPTER5_STAGES,
+  ...CHAPTER6_STAGES,
 ];
 
 export const SANDBOX_STAGE = {

@@ -49,6 +49,7 @@ export const MMIO_PORTS = {
   EPC_REG: 0xf7,
   DISK_PTR: 0xf8,
   TRAP_CAUSE: 0xf9,
+  RAM_BANK: 0xfa,
 };
 
 export const ARK8_OS_OPCODES = {
@@ -322,6 +323,7 @@ function fmtAddrHint(imm) {
   if (imm === 0xf7) return '0xF7(EPC)';
   if (imm === 0xf8) return '0xF8(DPTR)';
   if (imm === 0xf9) return '0xF9(CAUSE)';
+  if (imm === 0xfa) return '0xFA(BANK)';
   return String(imm);
 }
 
@@ -479,6 +481,7 @@ function parseNumToken(tok) {
   if (upper === 'EPC') return MMIO_PORTS.EPC_REG;
   if (upper === 'DPTR' || upper === 'DISK_PTR') return MMIO_PORTS.DISK_PTR;
   if (upper === 'CAUSE' || upper === 'TRAP_CAUSE') return MMIO_PORTS.TRAP_CAUSE;
+  if (upper === 'BANK' || upper === 'RAM_BANK') return MMIO_PORTS.RAM_BANK;
   return NaN;
 }
 
@@ -779,12 +782,13 @@ export function compileArk8OsHardware(customChips = {}) {
   const irHiSim = compileReq('REG_8B');
   const baseSim = compileReq('REG_8B');
   const limitSim = compileReq('REG_8B');
+  const bankSim = compileReq('REG_8B'); // Chapter 6 RAM_BANK register at MMIO 0xFA (283 NAND / 566 MOSFETs)
   const asmEnc8Sim = compileReq('ASM_ENC8');
   const regEncSim = compileReq('ASM_ENC');
   const instDec16Sim = compileReq('INST_DEC16');
 
-  // Probe the player's own compiled INST_DEC16 silicon once across opcodes 0..15
-  // for zero-overhead fast stepping while preserving 100% physical decode fidelity!
+  // Probe the player's own compiled INST_DEC16 / ASM_ENC8 / ASM_ENC silicon once at compile time
+  // for zero-overhead fast stepping while preserving 100% physical decode & encoding fidelity!
   const instDec16Table = Array.from({ length: 16 }, (_, opCode) => {
     instDec16Sim.reset();
     instDec16Sim.evaluate(packBusVector(['OP[3:0]'], [opCode]));
@@ -798,6 +802,17 @@ export function compileArk8OsHardware(customChips = {}) {
       priv: outBus[8] ? 1 : 0,
     };
   });
+  const asmEnc8Table = Array.from({ length: 8 }, (_, lowIdx) => {
+    const keyVec = Array.from({ length: 8 }, (_, i) => (i === lowIdx ? 1 : 0));
+    asmEnc8Sim.reset();
+    const out = asmEnc8Sim.evaluate(keyVec).outputs;
+    return [out[0] ? 1 : 0, out[1] ? 1 : 0, out[2] ? 1 : 0, out[3] ? 1 : 0];
+  });
+  const regEncTable = Array.from({ length: 4 }, (_, idx) => {
+    regEncSim.reset();
+    const out = regEncSim.evaluate([idx === 0 ? 1 : 0, idx === 1 ? 1 : 0, idx === 2 ? 1 : 0, idx === 3 ? 1 : 0]).outputs;
+    return [out[0] ? 1 : 0, out[1] ? 1 : 0];
+  });
 
   const cpuMetrics = computeCircuitMetrics(cpuDef.circuit, workingChips);
   const boardParts = ['ARK8_OS_HW', 'MEM_BUS8', 'MMIO_DEC', 'TMR_IRQ', 'MMU_8B'];
@@ -806,7 +821,7 @@ export function compileArk8OsHardware(customChips = {}) {
     boardNandCount += computeCircuitMetrics(workingChips[id].circuit, workingChips).nandCount;
   }
   const reg8M = computeCircuitMetrics(workingChips.REG_8B.circuit, workingChips);
-  boardNandCount += reg8M.nandCount * 4; // IR_LO, IR_HI, MMU_BASE, MMU_LIMIT
+  boardNandCount += reg8M.nandCount * 4; // IR_LO, IR_HI, MMU_BASE, MMU_LIMIT (preserves Ch.4/5 boardSwCount = 18880)
 
   const boardSwCount =
     cpuSim.swCount +
@@ -823,6 +838,10 @@ export function compileArk8OsHardware(customChips = {}) {
     fetchMmuSim.pullCount +
     irLoSim.pullCount * 4;
 
+  const bankRegNandCount = reg8M.nandCount;
+  const bankRegSwCount = bankSim.swCount || reg8M.swCount;
+  const bankRegPullCount = bankSim.pullCount || reg8M.pullCount;
+
   return {
     cpuSim,
     busSim,
@@ -833,10 +852,13 @@ export function compileArk8OsHardware(customChips = {}) {
     irHiSim,
     baseSim,
     limitSim,
+    bankSim,
     asmEnc8Sim,
     regEncSim,
     instDec16Sim,
     instDec16Table,
+    asmEnc8Table,
+    regEncTable,
     metrics: cpuMetrics,
     sram16Check,
     siliconStats: {
@@ -846,9 +868,15 @@ export function compileArk8OsHardware(customChips = {}) {
       boardNandCount,
       boardSwCount,
       boardPullCount,
+      bankRegNandCount,
+      bankRegSwCount,
+      bankRegPullCount,
+      bankedBoardNandCount: boardNandCount + bankRegNandCount,
+      bankedBoardSwCount: boardSwCount + bankRegSwCount,
+      bankedBoardPullCount: boardPullCount + bankRegPullCount,
       sram16Verified: true,
       sram16SwCount: sram16Check.swCount,
-      isPhysicalSilicon: Boolean(cpuSim.isPhysicalSilicon && sram16Check.isPhysicalSilicon),
+      isPhysicalSilicon: Boolean(cpuSim.isPhysicalSilicon && bankSim.isPhysicalSilicon && sram16Check.isPhysicalSilicon),
     },
     workingChips,
   };
@@ -1001,6 +1029,8 @@ export function probeArk8OsMachineState(hw, board) {
   const savedIn = hw.cpuSim.getInputs();
   const base = hw.baseSim.getOutputBusValues()[0];
   const limit = hw.limitSim.getOutputBusValues()[0];
+  const ramBankRaw = hw.bankSim ? hw.bankSim.getOutputBusValues()[0] : 0;
+  const ramBank = board?.bankedRam ? (ramBankRaw & 1) : 0;
   const [tmrCnt, irqPin] = hw.tmrSim.getOutputBusValues();
   const regs = [0, 0, 0, 0];
 
@@ -1013,6 +1043,16 @@ export function probeArk8OsMachineState(hw, board) {
   hw.cpuSim.evaluate(savedIn);
   const out = hw.cpuSim.getOutputBusValues();
 
+  const ram0Arr = board?.ram0
+    ? Array.from(board.ram0)
+    : board?.ram
+      ? Array.from(board.ram)
+      : new Array(256).fill(0);
+  const ram1Arr = board?.ram1 ? Array.from(board.ram1) : new Array(256).fill(0);
+  const diskArr = board?.disk
+    ? Array.from(board.bankedRam ? board.disk : board.disk.slice(0, 48))
+    : new Array(board?.bankedRam ? 256 : 48).fill(0);
+
   return {
     regs,
     pc: out[3],
@@ -1023,6 +1063,9 @@ export function probeArk8OsMachineState(hw, board) {
     halt: out[9],
     base,
     limit,
+    bankedRam: Boolean(board?.bankedRam),
+    ramBank,
+    ramBankRaw,
     tmrCnt,
     tmrPeriod: board?.tmrPeriod ?? 0,
     irqPin,
@@ -1030,10 +1073,28 @@ export function probeArk8OsMachineState(hw, board) {
     trapCauseName: TRAP_CAUSE_NAMES[board?.trapCause ?? 0] || 'NONE',
     crtText: board?.crtText ?? '',
     diskPtr: board?.diskPtr ?? 0,
-    disk: board?.disk ? Array.from(board.disk.slice(0, 48)) : new Array(48).fill(0),
+    disk: diskArr,
     kbLen: board?.kbQueue?.length ?? 0,
-    ram: board?.ram ? Array.from(board.ram) : new Array(256).fill(0),
+    kbQueue: board?.kbQueue ? [...board.kbQueue] : [],
+    scheduledKeysRemaining: board?.scheduledKeys
+      ? board.scheduledKeys.slice(board.scheduledKeyIdx || 0)
+      : [],
+    ram: ram0Arr,
+    ram0: ram0Arr,
+    ram1: ram1Arr,
   };
+}
+
+function encodeArk8OsFast(part, hw) {
+  if (!hw?.asmEnc8Table || !hw?.regEncTable) return encodeArk8OsInstructionPins(part, hw);
+  const opCode = (part?.opCode ?? ARK8_OS_OPCODES[part?.op]?.opCode ?? 0) & 0x0f;
+  const op3 = (opCode >> 3) & 1;
+  const [op0, op1, op2] = hw.asmEnc8Table[opCode & 7];
+  const [rd0, rd1] = hw.regEncTable[(part?.rd ?? 0) & 3];
+  const [rs0, rs1] = hw.regEncTable[(part?.rs ?? 0) & 3];
+  const encOp = op0 | (op1 << 1) | (op2 << 2) | (op3 << 3);
+  const regNibble = rs0 | (rs1 << 1) | (rd0 << 2) | (rd1 << 3);
+  return { loByte: (part?.imm ?? 0) & 0xff, hiByte: ((encOp & 0x0f) << 4) | (regNibble & 0x0f) };
 }
 
 /**
@@ -1053,7 +1114,7 @@ export function encodeArk8OsDiskProgram(hw, diskProgram) {
     if (!spec) return;
     const part = resolveArk8OsSlot(spec);
     if (!part) return;
-    const enc = encodeArk8OsInstructionPins(part, hw);
+    const enc = encodeArk8OsFast(part, hw);
     const ba = idx * 2;
     if (ba + 1 < payloadLen) {
       payload[ba] = enc.loByte;
@@ -1061,8 +1122,8 @@ export function encodeArk8OsDiskProgram(hw, diskProgram) {
     }
   });
   if (typeof diskProgram.vdsoPc === 'number') {
-    const popEnc = encodeArk8OsInstructionPins(makeArk8OsInstruction('POP', 0, 0, 0), hw);
-    const retEnc = encodeArk8OsInstructionPins(makeArk8OsInstruction('RET', 0, 0, 0), hw);
+    const popEnc = encodeArk8OsFast(makeArk8OsInstruction('POP', 0, 0, 0), hw);
+    const retEnc = encodeArk8OsFast(makeArk8OsInstruction('RET', 0, 0, 0), hw);
     const ba0 = diskProgram.vdsoPc * 2;
     if (ba0 + 3 < payloadLen) {
       payload[ba0] = popEnc.loByte;
@@ -1081,51 +1142,128 @@ export function encodeArk8OsDiskProgram(hw, diskProgram) {
 }
 
 /**
- * Creates & hardware-resets a Chapter 4/5 Motherboard instance (Unified 256B RAM,
- * Text CRT, Keyboard, Disk, Timer, MMU Base/Limit, IR_LO/IR_HI, ARK8_OS_HW).
+ * Builds a structured 256-byte Chapter 6 UNIX Mini-FS Disk Image:
+ *   0x00..0x1F: Directory (8 × 4B entries: [c0, c1, c2, inodeId], 0 = end sentinel)
+ *   0x20..0x3F: Inode Table at 32 + id*4 ([used, type(1=file,2=exec), size, blockAddr])
+ *   0x40..0x7F: File Data Blocks
+ *   0x80..0xFF: Compiled Executable Binaries (1B length header + 16-bit instructions)
+ */
+export function buildArk8OsDiskImage(hw, diskFs = {}) {
+  const disk = new Uint8Array(256);
+  if (Array.isArray(diskFs.dirEntries)) {
+    diskFs.dirEntries.forEach((ent, idx) => {
+      const off = idx * 4;
+      if (off + 3 >= 0x20) return;
+      const name = String(ent.name || '').padEnd(3, '\0');
+      disk[off] = name.charCodeAt(0) & 0xff;
+      disk[off + 1] = name.charCodeAt(1) & 0xff;
+      disk[off + 2] = name.charCodeAt(2) & 0xff;
+      disk[off + 3] = (ent.inodeId ?? 0) & 0xff;
+    });
+  }
+  if (Array.isArray(diskFs.inodes)) {
+    for (const ino of diskFs.inodes) {
+      const off = (0x20 + ((ino.id ?? 0) & 7) * 4) & 0xff;
+      disk[off] = (ino.used ?? 1) & 0xff;
+      disk[off + 1] = (ino.type ?? 1) & 0xff;
+      disk[off + 2] = (ino.size ?? 0) & 0xff;
+      disk[off + 3] = (ino.blockAddr ?? 0) & 0xff;
+    }
+  }
+  if (Array.isArray(diskFs.dataBlocks)) {
+    for (const blk of diskFs.dataBlocks) {
+      const base = (blk.addr ?? 0x40) & 0xff;
+      if (typeof blk.text === 'string') {
+        for (let i = 0; i < blk.text.length && base + i < 256; i++) {
+          disk[base + i] = blk.text.charCodeAt(i) & 0xff;
+        }
+      } else if (Array.isArray(blk.bytes) || blk.bytes instanceof Uint8Array) {
+        for (let i = 0; i < blk.bytes.length && base + i < 256; i++) {
+          disk[base + i] = Number(blk.bytes[i]) & 0xff;
+        }
+      }
+    }
+  }
+  if (Array.isArray(diskFs.binaries)) {
+    for (const bin of diskFs.binaries) {
+      const base = (bin.addr ?? 0x80) & 0xff;
+      const enc = encodeArk8OsDiskProgram(hw, bin);
+      for (let i = 0; i < enc.length && base + i < 256; i++) {
+        disk[base + i] = enc[i] & 0xff;
+      }
+    }
+  }
+  return disk;
+}
+
+/**
+ * Creates & hardware-resets a Chapter 4/5/6 Motherboard instance (Unified 256B RAM or
+ * Chapter 6 Dual-Bank 2×256B RAM via `bankSim` REG_8B at 0xFA, Text CRT, Keyboard,
+ * Disk, Timer, MMU Base/Limit, IR_LO/IR_HI, ARK8_OS_HW).
  */
 export function resetArk8OsHardware(hw, options = {}) {
   const {
     rowMap = null,
     kernelLib = null,
     initialRam = null,
+    initialUserRam = null,
     userProgram = null,
     userPrograms = null,
     diskProgram = null,
+    diskFs = null,
     initialDisk = null,
     initialKeys = null,
+    scheduledKeys = null,
     bootRom = null,
     bootEn = false,
+    bankedRam = false,
   } = options;
 
-  hw.cpuSim.reset();
-  hw.busSim.reset();
-  hw.mmioSim.reset();
-  hw.tmrSim.reset();
-  hw.fetchMmuSim.reset();
-  hw.irLoSim.reset();
-  hw.irHiSim.reset();
-  hw.baseSim.reset();
-  hw.limitSim.reset();
+  // On first reset of a compiled hw instance, zero all netlist slots; on subsequent resets
+  // of the same hw instance, pulse real hardware RST=1 pins on every chip (~10ms faster!).
+  if (!hw._hasBeenReset) {
+    hw.cpuSim.reset();
+    hw.busSim.reset();
+    hw.mmioSim.reset();
+    hw.tmrSim.reset();
+    hw.fetchMmuSim.reset();
+    hw.irLoSim.reset();
+    hw.irHiSim.reset();
+    hw.baseSim.reset();
+    hw.limitSim.reset();
+    if (hw.bankSim) hw.bankSim.reset();
+    hw._hasBeenReset = true;
+  }
 
-  clockReg8(hw.irLoSim, 0, 0, 1);
-  clockReg8(hw.irHiSim, 0, 0, 1);
-  clockReg8(hw.baseSim, 0, 0, 1);
-  clockReg8(hw.limitSim, 0, 0, 1);
-  clockTimer(hw.tmrSim, 0, 0, 1);
+  _clockRegFast(hw.irLoSim, 0, 0, 1);
+  _clockRegFast(hw.irHiSim, 0, 0, 1);
+  _clockRegFast(hw.baseSim, 0, 0, 1);
+  _clockRegFast(hw.limitSim, 0, 0, 1);
+  if (hw.bankSim) _clockRegFast(hw.bankSim, 0, 0, 1); // RAM_BANK resets to 0!
+  _clockTmrFast(hw.tmrSim, 0, 0, 1);
 
   // Synchronous Hardware RST pulse on ARK8_OS_HW (PC=0, SP=0xF0, EPC=0, K_MODE=1, R0..R3=0)
-  evalCpu(hw, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0);
-  evalCpu(hw, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
-  evalCpu(hw, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+  hw.cpuSim.evaluate(_packCpuFast(0, 0, 0, 0, 0, 0, 0, 0, 1, 0));
+  hw.cpuSim.evaluate(_packCpuFast(0, 0, 0, 0, 0, 0, 0, 0, 1, 1));
+  hw.cpuSim.evaluate(_packCpuFast(0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+  hw._lastRdata = 0;
 
-  const ram = new Uint8Array(256);
-  // 1. Seed initial RAM bytes (e.g. strings, PCBs, allocator bitmap, heap BRK)
+  const isBanked = Boolean(bankedRam);
+  const ram0 = new Uint8Array(256);
+  const ram1 = new Uint8Array(256);
+
+  // 1. Seed initial Kernel Bank 0 RAM bytes (and optional Bank 1 User RAM bytes)
   if (initialRam && typeof initialRam === 'object') {
     for (const [addrStr, val] of Object.entries(initialRam)) {
-      ram[Number(addrStr) & 0xff] = Number(val) & 0xff;
+      ram0[Number(addrStr) & 0xff] = Number(val) & 0xff;
     }
   }
+  if (initialUserRam && typeof initialUserRam === 'object') {
+    for (const [addrStr, val] of Object.entries(initialUserRam)) {
+      ram1[Number(addrStr) & 0xff] = Number(val) & 0xff;
+    }
+  }
+  const targetUserRam = isBanked ? ram1 : ram0;
   const loadUserSandbox = (up) => {
     if (!up || !Array.isArray(up.instructions)) return;
     const baseAddr = (up.baseAddr ?? 0x40) & 0xff;
@@ -1133,19 +1271,29 @@ export function resetArk8OsHardware(hw, options = {}) {
       if (!spec) return;
       const part = resolveArk8OsSlot(spec);
       if (!part) return;
-      const enc = encodeArk8OsInstructionPins(part, hw);
+      const enc = encodeArk8OsFast(part, hw);
       const ba = (baseAddr + idx * 2) & 0xff;
-      ram[ba] = enc.loByte;
-      ram[(ba + 1) & 0xff] = enc.hiByte;
+      targetUserRam[ba] = enc.loByte;
+      targetUserRam[(ba + 1) & 0xff] = enc.hiByte;
     });
+    if (up.dataBytes && typeof up.dataBytes === 'object') {
+      for (const [offStr, val] of Object.entries(up.dataBytes)) {
+        targetUserRam[(baseAddr + Number(offStr)) & 0xff] = Number(val) & 0xff;
+      }
+    }
     if (typeof up.vdsoPc === 'number') {
-      const popEnc = encodeArk8OsInstructionPins(makeArk8OsInstruction('POP', 0, 0, 0), hw);
-      const retEnc = encodeArk8OsInstructionPins(makeArk8OsInstruction('RET', 0, 0, 0), hw);
+      const popEnc = encodeArk8OsFast(makeArk8OsInstruction('POP', 0, 0, 0), hw);
+      const retEnc = encodeArk8OsFast(makeArk8OsInstruction('RET', 0, 0, 0), hw);
       const ba0 = (baseAddr + up.vdsoPc * 2) & 0xff;
-      ram[ba0] = popEnc.loByte;
-      ram[(ba0 + 1) & 0xff] = popEnc.hiByte;
-      ram[(ba0 + 2) & 0xff] = retEnc.loByte;
-      ram[(ba0 + 3) & 0xff] = retEnc.hiByte;
+      if (up.vdsoRetOnly) {
+        targetUserRam[ba0] = retEnc.loByte;
+        targetUserRam[(ba0 + 1) & 0xff] = retEnc.hiByte;
+      } else {
+        targetUserRam[ba0] = popEnc.loByte;
+        targetUserRam[(ba0 + 1) & 0xff] = popEnc.hiByte;
+        targetUserRam[(ba0 + 2) & 0xff] = retEnc.loByte;
+        targetUserRam[(ba0 + 3) & 0xff] = retEnc.hiByte;
+      }
     }
   };
   // 2. Encode & load optional pre-loaded User Sandbox binary / binaries via ASM_ENC8 + ASM_ENC!
@@ -1153,45 +1301,44 @@ export function resetArk8OsHardware(hw, options = {}) {
   if (Array.isArray(userPrograms)) {
     for (const up of userPrograms) loadUserSandbox(up);
   }
-  // 3. Encode & load optional pre-built Kernel helper library (real instructions in RAM)
+  // 3. Encode & load optional pre-built Kernel helper library (real instructions in Bank 0 RAM)
   const instMap = new Map();
   if (Array.isArray(kernelLib)) {
     for (const entry of kernelLib) {
       if (!entry || entry.addr < 0 || entry.addr > 127) continue;
       const part = resolveArk8OsSlot(entry.part);
       if (!part) continue;
-      const enc = encodeArk8OsInstructionPins(part, hw);
+      const enc = encodeArk8OsFast(part, hw);
       const ba = (entry.addr << 1) & 0xff;
-      ram[ba] = enc.loByte;
-      ram[(ba + 1) & 0xff] = enc.hiByte;
+      ram0[ba] = enc.loByte;
+      ram0[(ba + 1) & 0xff] = enc.hiByte;
       instMap.set(ba, part);
     }
   }
-  // 4. Encode & load Kernel / main program rows into Unified 256B RAM via ASM_ENC8 + ASM_ENC!
+  // 4. Encode & load Kernel / main program rows into Bank 0 RAM via ASM_ENC8 + ASM_ENC!
   if (rowMap instanceof Map) {
     for (const [addr, entry] of rowMap.entries()) {
       if (!entry?.part || addr < 0 || addr > 127) continue;
-      const enc = encodeArk8OsInstructionPins(entry.part, hw);
+      const enc = encodeArk8OsFast(entry.part, hw);
       const ba = (addr << 1) & 0xff;
-      ram[ba] = enc.loByte;
-      ram[(ba + 1) & 0xff] = enc.hiByte;
+      ram0[ba] = enc.loByte;
+      ram0[(ba + 1) & 0xff] = enc.hiByte;
       instMap.set(ba, entry.part);
     }
   }
 
-  const disk = new Uint8Array(256);
-  const effectiveDisk =
-    initialDisk !== null && initialDisk !== undefined
-      ? initialDisk
-      : diskProgram
-        ? encodeArk8OsDiskProgram(hw, diskProgram)
-        : null;
-  if (effectiveDisk) {
-    if (typeof effectiveDisk === 'string') {
-      for (let i = 0; i < Math.min(256, effectiveDisk.length); i++) disk[i] = effectiveDisk.charCodeAt(i) & 0xff;
-    } else if (Array.isArray(effectiveDisk) || effectiveDisk instanceof Uint8Array) {
-      for (let i = 0; i < Math.min(256, effectiveDisk.length); i++) disk[i] = Number(effectiveDisk[i]) & 0xff;
+  let disk = new Uint8Array(256);
+  if (initialDisk !== null && initialDisk !== undefined) {
+    if (typeof initialDisk === 'string') {
+      for (let i = 0; i < Math.min(256, initialDisk.length); i++) disk[i] = initialDisk.charCodeAt(i) & 0xff;
+    } else if (Array.isArray(initialDisk) || initialDisk instanceof Uint8Array) {
+      for (let i = 0; i < Math.min(256, initialDisk.length); i++) disk[i] = Number(initialDisk[i]) & 0xff;
     }
+  } else if (diskFs) {
+    disk = buildArk8OsDiskImage(hw, diskFs);
+  } else if (diskProgram) {
+    const enc = encodeArk8OsDiskProgram(hw, diskProgram);
+    for (let i = 0; i < Math.min(256, enc.length); i++) disk[i] = enc[i] & 0xff;
   }
 
   const kbQueue = [];
@@ -1200,6 +1347,15 @@ export function resetArk8OsHardware(hw, options = {}) {
   } else if (Array.isArray(initialKeys)) {
     for (const k of initialKeys) kbQueue.push(Number(k) & 0xff);
   }
+
+  const normalizedScheduled = Array.isArray(scheduledKeys)
+    ? scheduledKeys
+        .map((e) => ({
+          cycle: Math.max(0, Math.trunc(Number(e.cycle) || 0)),
+          key: typeof e.key === 'string' ? e.key.charCodeAt(0) & 0xff : Number(e.key) & 0xff,
+        }))
+        .sort((a, b) => a.cycle - b.cycle)
+    : [];
 
   const bootRomBuf = new Uint8Array(16);
   if (bootRom && (Array.isArray(bootRom) || bootRom instanceof Uint8Array)) {
@@ -1212,12 +1368,22 @@ export function resetArk8OsHardware(hw, options = {}) {
       ? (userPrograms[0].baseAddr ?? 0x80) & 0xff
       : null;
 
+  const ramWriters0 = new Array(256).fill(null);
+  const ramWriters1 = new Array(256).fill(null);
+
   const board = {
-    ram,
-    ramWriters: new Array(256).fill(null),
+    bankedRam: isBanked,
+    ram: ram0,
+    ram0,
+    ram1,
+    ramWriters: ramWriters0,
+    ramWriters0,
+    ramWriters1,
     disk,
     diskPtr: 0,
     kbQueue,
+    scheduledKeys: normalizedScheduled,
+    scheduledKeyIdx: 0,
     bootRom: bootRomBuf,
     bootEn: Boolean(bootEn),
     tmrPeriod: 0,
@@ -1231,14 +1397,18 @@ export function resetArk8OsHardware(hw, options = {}) {
 }
 
 /**
- * Looks up the latest RAM write record at or before `maxStepIdx` for `addr` (0..255).
+ * Looks up the latest RAM write record at or before `maxStepIdx` for `addr` (0..255)
+ * on the specified RAM bank (`bank = 0` Bank 0 / legacy Unified RAM, `bank = 1` User Bank 1).
  */
-export function getRamWriterAtStep(ramWriteLog, addr, maxStepIdx = Infinity) {
+export function getRamWriterAtStep(ramWriteLog, addr, maxStepIdx = Infinity, bank = 0) {
   if (!Array.isArray(ramWriteLog) || ramWriteLog.length === 0) return null;
   const target = addr & 0xff;
+  const targetBank = bank ? 1 : 0;
   for (let i = ramWriteLog.length - 1; i >= 0; i--) {
     const entry = ramWriteLog[i];
-    if (entry.stepIdx <= maxStepIdx && entry.addr === target) return entry;
+    if (entry.stepIdx <= maxStepIdx && entry.addr === target && ((entry.bank ?? 0) === targetBank)) {
+      return entry;
+    }
   }
   return null;
 }
@@ -1257,8 +1427,21 @@ function computeChangedRegs(before, after) {
  * Pass `prevState` (the previous cycle's `after` state) to avoid a redundant pre-cycle JTAG boundary scan.
  */
 export function stepArk8OsHardwareCycle(hw, board, stepIdx = 0, prevState = null) {
+  // Deliver any scheduled hardware keyboard arrivals for this cycle
+  if (Array.isArray(board?.scheduledKeys)) {
+    while (
+      (board.scheduledKeyIdx || 0) < board.scheduledKeys.length &&
+      board.scheduledKeys[board.scheduledKeyIdx || 0].cycle <= stepIdx
+    ) {
+      board.kbQueue.push(board.scheduledKeys[board.scheduledKeyIdx || 0].key);
+      board.scheduledKeyIdx = (board.scheduledKeyIdx || 0) + 1;
+    }
+  }
+
   const before = prevState || probeArk8OsMachineState(hw, board);
   const { pc: pcBefore, kMode: kBefore, base, limit, tmrCnt, irqPin } = before;
+  const bankVal = hw.bankSim ? hw.bankSim.getOutputBusValues()[0] : 0;
+  const ramBankBit = board.bankedRam ? (bankVal & 1) : 0;
   let unstable = false;
 
   // Phase 0: Instruction-boundary Timer IRQ check (masked inside PRIV_CTRL when K=1!)
@@ -1295,12 +1478,15 @@ export function stepArk8OsHardwareCycle(hw, board, stepIdx = 0, prevState = null
   }
 
   // Phase T0 (FETCH_LO) & Phase T1 (FETCH_HI): real MMU_8B + MEM_BUS8 + REG_8B×2!
+  // Physical 1-bit Fetch MUX when bankedRam=true: K_MODE === 1 ? ram0 : ram1
+  const fetchBank = !board.bankedRam || kBefore === 1 ? (board.ram0 || board.ram) : board.ram1;
+
   const vaLo = (pcBefore << 1) & 0xff;
   const fmLo = hw.fetchMmuSim.evaluate(packBusVector(MMU_IN_PINS, [vaLo, base, limit, kBefore, 1]));
   const [paLo, fltLo, mmioFetchLo] = hw.fetchMmuSim.getOutputBusValues();
   const bsLo = hw.busSim.evaluate(packBusVector(BUS_IN_PINS, [paLo, 0, 0, board.bootEn ? 1 : 0, 0]));
   const [bAddrLo, romEnLo] = hw.busSim.getOutputBusValues();
-  const rawLo = romEnLo ? board.bootRom[bAddrLo & 0x0f] : board.ram[bAddrLo];
+  const rawLo = romEnLo ? board.bootRom[bAddrLo & 0x0f] : fetchBank[bAddrLo];
   const irLoRes = clockReg8(hw.irLoSim, rawLo, 1, 0);
 
   const vaHi = ((pcBefore << 1) | 1) & 0xff;
@@ -1308,7 +1494,7 @@ export function stepArk8OsHardwareCycle(hw, board, stepIdx = 0, prevState = null
   const [paHi, fltHi, mmioFetchHi] = hw.fetchMmuSim.getOutputBusValues();
   const bsHi = hw.busSim.evaluate(packBusVector(BUS_IN_PINS, [paHi, 0, 0, board.bootEn ? 1 : 0, 0]));
   const [bAddrHi, romEnHi] = hw.busSim.getOutputBusValues();
-  const rawHi = romEnHi ? board.bootRom[bAddrHi & 0x0f] : board.ram[bAddrHi];
+  const rawHi = romEnHi ? board.bootRom[bAddrHi & 0x0f] : fetchBank[bAddrHi];
   const irHiRes = clockReg8(hw.irHiSim, rawHi, 1, 0);
 
   if (fmLo.unstable || fmHi.unstable || bsLo.unstable || bsHi.unstable || irLoRes.unstable || irHiRes.unstable) {
@@ -1357,9 +1543,6 @@ export function stepArk8OsHardwareCycle(hw, board, stepIdx = 0, prevState = null
   const opName = ARK8_OS_OP_ORDER[op] || 'LDI';
   const part = makeArk8OsInstruction(opName, rd, rs, imm);
 
-  // Stop gracefully if Kernel fetches blank uninitialized memory (0x0000 after end of user program)?
-  // Note: 0x0000 is `LDI R0, 0`, which is a valid instruction; programs terminate explicitly via `HALT` or `maxCycles`!
-
   // Phase T2 (EXEC): Pre-edge combinational address & MMIO resolution
   let pre = evalCpu(hw, op, reg, imm, 0, base, limit, 0, 0, 0, 0);
   if (pre.unstable) unstable = true;
@@ -1371,7 +1554,18 @@ export function stepArk8OsHardwareCycle(hw, board, stepIdx = 0, prevState = null
   if (bsExec.unstable || mmExec.unstable) unstable = true;
 
   const kPre0 = pre.bus[7];
-  let rdata = romEn ? board.bootRom[bAddr & 0x0f] : board.ram[bAddr];
+  // Physical 1-bit Data MUX when bankedRam=true: User -> ram1; Kernel -> (bankSim.Q & 1) ? ram1 : ram0
+  const ram0Ref = board.ram0 || board.ram;
+  const dataBank = !board.bankedRam
+    ? ram0Ref
+    : kPre0 === 0
+      ? board.ram1
+      : ramBankBit
+        ? board.ram1
+        : ram0Ref;
+  const dataBankIdx = dataBank === board.ram1 ? 1 : 0;
+
+  let rdata = romEn ? board.bootRom[bAddr & 0x0f] : dataBank[bAddr];
   if (mmioEn && kPre0) {
     if (crtSel) rdata = board.crtText.length & 0xff;
     else if (kbSel) rdata = board.kbQueue.length > 0 ? board.kbQueue[0] : 0;
@@ -1383,6 +1577,7 @@ export function stepArk8OsHardwareCycle(hw, board, stepIdx = 0, prevState = null
     else if (bAddr === MMIO_PORTS.EPC_REG) rdata = pre.bus[5];
     else if (bAddr === MMIO_PORTS.DISK_PTR) rdata = board.diskPtr & 0xff;
     else if (bAddr === MMIO_PORTS.TRAP_CAUSE) rdata = board.trapCause & 0xff;
+    else if (bAddr === MMIO_PORTS.RAM_BANK) rdata = bankVal & 0xff;
   }
 
   const spLd = mmioEn && kPre0 && devWe && bAddr === MMIO_PORTS.SP_REG ? 1 : 0;
@@ -1406,7 +1601,6 @@ export function stepArk8OsHardwareCycle(hw, board, stepIdx = 0, prevState = null
       trapEvent = 'SYSCALL';
       board.trapCause = TRAP_CAUSE.SYSCALL;
     } else if (kPre === 0 && (dec.priv || (mmioEn && dec.memOp))) {
-      // Check whether MMU also faulted (e.g. User STOR [0xF0] exceeds LIMIT)
       trapEvent = dec.priv ? 'PRIV_FAULT' : 'MMU_FAULT';
       board.trapCause = dec.priv ? TRAP_CAUSE.PRIV_FAULT : TRAP_CAUSE.MMU_FAULT;
       blockedAttack = Boolean(dec.memWe || dec.priv);
@@ -1417,17 +1611,18 @@ export function stepArk8OsHardwareCycle(hw, board, stepIdx = 0, prevState = null
     }
   }
 
-  // Synchronous Unified RAM & MMIO Peripheral Writes (STRICTLY gated by memWePre && !trapPre!)
+  // Synchronous Unified/Banked RAM & MMIO Peripheral Writes (STRICTLY gated by memWePre && !trapPre!)
   let crtAppended = '';
   let memWrite = null;
   let reloadedTimer = false;
   if (memWePre && !trapPre) {
     if (ramWe) {
       const valByte = wdataPre & 0xff;
-      board.ram[bAddr] = valByte;
+      dataBank[bAddr] = valByte;
       const writerInfo = {
         stepIdx,
         addr: bAddr,
+        bank: dataBankIdx,
         pc: pcBefore,
         op: part.op,
         name: part.name,
@@ -1436,7 +1631,12 @@ export function stepArk8OsHardwareCycle(hw, board, stepIdx = 0, prevState = null
         base,
         region: 'RAM',
       };
-      if (board.ramWriters) board.ramWriters[bAddr] = writerInfo;
+      if (dataBankIdx === 1) {
+        if (board.ramWriters1) board.ramWriters1[bAddr] = writerInfo;
+      } else {
+        if (board.ramWriters0) board.ramWriters0[bAddr] = writerInfo;
+        else if (board.ramWriters) board.ramWriters[bAddr] = writerInfo;
+      }
       memWrite = writerInfo;
     } else if (mmioEn && kPre && devWe) {
       memWrite = { addr: bAddr, val: wdataPre & 0xff, region: 'MMIO' };
@@ -1460,6 +1660,9 @@ export function stepArk8OsHardwareCycle(hw, board, stepIdx = 0, prevState = null
         if (lr.unstable) unstable = true;
       } else if (bAddr === MMIO_PORTS.DISK_PTR) {
         board.diskPtr = wdataPre & 0xff;
+      } else if (bAddr === MMIO_PORTS.RAM_BANK && hw.bankSim) {
+        const bkr = clockReg8(hw.bankSim, wdataPre, 1, 0);
+        if (bkr.unstable) unstable = true;
       }
     }
   }
@@ -1493,6 +1696,7 @@ export function stepArk8OsHardwareCycle(hw, board, stepIdx = 0, prevState = null
     pcAfter: after.pc,
     physFetchAddr: bAddrLo,
     paExec: paPre,
+    ramBankBit,
     part,
     dec,
     before,
@@ -1587,12 +1791,25 @@ function _clockTmrFast(tmrSim, period, load, rst) {
  * netlists (identical silicon execution to `stepArk8OsHardwareCycle`), omitting only redundant
  * per-cycle JTAG register boundary scans & trace object allocations for headless anti-cheat runs!
  */
-export function stepArk8OsHardwareCycleFast(hw, board) {
+export function stepArk8OsHardwareCycleFast(hw, board, stepIdx = 0) {
+  // Deliver any scheduled hardware keyboard arrivals for this cycle
+  if (Array.isArray(board?.scheduledKeys)) {
+    while (
+      (board.scheduledKeyIdx || 0) < board.scheduledKeys.length &&
+      board.scheduledKeys[board.scheduledKeyIdx || 0].cycle <= stepIdx
+    ) {
+      board.kbQueue.push(board.scheduledKeys[board.scheduledKeyIdx || 0].key);
+      board.scheduledKeyIdx = (board.scheduledKeyIdx || 0) + 1;
+    }
+  }
+
   const outNow = hw.cpuSim.getOutputBusValues();
   const pcBefore = outNow[3];
   const kBefore = outNow[7];
   const base = hw.baseSim.getOutputBusValues()[0];
   const limit = hw.limitSim.getOutputBusValues()[0];
+  const bankVal = hw.bankSim ? hw.bankSim.getOutputBusValues()[0] : 0;
+  const ramBankBit = board.bankedRam ? (bankVal & 1) : 0;
   const [tmrCnt, irqPin] = hw.tmrSim.getOutputBusValues();
   let unstable = false;
 
@@ -1603,15 +1820,19 @@ export function stepArk8OsHardwareCycleFast(hw, board) {
     const tr = _clockTmrFast(hw.tmrSim, board.tmrPeriod, 0, 0);
     unstable = Boolean(r0.unstable || r1.unstable || r2.unstable || tr.unstable);
     board.trapCause = TRAP_CAUSE.IRQ;
-    return { pcBefore, kBefore, base, spAfter: hw.cpuSim.getOutputBusValues()[4], op: -1, trapEvent: 'IRQ', blockedAttack: false, memWrite: null, haltFlag: false, unstable };
+    return { pcBefore, kBefore, base, ramBankBit, spAfter: hw.cpuSim.getOutputBusValues()[4], op: -1, trapEvent: 'IRQ', blockedAttack: false, memWrite: null, haltFlag: false, unstable };
   }
+
+  // Physical 1-bit Fetch MUX when bankedRam=true: K_MODE === 1 ? ram0 : ram1
+  const ram0Ref = board.ram0 || board.ram;
+  const fetchBank = !board.bankedRam || kBefore === 1 ? ram0Ref : board.ram1;
 
   const vaLo = (pcBefore << 1) & 0xff;
   const fmLo = hw.fetchMmuSim.evaluate(_packMmuFast(vaLo, base, limit, kBefore, 1));
   const [paLo, fltLo, mmioFetchLo] = hw.fetchMmuSim.getOutputBusValues();
   const bsLo = hw.busSim.evaluate(_packBusFast(paLo, 0, 0, board.bootEn ? 1 : 0, 0));
   const [bAddrLo, romEnLo] = hw.busSim.getOutputBusValues();
-  const rawLo = romEnLo ? board.bootRom[bAddrLo & 0x0f] : board.ram[bAddrLo];
+  const rawLo = romEnLo ? board.bootRom[bAddrLo & 0x0f] : fetchBank[bAddrLo];
   const irLoRes = _clockRegFast(hw.irLoSim, rawLo, 1, 0);
 
   const vaHi = ((pcBefore << 1) | 1) & 0xff;
@@ -1619,7 +1840,7 @@ export function stepArk8OsHardwareCycleFast(hw, board) {
   const [paHi, fltHi, mmioFetchHi] = hw.fetchMmuSim.getOutputBusValues();
   const bsHi = hw.busSim.evaluate(_packBusFast(paHi, 0, 0, board.bootEn ? 1 : 0, 0));
   const [bAddrHi, romEnHi] = hw.busSim.getOutputBusValues();
-  const rawHi = romEnHi ? board.bootRom[bAddrHi & 0x0f] : board.ram[bAddrHi];
+  const rawHi = romEnHi ? board.bootRom[bAddrHi & 0x0f] : fetchBank[bAddrHi];
   const irHiRes = _clockRegFast(hw.irHiSim, rawHi, 1, 0);
 
   if (fmLo.unstable || fmHi.unstable || bsLo.unstable || bsHi.unstable || irLoRes.unstable || irHiRes.unstable) {
@@ -1632,7 +1853,7 @@ export function stepArk8OsHardwareCycleFast(hw, board) {
     const r2 = hw.cpuSim.evaluate(_packCpuFast(0, 0, 0, 0, base, limit, 0, 0, 0, 0));
     if (r0.unstable || r1.unstable || r2.unstable) unstable = true;
     board.trapCause = TRAP_CAUSE.MMU_FAULT;
-    return { pcBefore, kBefore, base, spAfter: hw.cpuSim.getOutputBusValues()[4], op: -2, trapEvent: 'MMU_FAULT', blockedAttack: true, memWrite: null, haltFlag: false, unstable };
+    return { pcBefore, kBefore, base, ramBankBit, spAfter: hw.cpuSim.getOutputBusValues()[4], op: -2, trapEvent: 'MMU_FAULT', blockedAttack: true, memWrite: null, haltFlag: false, unstable };
   }
 
   const loByte = irLoRes.val & 0xff;
@@ -1641,7 +1862,9 @@ export function stepArk8OsHardwareCycleFast(hw, board) {
   const reg = hiByte & 0x0f;
   const imm = loByte;
 
-  const rPre0 = hw.cpuSim.evaluate(_packCpuFast(op, reg, imm, 0, base, limit, 0, 0, 0, 0));
+  // Preserve CMOS data-bus hold value across rPre0 to eliminate spurious rdata->0->rdata toggling
+  const holdRdata = (hw._lastRdata ?? 0) & 0xff;
+  const rPre0 = hw.cpuSim.evaluate(_packCpuFast(op, reg, imm, holdRdata, base, limit, 0, 0, 0, 0));
   if (rPre0.unstable) unstable = true;
   const pre0Bus = hw.cpuSim.getOutputBusValues();
 
@@ -1652,7 +1875,17 @@ export function stepArk8OsHardwareCycleFast(hw, board) {
   if (bsExec.unstable || mmExec.unstable) unstable = true;
 
   const kPre0 = pre0Bus[7];
-  let rdata = romEn ? board.bootRom[bAddr & 0x0f] : board.ram[bAddr];
+  // Physical 1-bit Data MUX when bankedRam=true: User -> ram1; Kernel -> (bankSim.Q & 1) ? ram1 : ram0
+  const dataBank = !board.bankedRam
+    ? ram0Ref
+    : kPre0 === 0
+      ? board.ram1
+      : ramBankBit
+        ? board.ram1
+        : ram0Ref;
+  const dataBankIdx = dataBank === board.ram1 ? 1 : 0;
+
+  let rdata = romEn ? board.bootRom[bAddr & 0x0f] : dataBank[bAddr];
   if (mmioEn && kPre0) {
     if (crtSel) rdata = board.crtText.length & 0xff;
     else if (kbSel) rdata = board.kbQueue.length > 0 ? board.kbQueue[0] : 0;
@@ -1664,16 +1897,24 @@ export function stepArk8OsHardwareCycleFast(hw, board) {
     else if (bAddr === MMIO_PORTS.EPC_REG) rdata = pre0Bus[5];
     else if (bAddr === MMIO_PORTS.DISK_PTR) rdata = board.diskPtr & 0xff;
     else if (bAddr === MMIO_PORTS.TRAP_CAUSE) rdata = board.trapCause & 0xff;
+    else if (bAddr === MMIO_PORTS.RAM_BANK) rdata = bankVal & 0xff;
   }
 
   const spLd = mmioEn && kPre0 && devWe && bAddr === MMIO_PORTS.SP_REG ? 1 : 0;
-  const rPre = hw.cpuSim.evaluate(_packCpuFast(op, reg, imm, rdata, base, limit, 0, spLd, 0, 0));
-  const [, , wdataPre, , , , memWePre, kPre, trapPre, haltPre] = hw.cpuSim.getOutputBusValues();
-  const rise = hw.cpuSim.evaluate(_packCpuFast(op, reg, imm, rdata, base, limit, 0, spLd, 0, 1));
-  const fall = hw.cpuSim.evaluate(_packCpuFast(op, reg, imm, rdata, base, limit, 0, 0, 0, 0));
-  if (rPre.unstable || rise.unstable || fall.unstable) unstable = true;
-
   const decEntry = hw.instDec16Table?.[op] || { wd1: 0, memWe: 0, memOp: 0, priv: 0 };
+  const needsRdata = Boolean(decEntry.wd1 || op === 9 || spLd);
+  const effRdata = needsRdata ? (rdata & 0xff) : holdRdata;
+  hw._lastRdata = effRdata;
+  let preBus = pre0Bus;
+  if (effRdata !== holdRdata || spLd !== 0) {
+    const rPre = hw.cpuSim.evaluate(_packCpuFast(op, reg, imm, effRdata, base, limit, 0, spLd, 0, 0));
+    if (rPre.unstable) unstable = true;
+    preBus = hw.cpuSim.getOutputBusValues();
+  }
+  const [, , wdataPre, , , , memWePre, kPre, trapPre, haltPre] = preBus;
+  const rise = hw.cpuSim.evaluate(_packCpuFast(op, reg, imm, effRdata, base, limit, 0, spLd, 0, 1));
+  const fall = hw.cpuSim.evaluate(_packCpuFast(op, reg, imm, effRdata, base, limit, 0, 0, 0, 0));
+  if (rise.unstable || fall.unstable) unstable = true;
 
   let trapEvent = null;
   let blockedAttack = false;
@@ -1696,8 +1937,8 @@ export function stepArk8OsHardwareCycleFast(hw, board) {
   let reloadedTimer = false;
   if (memWePre && !trapPre) {
     if (ramWe) {
-      board.ram[bAddr] = wdataPre & 0xff;
-      memWrite = { addr: bAddr, val: wdataPre & 0xff, region: 'RAM' };
+      dataBank[bAddr] = wdataPre & 0xff;
+      memWrite = { addr: bAddr, val: wdataPre & 0xff, bank: dataBankIdx, region: 'RAM' };
     } else if (mmioEn && kPre && devWe) {
       memWrite = { addr: bAddr, val: wdataPre & 0xff, region: 'MMIO' };
       if (crtSel) {
@@ -1719,6 +1960,9 @@ export function stepArk8OsHardwareCycleFast(hw, board) {
         if (lr.unstable) unstable = true;
       } else if (bAddr === MMIO_PORTS.DISK_PTR) {
         board.diskPtr = wdataPre & 0xff;
+      } else if (bAddr === MMIO_PORTS.RAM_BANK && hw.bankSim) {
+        const bkr = _clockRegFast(hw.bankSim, wdataPre, 1, 0);
+        if (bkr.unstable) unstable = true;
       }
     }
   }
@@ -1728,7 +1972,7 @@ export function stepArk8OsHardwareCycleFast(hw, board) {
     else if (dskSel) board.diskPtr = (board.diskPtr + 1) & 0xff;
   }
 
-  if (!reloadedTimer) {
+  if (!reloadedTimer && (board.tmrPeriod !== 0 || tmrCnt !== 0 || irqPin !== 0 || stepIdx < 2)) {
     const tr = _clockTmrFast(hw.tmrSim, board.tmrPeriod, 0, 0);
     if (tr.unstable) unstable = true;
   }
@@ -1737,6 +1981,7 @@ export function stepArk8OsHardwareCycleFast(hw, board) {
     pcBefore,
     kBefore,
     base,
+    ramBankBit,
     spAfter: hw.cpuSim.getOutputBusValues()[4],
     op,
     trapEvent,
@@ -1748,7 +1993,7 @@ export function stepArk8OsHardwareCycleFast(hw, board) {
 }
 
 /**
- * Runs a full Chapter 4/5 OS-hardware/kernel stage program on live compiled MOSFET silicon.
+ * Runs a full Chapter 4/5/6 OS-hardware/kernel stage program on live compiled MOSFET silicon.
  */
 export function runArk8OsProgram(stage, slots = {}, customChips = {}, overrides = {}) {
   const spec = stage?.asmProgramSpec || {};
@@ -1758,25 +2003,33 @@ export function runArk8OsProgram(stage, slots = {}, customChips = {}, overrides 
 
   const kernelLib = overrides.kernelLib !== undefined ? overrides.kernelLib : (spec.kernelLib ?? null);
   const initialRam = overrides.initialRam !== undefined ? overrides.initialRam : (spec.initialRam ?? null);
+  const initialUserRam = overrides.initialUserRam !== undefined ? overrides.initialUserRam : (spec.initialUserRam ?? null);
   const userProgram = overrides.userProgram !== undefined ? overrides.userProgram : (spec.userProgram ?? null);
   const userPrograms = overrides.userPrograms !== undefined ? overrides.userPrograms : (spec.userPrograms ?? null);
   const diskProgram = overrides.diskProgram !== undefined ? overrides.diskProgram : (spec.diskProgram ?? null);
+  const diskFs = overrides.diskFs !== undefined ? overrides.diskFs : (spec.diskFs ?? null);
   const initialDisk = overrides.initialDisk !== undefined ? overrides.initialDisk : (spec.initialDisk ?? null);
   const initialKeys = overrides.initialKeys !== undefined ? overrides.initialKeys : (spec.initialKeys ?? null);
+  const scheduledKeys = overrides.scheduledKeys !== undefined ? overrides.scheduledKeys : (spec.scheduledKeys ?? null);
   const bootRom = overrides.bootRom !== undefined ? overrides.bootRom : (spec.bootRom ?? null);
   const bootEn = overrides.bootEn !== undefined ? overrides.bootEn : Boolean(spec.bootEn);
+  const bankedRam = overrides.bankedRam !== undefined ? overrides.bankedRam : Boolean(spec.bankedRam);
 
   const { board, state: init } = resetArk8OsHardware(hw, {
     rowMap,
     kernelLib,
     initialRam,
+    initialUserRam,
     userProgram,
     userPrograms,
     diskProgram,
+    diskFs,
     initialDisk,
     initialKeys,
+    scheduledKeys,
     bootRom,
     bootEn,
+    bankedRam,
   });
 
   const trace = [];
@@ -1798,6 +2051,11 @@ export function runArk8OsProgram(stage, slots = {}, customChips = {}, overrides 
     enteredUserMode: false,
     userBaseVisited: new Set(),
     bitmap0SetHigh: false,
+    bank1WriteCount: 0,
+    diskWriteCount: 0,
+    pcbStateHistory: new Map(),
+    pcbStateTrace: new Map(),
+    ramBankWrites: [],
     usedCall: false,
     usedRet: false,
     usedLdr: false,
@@ -1807,11 +2065,29 @@ export function runArk8OsProgram(stage, slots = {}, customChips = {}, overrides 
     usedIret: false,
   };
 
+  const recordWriteStats = (mw) => {
+    if (!mw) return;
+    if (mw.region === 'RAM') {
+      if ((mw.bank ?? 0) === 1) {
+        stats.bank1WriteCount++;
+      } else {
+        if (mw.addr === 230 && mw.val === 1) stats.bitmap0SetHigh = true;
+        if (!stats.pcbStateHistory.has(mw.addr)) stats.pcbStateHistory.set(mw.addr, new Set());
+        stats.pcbStateHistory.get(mw.addr).add(mw.val);
+        if (!stats.pcbStateTrace.has(mw.addr)) stats.pcbStateTrace.set(mw.addr, []);
+        stats.pcbStateTrace.get(mw.addr).push(mw.val);
+      }
+    } else if (mw.region === 'MMIO') {
+      if (mw.addr === MMIO_PORTS.DISK) stats.diskWriteCount++;
+      else if (mw.addr === MMIO_PORTS.RAM_BANK) stats.ramBankWrites.push(mw.val);
+    }
+  };
+
   const fastMode = Boolean(overrides.fast);
 
   if (fastMode) {
     for (let c = 0; c < maxCycles; c++) {
-      const st = stepArk8OsHardwareCycleFast(hw, board);
+      const st = stepArk8OsHardwareCycleFast(hw, board, c);
       if (st.unstable) unstable = true;
       stats.cycles = c + 1;
       if (st.spAfter < stats.minSp) stats.minSp = st.spAfter;
@@ -1829,9 +2105,7 @@ export function runArk8OsProgram(stage, slots = {}, customChips = {}, overrides 
         stats.faultCount++;
       }
       if (st.blockedAttack) stats.blockedAttacks++;
-      if (st.memWrite && st.memWrite.region === 'RAM' && st.memWrite.addr === 230 && st.memWrite.val === 1) {
-        stats.bitmap0SetHigh = true;
-      }
+      recordWriteStats(st.memWrite);
 
       if (st.op === 11) stats.usedCall = true;
       else if (st.op === 9) stats.usedRet = true;
@@ -1869,10 +2143,12 @@ export function runArk8OsProgram(stage, slots = {}, customChips = {}, overrides 
         stats.faultCount++;
       }
       if (st.blockedAttack) stats.blockedAttacks++;
+      recordWriteStats(st.memWrite);
       if (st.memWrite && st.memWrite.region === 'RAM') {
         ramWriteLog.push({
           stepIdx: c,
           addr: st.memWrite.addr,
+          bank: st.memWrite.bank ?? 0,
           pc: st.pcBefore,
           op: st.part?.op || 'STOR',
           name: st.part?.name || '',
@@ -1880,9 +2156,6 @@ export function runArk8OsProgram(stage, slots = {}, customChips = {}, overrides 
           kMode: st.before.kMode,
           base: st.before.base,
         });
-        if (st.memWrite.addr === 230 && st.memWrite.val === 1) {
-          stats.bitmap0SetHigh = true;
-        }
       }
 
       const op = st.part?.op;
@@ -1909,7 +2182,9 @@ export function runArk8OsProgram(stage, slots = {}, customChips = {}, overrides 
     final: state,
     trace,
     ramWriteLog,
-    ramWriters: board.ramWriters ? [...board.ramWriters] : new Array(256).fill(null),
+    ramWriters: board.ramWriters0 ? [...board.ramWriters0] : new Array(256).fill(null),
+    ramWriters0: board.ramWriters0 ? [...board.ramWriters0] : new Array(256).fill(null),
+    ramWriters1: board.ramWriters1 ? [...board.ramWriters1] : new Array(256).fill(null),
     stats,
     haltedNormally,
     unstable,
@@ -1954,10 +2229,20 @@ function hasSubsequence(text, sub) {
   return j === sub.length;
 }
 
+function hasOrderedSubsequence(arr, seq) {
+  if (!Array.isArray(arr)) return false;
+  let j = 0;
+  for (let i = 0; i < arr.length && j < seq.length; i++) {
+    if (arr[i] === seq[j]) j++;
+  }
+  return j === seq.length;
+}
+
 /**
- * Evaluates Chapter 4 (`stage_53`–`stage_54`) and Chapter 5 (`stage_55`–`stage_62`)
- * OS-hardware/kernel stages including dynamic anti-cheat generalization checks
- * strictly on live compiled MOSFET silicon!
+ * Evaluates Chapter 4 (`stage_53`–`stage_54`), Chapter 5 (`stage_55`–`stage_62`),
+ * and Chapter 6 (`stage_63`–`stage_68`) OS-hardware/kernel/UNIX stages including
+ * dynamic anti-cheat generalization & cold-reboot persistence checks strictly on
+ * live compiled MOSFET silicon!
  */
 export function evaluateArk8OsStage(stage, slots = {}, customChips = {}, options = {}) {
   const spec = stage?.asmProgramSpec;
@@ -1973,7 +2258,10 @@ export function evaluateArk8OsStage(stage, slots = {}, customChips = {}, options
 
   let run;
   try {
-    run = runArk8OsProgram(stage, slots, customChips, options?.hw ? { hw: options.hw } : {});
+    const runOpts = {};
+    if (options?.hw) runOpts.hw = options.hw;
+    if (options?.fast) runOpts.fast = true;
+    run = runArk8OsProgram(stage, slots, customChips, runOpts);
   } catch (err) {
     return { passed: false, message: `実機ハードウェアエラー: ${err?.message || err}`, trace: [] };
   }
@@ -2720,6 +3008,414 @@ export function evaluateArk8OsStage(stage, slots = {}, customChips = {}, options
     return {
       passed: true,
       message: `第五章完全制覇！！実機 ARK8_OS_HW（MOSFET ${run.hw.siliconStats.boardSwCount}個）上で Disk起動＋kalloc＋SYSCALL＋タイマー強制マルチタスク＋FAULT無停止隔離が完全稼働し、「${run.final.crtText}」と「${run2.final.crtText}」の両方を完遂しました！`,
+      run,
+      trace: run.trace,
+    };
+  }
+
+  // =========================================================================
+  // CHAPTER 6 — ACT XIV & XV: UNIX ENVIRONMENT `ARK-OS` (STAGE 63–68)
+  // =========================================================================
+
+  // Stage 63: FORK_CLONE (ACT XIV) — fork() Parent/Child Sandbox Clone & MMU Physical Isolation
+  if (stage.id === 'stage_63') {
+    const cleanBankWrites = (r) =>
+      (r.stats.ramBankWrites || []).length >= 4 &&
+      r.stats.ramBankWrites.every((v) => v === 0 || v === 1);
+
+    if (
+      !run.haltedNormally ||
+      run.stats.faultCount !== 0 ||
+      !run.stats.enteredUserMode ||
+      run.final.crtText !== 'XRK7:ARK7'
+    ) {
+      return {
+        passed: false,
+        message: `CRT出力が「${run.final.crtText || '(空)'}」（FAULT=${run.stats.faultCount}）です（目標:「XRK7:ARK7」＋HALT停止）。RAM_BANK[250] を 1 へ切替えて親砂場(0x40)の48Bを子砂場(0x80)へ複製し、RAM_BANK←0・子R0←0・親R0←1 を返そう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    if (
+      run.final.ram1[0x40 + 37] !== 65 ||
+      run.final.ram1[0x80 + 37] !== 88 ||
+      run.stats.userBaseVisited.size !== 2 ||
+      run.stats.bank1WriteCount < 48 ||
+      !cleanBankWrites(run)
+    ) {
+      return {
+        passed: false,
+        message: `MMU物理分離またはRAM_BANK切替が未達です（親PA[0x65]=${run.final.ram1[0x65]}/65('A'), 子PA[0xA5]=${run.final.ram1[0xa5]}/88('X')）。RAM_BANK[250] には厳密な 1/0 を書き込み、Bank 1上で48バイト丸ごと複製しよう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    const run2 = runArk8OsProgram(stage, slots, customChips, {
+      hw: sharedHw,
+      fast: true,
+      userPrograms: spec.altUserPrograms,
+    });
+    if (
+      run2.unstable ||
+      !run2.haltedNormally ||
+      run2.stats.faultCount !== 0 ||
+      run2.final.crtText !== 'ZKAY:OKAY' ||
+      run2.final.ram1[0x40 + 37] !== 79 ||
+      run2.final.ram1[0x80 + 37] !== 90 ||
+      run2.stats.userBaseVisited.size !== 2 ||
+      !cleanBankWrites(run2)
+    ) {
+      return {
+        passed: false,
+        message: `別プロセス検証（「ZKAY:OKAY」）に失敗しました（出力:「${run2.final.crtText || '(空)'}」）。固定文字ではなく Bank 1 の親砂場 0x40..0x6F を子砂場 0x80..0xAF へ丸ごと複製しよう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    return {
+      passed: true,
+      message: `fork() 物理分離を実証！！同じ仮想番地 37 を子が書き換えても MMU_8B が親 PA 0x65('A'/'O') と子 PA 0xA5('X'/'Z') を完全分離し、「XRK7:ARK7」と「ZKAY:OKAY」の両方を実機 19,446 MOSFET 上で完遂しました！`,
+      run,
+      trace: run.trace,
+    };
+  }
+
+  // Stage 64: WAIT_IO (ACT XIV) — Blocking read() & WAIT_IO Sleep/Wake Queue
+  if (stage.id === 'stage_64') {
+    const exactWaitWakeExit = (t) => Array.isArray(t) && t.length === 3 && t[0] === 2 && t[1] === 1 && t[2] === 0;
+    const pTrace = run.stats.pcbStateTrace.get(216) || [];
+
+    if (
+      !run.haltedNormally ||
+      run.stats.faultCount !== 0 ||
+      !run.stats.enteredUserMode ||
+      run.final.crtText !== 'B1A:K!2' ||
+      run.final.kbLen !== 0
+    ) {
+      return {
+        passed: false,
+        message: `CRT出力が「${run.final.crtText || '(空)'}」（KB残=${run.final.kbLen}）です（目標:「B1A:K!2」＋HALT停止）。空のKB[241]で PCB0.state[216]←2(WAIT_IO) へ眠らせ、遅延キー到着時に PCB0.r1[221] へ配達して READY(1) へ起こそう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    if (
+      !exactWaitWakeExit(pTrace) ||
+      run.stats.pcbStateHistory.get(221)?.has(33) ||
+      run.stats.irqCount < 1 ||
+      run.stats.userBaseVisited.size !== 2
+    ) {
+      return {
+        passed: false,
+        message: `WAIT_IO 状態遷移またはキー有りの即時復帰(21番 IRET)が未達です（PCB0状態履歴=[${pTrace.join('→')}]、目標=[2→1→0]）。1文字目だけ WAIT_IO(2) へ眠らせ、2文字目('!')は即座に IRET で返そう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    const run2 = runArk8OsProgram(stage, slots, customChips, {
+      hw: sharedHw,
+      fast: true,
+      userPrograms: spec.altUserPrograms,
+      scheduledKeys: spec.altScheduledKeys,
+    });
+    const aTrace = run2.stats.pcbStateTrace.get(216) || [];
+    if (
+      run2.unstable ||
+      !run2.haltedNormally ||
+      run2.stats.faultCount !== 0 ||
+      run2.final.crtText !== 'W34A:Q?' ||
+      !exactWaitWakeExit(aTrace) ||
+      run2.stats.pcbStateHistory.get(221)?.has(63) ||
+      run2.stats.contextSwitchCount > 5 ||
+      run2.final.kbLen !== 0 ||
+      run2.stats.userBaseVisited.size !== 2
+    ) {
+      return {
+        passed: false,
+        message: `遅延キー到着＆アイドル待機検証（「W34A:Q?」）に失敗しました（出力:「${run2.final.crtText || '(空)'}」）。KB[241] の到着を監視して到着文字をそのまま PCB0.r1[221] へ届けよう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    return {
+      passed: true,
+      message: `ブロッキング I/O 待機キュー完成！！プロセスAを WAIT_IO(2) へ眠らせてBを先行稼働させ、遅延キー到着で自動起床＋2文字目の即時 IRET 復帰まで「B1A:K!2」と「W34A:Q?」で完全実証しました！`,
+      run,
+      trace: run.trace,
+    };
+  }
+
+  // Stage 65: EXEC_WAIT (ACT XIV) — fork() -> Child exec(Disk Binary) -> Parent wait()
+  if (stage.id === 'stage_65') {
+    const pTrace = run.stats.pcbStateTrace.get(220) || [];
+    if (
+      !run.haltedNormally ||
+      run.stats.faultCount !== 0 ||
+      !run.stats.enteredUserMode ||
+      run.final.crtText !== 'PEX!>OK'
+    ) {
+      return {
+        passed: false,
+        message: `CRT出力が「${run.final.crtText || '(空)'}」です（目標:「PEX!>OK」＋HALT停止）。waitで親PCB0.state[220]←3(WAIT_CHILD)にし、execで DISK_PTR[248]←R1・RAM_BANK[250]←1・PCB1.epc←0・PCB1.sp←44、子終了で親を READY(1) に起こそう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    if (
+      !hasOrderedSubsequence(pTrace, [3, 1, 0]) ||
+      run.final.ram0[231] !== 44 ||
+      run.stats.userBaseVisited.size !== 2
+    ) {
+      return {
+        passed: false,
+        message: `親WAIT_CHILD(3→1→0) または子スタック初期化(PCB1.sp[231]=${run.final.ram0[231]}/44)が未達です。exec時は新プログラム用に PCB1.sp[231] も 44 へ初期化しよう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    const run2 = runArk8OsProgram(stage, slots, customChips, {
+      hw: sharedHw,
+      fast: true,
+      userPrograms: spec.altUserPrograms,
+      diskFs: spec.altDiskFs,
+    });
+    const aTrace = run2.stats.pcbStateTrace.get(220) || [];
+    if (
+      run2.unstable ||
+      !run2.haltedNormally ||
+      run2.stats.faultCount !== 0 ||
+      run2.final.crtText !== 'PHI>OK' ||
+      !hasOrderedSubsequence(aTrace, [3, 1, 0]) ||
+      run2.final.ram0[231] !== 44 ||
+      run2.stats.userBaseVisited.size !== 2
+    ) {
+      return {
+        passed: false,
+        message: `別ディスクバイナリ(0xB0「HI」)の exec 置換検証に失敗しました（出力:「${run2.final.crtText || '(空)'}」）。DISK_PTR[248] に固定値ではなく R1 をセットして任意の実行ファイルをロードしよう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    return {
+      passed: true,
+      message: `UNIX プロセス三種の神器（fork・exec・wait）完全成立！！親が WAIT_CHILD(3) で眠る間に子がディスク別バイナリへ変身・実行し、終了回収まで「PEX!>OK」と「PHI>OK」で完遂しました！`,
+      run,
+      trace: run.trace,
+    };
+  }
+
+  // Stage 66: FS_INODE (ACT XV) — open() Directory -> Inode -> Data Block -> FD Table + ENOENT
+  if (stage.id === 'stage_66') {
+    if (
+      !run.haltedNormally ||
+      run.stats.faultCount !== 0 ||
+      !run.stats.enteredUserMode ||
+      run.final.crtText !== 'LOG1:E'
+    ) {
+      return {
+        passed: false,
+        message: `CRT出力が「${run.final.crtText || '(空)'}」です（目標:「LOG1:E」＋HALT停止）。未登録時は ENOENT=255 を返し、発見時は Inode表(32)+2=+34 から size/blockAddr を読んで FD表へ登録＋offset←0 に初期化しよう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    if (run.final.ram0[208] !== 1 || run.final.ram0[209] !== 0x40 || run.final.ram0[210] !== 4) {
+      return {
+        passed: false,
+        message: `FD 0 の登録内容が期待と異なります（used=${run.final.ram0[208]}/1, block=0x${run.final.ram0[209].toString(16)}/0x40, size=${run.final.ram0[210]}/4）。`,
+        run,
+        trace: run.trace,
+      };
+    }
+    const run2 = runArk8OsProgram(stage, slots, customChips, {
+      hw: sharedHw,
+      fast: true,
+      initialRam: spec.altInitialRam,
+      userPrograms: spec.altUserPrograms,
+      diskFs: spec.altDiskFs,
+    });
+    if (
+      run2.unstable ||
+      !run2.haltedNormally ||
+      run2.stats.faultCount !== 0 ||
+      run2.final.crtText !== 'SOS9!:E' ||
+      run2.final.ram0[212] !== 1 ||
+      run2.final.ram0[213] !== 0x50 ||
+      run2.final.ram0[214] !== 5
+    ) {
+      return {
+        passed: false,
+        message: `別ディレクトリ配置＆FD 1 動的割当検証（「SOS9!:E」）に失敗しました（出力:「${run2.final.crtText || '(空)'}」）。Inode表と空きFDポインタ R3 を使って汎用的に開こう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    return {
+      passed: true,
+      message: `ファイルシステム open() ＆ Inode解決完成！！ディレクトリ→Inode→実体ブロック→FD表登録と未登録 ENOENT(255) 拒否を「LOG1:E」と別配置「SOS9!:E」の両方で完全実証しました！`,
+      run,
+      trace: run.trace,
+    };
+  }
+
+  // Stage 67: FS_RW_CLOSE (ACT XV) — Consecutive read()/write()/close() & True Cold Reboot Disk Persistence
+  if (stage.id === 'stage_67') {
+    if (
+      !run.haltedNormally ||
+      run.stats.faultCount !== 0 ||
+      !run.stats.enteredUserMode ||
+      run.final.crtText !== 'AB!W' ||
+      run.final.ram0[208] !== 0 ||
+      run.stats.diskWriteCount < 2
+    ) {
+      return {
+        passed: false,
+        message: `第1起動フェーズが未達です（CRT:「${run.final.crtText || '(空)'}」/目標「AB!W」, FD0.used=${run.final.ram0[208]}/0, Disk書込=${run.stats.diskWriteCount}/2）。read/write の offset 進行・DISK[242]書戻し・close の fd.used←0 を実装しよう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+
+    // TRUE COLD REBOOT PERSISTENCE CHECK (RAM0 & RAM1 100% wiped; hardware RST; ONLY board.disk survives!)
+    const rebootRun = runArk8OsProgram(stage, slots, customChips, {
+      hw: sharedHw,
+      fast: true,
+      initialDisk: new Uint8Array(run.board.disk),
+      userPrograms: spec.rebootUserPrograms,
+    });
+    if (
+      rebootRun.unstable ||
+      !rebootRun.haltedNormally ||
+      rebootRun.stats.faultCount !== 0 ||
+      rebootRun.final.crtText !== 'OK' ||
+      rebootRun.final.ram0[211] !== 2
+    ) {
+      return {
+        passed: false,
+        message: `電源断→完全再起動(RAM全消去)後のディスク永続化検証に失敗しました（再起動CRT:「${rebootRun.final.crtText || '(空)'}」/目標「OK」, offset=${rebootRun.final.ram0[211]}/2）。write で DISK[242] へ確実に書き戻し offset を進めよう！`,
+        run,
+        rebootRun,
+        trace: run.trace,
+      };
+    }
+
+    const run2 = runArk8OsProgram(stage, slots, customChips, {
+      hw: sharedHw,
+      fast: true,
+      userPrograms: spec.altUserPrograms,
+      diskFs: spec.altDiskFs,
+    });
+    if (
+      run2.unstable ||
+      !run2.haltedNormally ||
+      run2.stats.faultCount !== 0 ||
+      run2.final.crtText !== 'PQ!W' ||
+      run2.final.ram0[208] !== 0 ||
+      run2.stats.diskWriteCount < 2
+    ) {
+      return {
+        passed: false,
+        message: `別ファイル配置検証（Pass 1「PQ!W」）に失敗しました（出力:「${run2.final.crtText || '(空)'}」）。blockAddr + offset で汎用的に読み書きしよう！`,
+        run,
+        rebootRun,
+        trace: run.trace,
+      };
+    }
+    const rebootAltRun = runArk8OsProgram(stage, slots, customChips, {
+      hw: sharedHw,
+      fast: true,
+      initialDisk: new Uint8Array(run2.board.disk),
+      userPrograms: spec.rebootUserPrograms,
+    });
+    if (
+      rebootAltRun.unstable ||
+      !rebootAltRun.haltedNormally ||
+      rebootAltRun.stats.faultCount !== 0 ||
+      rebootAltRun.final.crtText !== 'HI' ||
+      rebootAltRun.final.ram0[211] !== 2
+    ) {
+      return {
+        passed: false,
+        message: `別タグ(0x60「HI」)の完全再起動永続化検証に失敗しました（再起動CRT:「${rebootAltRun.final.crtText || '(空)'}」）。`,
+        run,
+        rebootRun,
+        rebootAltRun,
+        trace: run.trace,
+      };
+    }
+    return {
+      passed: true,
+      message: `不揮発ファイル永続化を完全実証！！連続read・close拒否("!")・write書戻しを完遂し、RAM全消去の完全再起動後もディスクから「OK」と「HI」を復元しました！`,
+      run,
+      rebootRun,
+      rebootAltRun,
+      trace: run.trace,
+    };
+  }
+
+  // Stage 68: ARKSH_CAT (ACT XV / GRAND FINALE!) — Interactive UNIX Shell `arksh` executing `cat log`!
+  if (stage.id === 'stage_68') {
+    const pPcb0Trace = run.stats.pcbStateTrace.get(230) || [];
+    const pFdTrace = run.stats.pcbStateTrace.get(233) || [];
+    if (
+      !run.haltedNormally ||
+      run.stats.faultCount !== 0 ||
+      !run.stats.enteredUserMode ||
+      run.final.crtText !== '$ ARK7\n$ ' ||
+      run.final.kbLen !== 0
+    ) {
+      return {
+        passed: false,
+        message: `対話シェル arksh の実行結果が「${run.final.crtText || '(空)'}」（FAULT=${run.stats.faultCount}）です（目標:「$ ARK7」改行「$ 」）。exit起床・read・fork・wait・exec・open・close の8命令をすべて接続しよう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    if (
+      run.final.ram0[233] !== 0 ||
+      !hasOrderedSubsequence(pPcb0Trace, [3, 1, 0]) ||
+      !hasOrderedSubsequence(pFdTrace, [0x40, 0]) ||
+      run.stats.userBaseVisited.size !== 2 ||
+      run.stats.bank1WriteCount < 48
+    ) {
+      return {
+        passed: false,
+        message: `全8系統UNIXライフサイクルの一部が未検証です（親状態=[${pPcb0Trace.join('→')}], FD1.used=${run.final.ram0[233]}/0）。wait(3)→exit起床(1)→FD解放(0) をすべて通そう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+
+    const run2 = runArk8OsProgram(stage, slots, customChips, {
+      hw: sharedHw,
+      fast: true,
+      initialKeys: spec.altKeys || 'cat sos\n',
+      diskFs: spec.altDiskFs,
+    });
+    const aPcb0Trace = run2.stats.pcbStateTrace.get(230) || [];
+    const aFdTrace = run2.stats.pcbStateTrace.get(233) || [];
+    if (
+      run2.unstable ||
+      !run2.haltedNormally ||
+      run2.stats.faultCount !== 0 ||
+      run2.final.crtText !== '$ SOS\n$ ' ||
+      run2.final.kbLen !== 0 ||
+      run2.final.ram0[233] !== 0 ||
+      !hasOrderedSubsequence(aPcb0Trace, [3, 1, 0]) ||
+      !hasOrderedSubsequence(aFdTrace, [0x50, 0]) ||
+      run2.stats.userBaseVisited.size !== 2
+    ) {
+      return {
+        passed: false,
+        message: `別コマンド検証（「cat sos」→「$ SOS」）に失敗しました（出力:「${run2.final.crtText || '(空)'}」）。ディレクトリ→Inode→cat実行→プロンプト復帰を汎用的に繋ごう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+
+    return {
+      passed: true,
+      message: `全六章・完全制覇！！砂から鍛造した実機 19,446 MOSFET（ARK8_OS_HW＋RAM_BANK）上で対話シェル arksh が fork・wait・exec・open・read・write・close・exit の全8系統を動かし、「cat log」と「cat sos」を完全実行しました！`,
       run,
       trace: run.trace,
     };

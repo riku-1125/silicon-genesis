@@ -9,7 +9,7 @@
  * without advancing the story dialogue.
  */
 
-import { sound } from '../audio/sound.js?v=43';
+import { sound } from '../audio/sound.js?v=44';
 
 const W = 340;
 const H = 126;
@@ -859,6 +859,24 @@ export class StoryDiagramPlayer {
         break;
       case 'ch5_kernel_core':
         this._drawCh5KernelCore(ctx);
+        break;
+      case 'ch6_fork_clone':
+        this._drawCh6ForkClone(ctx);
+        break;
+      case 'ch6_wait_io':
+        this._drawCh6WaitIo(ctx);
+        break;
+      case 'ch6_exec_wait':
+        this._drawCh6ExecWait(ctx);
+        break;
+      case 'ch6_fs_inode':
+        this._drawCh6FsInode(ctx);
+        break;
+      case 'ch6_fs_rw_close':
+        this._drawCh6FsRwClose(ctx);
+        break;
+      case 'ch6_arksh_cat':
+        this._drawCh6ArkshCat(ctx);
         break;
       default:
         if (GOAL_SPECS[this.kind]) {
@@ -2727,6 +2745,374 @@ export class StoryDiagramPlayer {
 
     this._chip(ctx, 122, 16, 96, 62, 'ARK-OS', 'KERNEL CORE', '#c89bff', true);
     this._caption(ctx, p.msg, this.stepIdx, 4, p.pillar === 3 ? '#52e3b6' : pillars[p.pillar].c);
+  }
+
+  // =========================================================================
+  // CHAPTER 6 LIVE DIAGRAMS (UNIX ENVIRONMENT ARK-OS, STAGES 63–68)
+  // =========================================================================
+
+  // 63: FORK_CLONE — RAM_BANK (0xFA) Bank1 Copy + MMU Dual-PA Isolation (VA 37 -> 0x65 vs 0xA5)
+  _drawCh6ForkClone(ctx) {
+    const phases = [
+      { stage: 0, bank: 1, msg: '① RAM_BANK[0xFA]←1 ▶ Bank1親砂場(0x40..6F)を子砂場(0x80..AF)へ48B複製！' },
+      { stage: 1, bank: 0, msg: '② RAM_BANK←0 ▶ 同じSYSCALLから 親R0=1 / 子R0=0 の異なる返り値で復帰！' },
+      { stage: 2, bank: 1, msg: '③ 子が仮想番地 VA 37 を \'X\' へ書換 ▶ MMU変換で子物理 B1[0xA5] だけ変化！' },
+      { stage: 3, bank: 1, msg: '④ 親の同じ VA 37 は B1[0x65]=\'A\' のまま無傷！ ▶ CRT "XRK7:ARK7" 実証！' },
+    ];
+    const p = phases[this.stepIdx % 4];
+    const copied = p.stage >= 1;
+    const mutated = p.stage >= 2;
+
+    this._chip(
+      ctx,
+      8,
+      12,
+      84,
+      36,
+      '親 0x40 (R0=1)',
+      'VA37→0x65 \'A\'',
+      '#7ee8ff',
+      p.stage === 0 || p.stage === 3
+    );
+    this._chip(
+      ctx,
+      8,
+      54,
+      84,
+      36,
+      '子 0x80 (R0=0)',
+      mutated ? 'VA37→0xA5 \'X\'!' : copied ? 'VA37→0xA5 \'A\'' : '未複製(空)',
+      mutated ? '#ffd166' : '#52e3b6',
+      p.stage >= 1
+    );
+
+    this._wire(ctx, [[92, 30], [120, 44]], p.stage === 0 || p.stage === 3, '#7ee8ff');
+    this._wire(ctx, [[92, 72], [120, 56]], p.stage >= 1, mutated ? '#ffd166' : '#52e3b6');
+
+    this._chip(
+      ctx,
+      120,
+      16,
+      92,
+      64,
+      'RAM_BANK',
+      p.stage === 0 ? '0xFA=1 複製中' : p.stage === 1 ? '0xFA=0 PCB更新' : 'MMU 物理分離',
+      p.bank ? '#52e3b6' : '#c89bff',
+      true
+    );
+
+    this._wire(ctx, [[212, 48], [238, 48]], p.stage >= 2, '#52e3b6');
+    this._pill(
+      ctx,
+      238,
+      14,
+      94,
+      68,
+      p.stage === 0
+        ? 'Bank 1 Copy\n0x40 → 0x80\n48 Bytes'
+        : p.stage === 1
+          ? 'fork() 返り値\n親: R0 = 1\n子: R0 = 0'
+          : p.stage === 2
+            ? '子 VA37=\'X\'\nB1[0xA5]←\'X\'\n親0x65は無傷!'
+            : '✔ 物理分離!\n子 "XRK7"\n親 ":ARK7"',
+      p.stage >= 2,
+      p.stage === 3 ? '#52e3b6' : '#ffd166'
+    );
+
+    this._caption(ctx, p.msg, this.stepIdx, 4, p.stage === 3 ? '#52e3b6' : p.stage === 2 ? '#ffd166' : '#7ee8ff');
+  }
+
+  // 64: WAIT_IO — Blocking read(), WAIT_IO Queue & Delayed Key Wakeup
+  _drawCh6WaitIo(ctx) {
+    const phases = [
+      { aState: 'WAIT_IO', bRun: false, kb: '空', crt: '', msg: '① Aが SYS_READ ▶ KB[0xF1]が空なので A を WAIT_IO(2) へ眠らせる！' },
+      { aState: 'WAIT_IO', bRun: true, kb: '空', crt: 'B1', msg: '② AはCPUを占有せず停止 ▶ その間に B が稼働して "B1" を先行出力！' },
+      { aState: 'READY!', bRun: false, kb: '\'K\'着!', crt: 'B1', msg: '③ 遅延キー \'K\',\'!\' 到着 ＋ TMR_IRQ ▶ KB読込→PCB0.r1配達→AをREADY(1)起床！' },
+      { aState: 'RUN→EXIT', bRun: true, kb: '即返却!', crt: 'B1A:K!2', msg: '④ 2文字目\'!\'は即IRET返却 ▶ A完走後にBが"2"を出力 → "B1A:K!2"！' },
+    ];
+    const p = phases[this.stepIdx % 4];
+    const stIdx = this.stepIdx % 4;
+
+    this._chip(
+      ctx,
+      8,
+      12,
+      92,
+      34,
+      'Proc A (0x40)',
+      p.aState,
+      stIdx <= 1 ? '#c89bff' : '#52e3b6',
+      stIdx === 0 || stIdx >= 2
+    );
+    this._chip(
+      ctx,
+      8,
+      54,
+      92,
+      34,
+      'Proc B (0x80)',
+      p.bRun ? '▶ RUN 演算中' : '待機 (READY)',
+      '#7ee8ff',
+      p.bRun
+    );
+
+    this._wire(ctx, [[100, 29], [128, 42]], stIdx !== 1, stIdx >= 2 ? '#52e3b6' : '#c89bff');
+    this._wire(ctx, [[100, 71], [128, 56]], p.bRun, '#7ee8ff');
+
+    this._chip(
+      ctx,
+      128,
+      16,
+      86,
+      64,
+      'KB 0xF1',
+      stIdx >= 2 ? `キー ${p.kb}` : 'キュー空 (0)',
+      stIdx >= 2 ? '#ffd166' : '#88abc8',
+      stIdx >= 2
+    );
+
+    this._wire(ctx, [[214, 48], [238, 48]], stIdx >= 1, stIdx >= 2 ? '#52e3b6' : '#7ee8ff');
+    this._pill(
+      ctx,
+      238,
+      18,
+      94,
+      58,
+      stIdx === 0
+        ? 'PCB0.state=2\nWAIT_IO\nCPUを譲る!'
+        : stIdx === 1
+          ? 'A睡眠中にB稼働\nCRT: "B1"'
+          : stIdx === 2
+            ? '⚡IRQ起床!\nPCB0.r1←\'K\'\nstate←1'
+            : '✔ 高速復帰!\nCRT:\n"B1A:K!2"',
+      stIdx >= 2,
+      stIdx === 3 ? '#52e3b6' : stIdx === 2 ? '#ffd166' : '#7ee8ff'
+    );
+
+    this._caption(ctx, p.msg, this.stepIdx, 4, stIdx === 3 ? '#52e3b6' : stIdx === 2 ? '#ffd166' : '#c89bff');
+  }
+
+  // 65: EXEC_WAIT — fork() -> Child exec() from Disk -> Parent wait() Wakeup
+  _drawCh6ExecWait(ctx) {
+    const phases = [
+      { stage: 0, msg: '① 親が "P" 出力→fork→SYS_WAIT ▶ 親PCB0.state←3 (WAIT_CHILD) で待機！' },
+      { stage: 1, msg: '② 子が SYS_EXEC(0x80) ▶ DISK[0x80] の別バイナリを Bank1[0x80] へ上書展開！' },
+      { stage: 2, msg: '③ 子PCB1の EPC←0, SP←44 を初期化 ▶ 同一PIDのまま新プログラム "EX!" 実行！' },
+      { stage: 3, msg: '④ 子が SYS_EXIT ▶ 待機親PCB0.state←1 起床回収！親が ">OK" → "PEX!>OK"！' },
+    ];
+    const p = phases[this.stepIdx % 4];
+
+    this._chip(
+      ctx,
+      8,
+      12,
+      92,
+      34,
+      '親 PCB0 (0x40)',
+      p.stage === 3 ? 'READY ">OK"' : 'WAIT_CHILD(3)',
+      p.stage === 3 ? '#52e3b6' : '#c89bff',
+      p.stage === 0 || p.stage === 3
+    );
+    this._chip(
+      ctx,
+      8,
+      54,
+      92,
+      34,
+      '子 PCB1 (0x80)',
+      p.stage === 0 ? 'fork直後' : p.stage === 1 ? 'exec展開中' : p.stage === 2 ? 'EPC=0 SP=44' : 'EXITED(0)',
+      '#ffd166',
+      p.stage === 1 || p.stage === 2
+    );
+
+    this._wire(ctx, [[100, 71], [126, 56]], p.stage === 1 || p.stage === 2, '#ffd166');
+    this._wire(ctx, [[100, 29], [126, 40]], p.stage === 0 || p.stage === 3, '#52e3b6');
+
+    this._chip(
+      ctx,
+      126,
+      16,
+      90,
+      64,
+      p.stage === 1 ? 'DISK 0x80' : 'SYS_EXEC',
+      p.stage === 1 ? '18B→Bank1' : p.stage === 2 ? '同一PID置換' : p.stage === 3 ? '親を起床!' : 'WAIT登録',
+      p.stage === 3 ? '#52e3b6' : '#7ee8ff',
+      true
+    );
+
+    this._wire(ctx, [[216, 48], [240, 48]], p.stage >= 2, '#52e3b6');
+    this._pill(
+      ctx,
+      240,
+      18,
+      92,
+      58,
+      p.stage === 0
+        ? '親が子待ち\nCRT: "P"'
+        : p.stage === 1
+          ? 'RAM_BANK=1\nDisk→0x80\n置換コピー!'
+          : p.stage === 2
+            ? '新アプリ稼働\nCRT: "PEX!"'
+            : '✔ 親回収!\nCRT:\n"PEX!>OK"',
+      p.stage >= 2,
+      p.stage === 3 ? '#52e3b6' : '#ffd166'
+    );
+
+    this._caption(ctx, p.msg, this.stepIdx, 4, p.stage === 3 ? '#52e3b6' : '#ffd166');
+  }
+
+  // 66: FS_INODE — open() Dir -> Inode -> Data Block -> FD Table
+  _drawCh6FsInode(ctx) {
+    const phases = [
+      { step: 0, msg: '① Dir [0x00] 検索 ▶ "log" を発見し inodeId=#1 を取得！（未登録なら255返却）' },
+      { step: 1, msg: '② Inode表 [0x20+id×4] ▶ #1 から size=4 と blockAddr=0x40 を読込！' },
+      { step: 2, msg: '③ FD表 [208..] 登録 ▶ used=1, block=0x40, size=4, offset=0 に初期化！' },
+      { step: 3, msg: '④ Data Block [0x40] ▶ "LOG1" 読出完了 ＆ "bad" は255拒否 → "LOG1:E"！' },
+    ];
+    const p = phases[this.stepIdx % 4];
+
+    const boxes = [
+      { x: 6, w: 72, t: 'Dir 0x00', s: 'log → #1', c: '#ffd166' },
+      { x: 92, w: 74, t: 'Inode 0x20', s: '4B @0x40', c: '#7ee8ff' },
+      { x: 180, w: 72, t: 'FD 0 表', s: 'off←0登録', c: '#c89bff' },
+      { x: 266, w: 68, t: 'Blk 0x40', s: '"LOG1"', c: '#52e3b6' },
+    ];
+
+    boxes.forEach((b, i) => {
+      const on = p.step === i || p.step === 3;
+      this._chip(ctx, b.x, 20, b.w, 54, b.t, b.s, b.c, on);
+      if (i < boxes.length - 1) {
+        this._wire(ctx, [[b.x + b.w, 47], [boxes[i + 1].x, 47]], p.step >= i + 1, boxes[i + 1].c);
+      }
+    });
+
+    this._caption(ctx, p.msg, this.stepIdx, 4, boxes[p.step].c);
+  }
+
+  // 67: FS_RW_CLOSE — Sequential read/write/close + Cold Reboot Persistence
+  _drawCh6FsRwClose(ctx) {
+    const phases = [
+      { stage: 0, msg: '① read(fd)連続実行 ▶ block+offset を読込み offset: 0→1→2 進行（"AB"）！' },
+      { stage: 1, msg: '② close(fd) ▶ fd.used←0 で解放！直後の read() は 255 エラー("!")で拒否！' },
+      { stage: 2, msg: '③ write(fd,"OK") ▶ 不揮発 DISK[0x50] へ直接書戻し＆offset進行（"AB!W"）！' },
+      { stage: 3, msg: '④ 🔌 電源断(RAM全消去)→再起動 ▶ DISK[0x50] から "OK" が蘇る永続化実証！' },
+    ];
+    const p = phases[this.stepIdx % 4];
+
+    this._chip(
+      ctx,
+      8,
+      16,
+      92,
+      62,
+      'FD 0 (RAM0)',
+      p.stage === 0 ? 'off: 0→1→2' : p.stage === 1 ? 'used←0 閉鎖!' : p.stage === 2 ? 'tag書込中' : '電源断→全消去',
+      p.stage === 1 ? '#ff7b82' : p.stage === 3 ? '#88abc8' : '#7ee8ff',
+      p.stage !== 3
+    );
+
+    this._wire(ctx, [[100, 47], [130, 47]], p.stage === 0 || p.stage === 2, p.stage === 2 ? '#ffd166' : '#7ee8ff');
+
+    this._chip(
+      ctx,
+      130,
+      16,
+      94,
+      62,
+      'DISK 不揮発',
+      p.stage >= 2 ? '0x50: "OK"!' : '0x40: "ABXY"',
+      p.stage >= 2 ? '#52e3b6' : '#ffd166',
+      true
+    );
+
+    this._wire(ctx, [[224, 47], [248, 47]], p.stage >= 2, '#52e3b6');
+    this._pill(
+      ctx,
+      248,
+      16,
+      84,
+      62,
+      p.stage === 0
+        ? '連続read\n"A" → "B"'
+        : p.stage === 1
+          ? 'close後read\n→ 255 "!"'
+          : p.stage === 2
+            ? 'Pass 1完了\n"AB!W"'
+            : '🔌 再起動!\nDisk復元:\n"OK" ✔',
+      p.stage === 3 || p.stage === 2,
+      p.stage === 3 ? '#52e3b6' : p.stage === 1 ? '#ff7b82' : '#ffd166'
+    );
+
+    this._caption(ctx, p.msg, this.stepIdx, 4, p.stage === 3 ? '#52e3b6' : p.stage === 1 ? '#ff7b82' : '#ffd166');
+  }
+
+  // 68: ARKSH_CAT — GRAND FINALE: Interactive UNIX Shell `arksh` Running `cat log`
+  _drawCh6ArkshCat(ctx) {
+    const phases = [
+      { stage: 0, msg: '① arksh(PID 0)起動 ▶ "$ " 表示 → キーボードから "cat log\\n" を読込！' },
+      { stage: 1, msg: '② fork()＋wait() ▶ 親arkshが待機(3)する間に 子(PID 1)が Disk[0x80] cat をexec！' },
+      { stage: 2, msg: '③ cat(PID 1)実行 ▶ open("log")→read/write→"ARK7\\n"出力→close(1)→exit！' },
+      { stage: 3, msg: '④ 親arksh起床 ▶ 次の "$ " を表示！ 全8系統UNIX完全統合 "$ ARK7\\n$ "！' },
+    ];
+    const p = phases[this.stepIdx % 4];
+
+    this._chip(
+      ctx,
+      8,
+      12,
+      90,
+      34,
+      'PID 0: arksh',
+      p.stage === 0 ? 'read "cat log"' : p.stage === 3 ? '起床→"$ "' : 'WAIT_CHILD(3)',
+      '#52e3b6',
+      p.stage === 0 || p.stage === 3
+    );
+    this._chip(
+      ctx,
+      8,
+      54,
+      90,
+      34,
+      'PID 1: cat',
+      p.stage === 0 ? '待機(0)' : p.stage === 1 ? 'exec 0x80!' : p.stage === 2 ? 'open/read/cls' : 'EXITED(0)',
+      '#ffd166',
+      p.stage === 1 || p.stage === 2
+    );
+
+    this._wire(ctx, [[98, 29], [126, 40]], p.stage === 0 || p.stage === 3, '#52e3b6');
+    this._wire(ctx, [[98, 71], [126, 56]], p.stage === 1 || p.stage === 2, '#ffd166');
+
+    this._chip(
+      ctx,
+      126,
+      16,
+      90,
+      64,
+      'ARK-OS',
+      '8系統SYSCALL',
+      '#7ee8ff',
+      true
+    );
+
+    this._wire(ctx, [[216, 48], [238, 48]], true, '#52e3b6');
+    this._pill(
+      ctx,
+      238,
+      14,
+      94,
+      68,
+      p.stage === 0
+        ? '$ cat log\n(KB 0xF1)'
+        : p.stage === 1
+          ? 'fork → wait\nexec cat\n(Disk 0x80)'
+          : p.stage === 2
+            ? '$ ARK7\nFD1→CRT\nclose+exit'
+            : '$ ARK7\n$ ▌\n🏆 UNIX完成!',
+      p.stage >= 2,
+      '#52e3b6'
+    );
+
+    this._caption(ctx, p.msg, this.stepIdx, 4, p.stage === 3 ? '#52e3b6' : p.stage === 1 ? '#ffd166' : '#7ee8ff');
   }
 }
 

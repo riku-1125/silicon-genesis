@@ -11,6 +11,7 @@ import {
   buildChapter3EndingSteps,
   buildChapter4EndingSteps,
   buildChapter5EndingSteps,
+  buildChapter6EndingSteps,
 } from '../src/data/endings.js';
 import { CHARACTERS, SCENES } from '../src/data/characters.js';
 import {
@@ -39,6 +40,8 @@ import {
   isChapter4Cleared,
   isChapter5Unlocked,
   isChapter5Cleared,
+  isChapter6Unlocked,
+  isChapter6Cleared,
 } from '../src/state/storage.js';
 import { createEmptyCircuit, cloneCircuit, connectWire, computeCircuitMetrics } from '../src/engine/circuit.js';
 import { compileCircuit } from '../src/engine/simulator.js';
@@ -114,8 +117,8 @@ function registerChip(customChips, stage, circuit) {
   };
 }
 
-test('Full 67-stage campaign (Ch.1 + Ch.2 + Ch.3 + Ch.4 + Ch.5): circuit stages 00-C (NAND) through 23 (ROM_4W) compile and pass bottom-up', () => {
-  assert.equal(STAGES.length, 67);
+test('Full 73-stage campaign (Ch.1 + Ch.2 + Ch.3 + Ch.4 + Ch.5 + Ch.6): circuit stages 00-C (NAND) through 23 (ROM_4W) compile and pass bottom-up', () => {
+  assert.equal(STAGES.length, 73);
   assert.equal(STAGES[0].id, 'stage_00a');
   assert.equal(STAGES[1].id, 'stage_00b');
   const customChips = {};
@@ -899,7 +902,7 @@ test('Story Glossary tokenizer: longest-match, ASCII boundaries, round-trip pres
   assert.ok(animKeys.size >= 30, `Expected 30+ distinct live story & goal diagrams across all 20 stages, got ${animKeys.size}`);
 
   // 4. Every module in MODULE_ENCYCLOPEDIA_IDS exists and has a live animated diagram (`anim`)
-  assert.equal(MODULE_ENCYCLOPEDIA_IDS.length, 62);
+  assert.equal(MODULE_ENCYCLOPEDIA_IDS.length, 68);
   for (const modId of MODULE_ENCYCLOPEDIA_IDS) {
     const entry = getGlossaryTerm(modId);
     assert.ok(entry, `Missing module encyclopedia entry '${modId}'`);
@@ -1971,7 +1974,7 @@ test('v39 Chapter 3 6-Chapter Continuity: zero stale 16-bit CPU/RAM rebuild text
   for (const relPath of ['index.html', 'sw.js', 'src/main.js', 'src/ui/modals.js', 'src/ui/ark8Ide.js']) {
     const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
     assert.equal(/\?v=38|silicon-genesis-v38/.test(src), false, `Leftover v38 cache string in ${relPath}`);
-    assert.equal(/\?v=(?:39|40|41|42|43)|silicon-genesis-v(?:39|40|41|42|43)/.test(src), true, `Missing v39+ cache string in ${relPath}`);
+    assert.equal(/\?v=(?:39|40|41|42|43|44)|silicon-genesis-v(?:39|40|41|42|43|44)/.test(src), true, `Missing v39+ cache string in ${relPath}`);
   }
 });
 
@@ -2273,8 +2276,8 @@ test('v40 Chapter 4: OS-Ready PC Hardware (ARK8_OS_HW 12,588 MOSFETs), ARK5_CRT,
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.match(swSrc, /portrait_ren\.jpg/);
   assert.match(swSrc, /scene_ark5_station\.jpg/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:40|41|42|43)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:40|41|42|43)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:40|41|42|43|44)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:40|41|42|43|44)/);
   for (const relPath of [
     'index.html',
     'sw.js',
@@ -2288,7 +2291,7 @@ test('v40 Chapter 4: OS-Ready PC Hardware (ARK8_OS_HW 12,588 MOSFETs), ARK5_CRT,
   ]) {
     const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
     assert.equal(/\?v=39|silicon-genesis-v39/.test(src), false, `Leftover v39 cache string in ${relPath}`);
-    assert.equal(/\?v=(?:40|41|42|43)|silicon-genesis-v(?:40|41|42|43)/.test(src), true, `Missing v40+ cache string in ${relPath}`);
+    assert.equal(/\?v=(?:40|41|42|43|44)|silicon-genesis-v(?:40|41|42|43|44)/.test(src), true, `Missing v40+ cache string in ${relPath}`);
   }
 });
 
@@ -2387,7 +2390,7 @@ test('v41 Chapter 5: OS Kernel Core (Stages 55–62) — Live 18,880-MOSFET Exec
       assertNoRawMarkdown(para, `codex.${cid}.body[${i}]`);
     }
   }
-  const ch5ModIds = MODULE_ENCYCLOPEDIA_IDS.slice(52);
+  const ch5ModIds = MODULE_ENCYCLOPEDIA_IDS.slice(52, 62);
   assert.deepEqual(ch5ModIds, [
     'boot_loader',
     'stack_abi',
@@ -2593,17 +2596,17 @@ test('v41 Chapter 5: OS Kernel Core (Stages 55–62) — Live 18,880-MOSFET Exec
 
   // 6. index.html, sw.js (silicon-genesis-v41/42, scene_storm_core.jpg, chapter5Stages.js) & ZERO leftover v=40 across codebase
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:41|42|43)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:41|42|43)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:41|42|43|44)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:41|42|43|44)/);
   assert.match(indexHtml, /id="btn-title-chapter5"/);
   assert.match(indexHtml, /id="btn-title-end5"/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:41|42|43)/);
+  assert.match(swSrc, /silicon-genesis-v(?:41|42|43|44)/);
   assert.match(swSrc, /scene_storm_core\.jpg/);
   assert.match(swSrc, /chapter5Stages\.js/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:41|42|43)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:41|42|43)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:41|42|43|44)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:41|42|43|44)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -2808,13 +2811,13 @@ test('v42 Chapter 5 Complete: STACK_ABI, MALLOC_STRDUP & RAM Write-Blame Observa
   assert.match(ideSrc, /os-dual-gutter/);
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=43/);
-  assert.match(indexHtml, /src\/main\.js\?v=43/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:43|44)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:43|44)/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v43/);
-  assert.match(swSrc, /osHwRunner\.js\?v=43/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=43/);
+  assert.match(swSrc, /silicon-genesis-v(?:43|44)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:43|44)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:43|44)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -2894,5 +2897,455 @@ test('Stage 12 (D_LATCH) respects hold-time locking across all 16 commutative NA
     assert.equal(isGlossaryTermUnlocked(tid, freshSave), true, `${tid} should be unlocked from start`);
     assert.equal(/\*\*|`/.test(term.summary + (term.analogy || '')), false, `No raw markdown in ${tid}`);
     assert.ok(modalsSrc.includes(`data-term-id="${tid}"`), `modals.js must link ${tid}`);
+  }
+});
+
+test('v44 Chapter 6 Grand Finale: UNIX Environment ARK-OS — RAM_BANK, fork, wait, exec, inode/fd, Cold Reboot & arksh', () => {
+  // 1. ACT XIV & ACT XV + all 6 Chapter 6 stages (stage_63..stage_68), scenes, anims & finale flags
+  const act14 = ACTS.find((a) => a.id === 14);
+  const act15 = ACTS.find((a) => a.id === 15);
+  assert.ok(act14 && act14.chapter === 6 && act14.roman === 'ACT XIV', 'ACT XIV must exist for Chapter 6');
+  assert.ok(act15 && act15.chapter === 6 && act15.roman === 'ACT XV', 'ACT XV must exist for Chapter 6');
+
+  const expectedIds = ['stage_63', 'stage_64', 'stage_65', 'stage_66', 'stage_67', 'stage_68'];
+  const ch6Stages = STAGES.filter((s) => s.chapter === 6);
+  assert.deepEqual(ch6Stages.map((s) => s.id), expectedIds);
+
+  const st68 = getStageById('stage_68');
+  assert.equal(st68.isChapter6Finale, true, 'stage_68 must set isChapter6Finale: true');
+  assert.equal(st68.isGrandFinale, true, 'stage_68 must set isGrandFinale: true');
+
+  assert.ok(SCENES.ark_network && SCENES.ark_network.image === './assets/scene_ark_network.jpg');
+  assert.ok(SCENES.ending_arkos && SCENES.ending_arkos.image === './assets/scene_ending_arkos.jpg');
+  assert.equal(existsSync(new URL('../assets/scene_ark_network.jpg', import.meta.url)), true);
+  assert.equal(existsSync(new URL('../assets/scene_ending_arkos.jpg', import.meta.url)), true);
+
+  const storyDiagramSrc = readFileSync(new URL('../src/ui/storyDiagram.js', import.meta.url), 'utf8');
+  const validSpeakers = new Set([null, 'kagari', 'mina', 'hako', 'kai', 'ren']);
+  const assertNoRawMarkdownDeep = (val, label) => {
+    if (typeof val === 'string') {
+      assert.equal(
+        val.includes('**') || val.includes('`'),
+        false,
+        `Raw Markdown found in ${label}: ${val.slice(0, 120)}`
+      );
+    } else if (Array.isArray(val)) {
+      val.forEach((item, i) => assertNoRawMarkdownDeep(item, `${label}[${i}]`));
+    } else if (val && typeof val === 'object') {
+      for (const [k, v] of Object.entries(val)) {
+        assertNoRawMarkdownDeep(v, `${label}.${k}`);
+      }
+    }
+  };
+
+  for (const st of ch6Stages) {
+    assert.equal(st.chapter, 6);
+    assert.equal(st.kind, 'ark8_os_program');
+    assert.equal(st.asmProgramSpec?.bankedRam, true, `${st.id} must enable bankedRam: true`);
+    assert.equal(st.scene, 'ark_network', `${st.id} must use SCENES.ark_network`);
+    assert.ok(SCENES[st.scene], `Invalid scene '${st.scene}' in ${st.id}`);
+    assert.ok(st.act === 14 || st.act === 15, `Unexpected act ${st.act} in ${st.id}`);
+
+    // Deep zero-Markdown check across every field of every Chapter 6 stage
+    assertNoRawMarkdownDeep(st, st.id);
+
+    for (const line of [...(st.introDialogue || []), ...(st.outroDialogue || [])]) {
+      assert.ok(validSpeakers.has(line.speaker), `Unexpected Ch6 speaker '${line.speaker}' in ${st.id}`);
+      assert.equal(tokenizeGlossaryText(line.text).map((t) => t.text).join(''), line.text);
+      if (line.visualCard?.anim) {
+        assert.match(line.visualCard.anim, /^ch6_/);
+        assert.ok(
+          new RegExp(`case '${line.visualCard.anim}':`).test(storyDiagramSrc),
+          `Missing storyDiagram.js anim '${line.visualCard.anim}' used in ${st.id}`
+        );
+      }
+    }
+    for (const cid of st.codexUnlock || []) {
+      assert.ok(CODEX_ENTRIES[cid], `Missing Ch6 codex entry '${cid}' referenced by ${st.id}`);
+    }
+  }
+
+  // Zero raw Markdown across ALL Codex, Glossary, Symbol Reference & osHwRunner messages
+  assertNoRawMarkdownDeep(CODEX_ENTRIES, 'CODEX_ENTRIES');
+  assertNoRawMarkdownDeep(GLOSSARY_TERMS, 'GLOSSARY_TERMS');
+  assertNoRawMarkdownDeep(SYMBOL_CATALOG, 'SYMBOL_CATALOG');
+
+  const ch6CodexIds = [
+    'unix_bank_fork',
+    'unix_wait_io',
+    'unix_exec_wait',
+    'unix_inode_fs',
+    'unix_fd_persistence',
+    'unix_arksh_philosophy',
+  ];
+  for (const cid of ch6CodexIds) {
+    assert.ok(CODEX_ENTRIES[cid], `Missing Chapter 6 codex entry '${cid}'`);
+  }
+
+  const ch6ModIds = MODULE_ENCYCLOPEDIA_IDS.slice(62);
+  assert.deepEqual(ch6ModIds, ['fork_clone', 'wait_io', 'exec_wait', 'fs_inode', 'fs_rw_close', 'arksh_cat']);
+  for (const modId of ch6ModIds) {
+    const entry = getGlossaryTerm(modId);
+    assert.ok(entry?.anim, `Missing Ch6 glossary anim for '${modId}'`);
+    assert.match(entry.anim, /^ch6_/);
+    assert.ok(
+      new RegExp(`case '${entry.anim}':`).test(storyDiagramSrc),
+      `Missing storyDiagram.js anim '${entry.anim}' for Ch6 module '${modId}'`
+    );
+  }
+  for (const termId of [
+    'ram_bank',
+    'fork_syscall',
+    'wait_queue',
+    'exec_syscall',
+    'inode_fs',
+    'file_descriptor',
+    'unix_shell',
+  ]) {
+    assert.ok(getGlossaryTerm(termId), `Missing Ch6 concept glossary term '${termId}'`);
+  }
+
+  // Verify osHwRunner.js message strings contain zero raw Markdown (`**` or escaped backticks)
+  const osRunnerSrc = readFileSync(new URL('../src/engine/osHwRunner.js', import.meta.url), 'utf8');
+  for (const line of osRunnerSrc.split('\n')) {
+    if (/^\s*(?:message|error)\s*:/.test(line)) {
+      assert.equal(line.includes('**') || line.includes('\\`'), false, `Raw Markdown in osHwRunner.js: ${line.trim()}`);
+    }
+  }
+
+  // 2. Live 19,446-MOSFET (ARK8_OS_HW 12,588 CPU FETs + bankSim REG_8B 566 FETs + verified SRAM_16B 9,156 FETs)
+  //    execution + formatArk8OsProgramText/assembleArk8OsProgramText round-trip for ALL 6 Chapter 6 stages!
+  const customChips = {};
+  provisionStandardChips(customChips, { includeChapter4Hardware: true, provisioned: false });
+  const sharedHw = compileArk8OsHardware(customChips);
+
+  assert.equal(sharedHw.cpuSim.isPhysicalSilicon, true);
+  assert.equal(sharedHw.cpuSim.nandGateCount, 0);
+  assert.equal(sharedHw.bankSim.isPhysicalSilicon, true);
+  assert.equal(sharedHw.bankSim.nandGateCount, 0);
+  assert.equal(sharedHw.siliconStats.isPhysicalSilicon, true);
+  assert.equal(sharedHw.siliconStats.nandCount, 6294);
+  assert.equal(sharedHw.siliconStats.swCount, 12588);
+  assert.equal(sharedHw.siliconStats.pullCount, 6294);
+  assert.equal(sharedHw.siliconStats.bankRegNandCount, 283);
+  assert.equal(sharedHw.siliconStats.bankRegSwCount, 566);
+  assert.equal(sharedHw.siliconStats.bankRegPullCount, 283);
+  assert.equal(sharedHw.siliconStats.bankedBoardNandCount, 9723);
+  assert.equal(sharedHw.siliconStats.bankedBoardSwCount, 19446);
+  assert.equal(sharedHw.siliconStats.bankedBoardPullCount, 9723);
+  assert.equal(sharedHw.siliconStats.sram16Verified, true);
+  assert.equal(sharedHw.siliconStats.sram16SwCount, 9156);
+
+  // MMIO RAM_BANK alias parser check
+  assert.equal(MMIO_PORTS.RAM_BANK, 0xfa);
+  assert.equal(parseArk8OsLine('34: STOR R0, [RAM_BANK]').part.imm, 250);
+  assert.equal(parseArk8OsLine('41: STOR R3, [BANK]').part.imm, 250);
+
+  const idealSlotsById = {};
+  const evalById = {};
+
+  for (const st of ch6Stages) {
+    const idealSlots = {};
+    for (const r of st.asmProgramSpec.rows) {
+      if (!r.locked) {
+        assert.ok(r.ideal, `Missing ideal instruction for ${st.id} addr ${r.addr}`);
+        idealSlots[r.slotId] = r.ideal;
+      }
+    }
+    const formatted = formatArk8OsProgramText(st, idealSlots);
+    const reparsed = assembleArk8OsProgramText(formatted, st);
+    assert.equal(reparsed.ok, true, `${st.id} text round-trip failed: ${JSON.stringify(reparsed.errors)}`);
+    assert.deepEqual(reparsed.slots, idealSlots, `${st.id} slots mismatch after round-trip`);
+    idealSlotsById[st.id] = reparsed.slots;
+
+    // Also confirm empty-slot failure message has zero raw Markdown
+    const emptyRes = evaluateArk8OsStage(st, {}, customChips, { hw: sharedHw });
+    assert.equal(emptyRes.passed, false);
+    assertNoRawMarkdownDeep(emptyRes.message, `${st.id}.emptyMessage`);
+
+    const evalRes = evaluateArk8OsStage(st, reparsed.slots, customChips, { hw: sharedHw });
+    assert.equal(evalRes.passed, true, `${st.id} live 19,446-MOSFET execution failed: ${evalRes.message}`);
+    assertNoRawMarkdownDeep(evalRes.message, `${st.id}.evalRes.message`);
+    assert.equal(evalRes.run.haltedNormally, true, `${st.id} must halt cleanly`);
+    assert.equal(evalRes.run.stats.faultCount, 0, `${st.id} must execute with 0 faults`);
+    assert.equal(evalRes.run.hw.siliconStats.bankedBoardSwCount, 19446);
+    evalById[st.id] = evalRes;
+  }
+
+  // Stage 63 (`FORK_CLONE`): Primary "XRK7:ARK7", Alt "ZKAY:OKAY", MMU physical isolation & Bank 1 Write Blame!
+  {
+    const st63 = getStageById('stage_63');
+    const r63 = evalById.stage_63.run;
+    assert.equal(r63.final.crtText, 'XRK7:ARK7');
+    assert.equal(r63.final.ram1[0x65], 65, "Parent VA 37 -> PA 0x65 must remain 'A' (65)");
+    assert.equal(r63.final.ram1[0xa5], 88, "Child VA 37 -> PA 0xA5 must become 'X' (88)");
+
+    // Bank 1 Write Blame: 0x65 (Parent 'A') untouched; 0xA5 (Child 'X') written by Child PC 4 STOR!
+    const blameParent = getRamWriterAtStep(r63.ramWriteLog, 0x65, Infinity, 1);
+    assert.equal(blameParent, null, 'Parent Bank 1 [0x65] must remain virgin/unwritten');
+    const blameChild = getRamWriterAtStep(r63.ramWriteLog, 0xa5, Infinity, 1);
+    assert.ok(blameChild, 'Child Bank 1 [0xA5] must have Write Blame record');
+    assert.equal(blameChild.bank, 1);
+    assert.equal(blameChild.pc, 4);
+    assert.equal(blameChild.op, 'STOR');
+    assert.equal(blameChild.val, 88); // 'X'
+    assert.equal(blameChild.kMode, 0);
+    assert.equal(blameChild.base, 0x80);
+    assert.equal(getRamWriterAtStep(r63.ramWriteLog, 0xa5, Infinity, 0), null, 'Bank 0 [0xA5] must not be confused with Bank 1');
+
+    const alt63 = runArk8OsProgram(st63, idealSlotsById.stage_63, customChips, {
+      hw: sharedHw,
+      fast: true,
+      userPrograms: st63.asmProgramSpec.altUserPrograms,
+    });
+    assert.equal(alt63.haltedNormally, true);
+    assert.equal(alt63.final.crtText, 'ZKAY:OKAY');
+    assert.equal(alt63.final.ram1[0x65], 79); // 'O'
+    assert.equal(alt63.final.ram1[0xa5], 90); // 'Z'
+  }
+
+  // Stage 64 (`WAIT_IO`): Primary "B1A:K!2" (irqCount >= 1, pcbStateTrace[216] = [2,1,0]), Alt "W34A:Q?"
+  {
+    const st64 = getStageById('stage_64');
+    const r64 = evalById.stage_64.run;
+    assert.equal(r64.final.crtText, 'B1A:K!2');
+    assert.ok(r64.stats.irqCount >= 1, `Expected irqCount >= 1, got ${r64.stats.irqCount}`);
+    assert.deepEqual(r64.stats.pcbStateTrace.get(216), [2, 1, 0]);
+
+    const alt64 = runArk8OsProgram(st64, idealSlotsById.stage_64, customChips, {
+      hw: sharedHw,
+      fast: true,
+      userPrograms: st64.asmProgramSpec.altUserPrograms,
+      scheduledKeys: st64.asmProgramSpec.altScheduledKeys,
+    });
+    assert.equal(alt64.haltedNormally, true);
+    assert.equal(alt64.final.crtText, 'W34A:Q?');
+    assert.deepEqual(alt64.stats.pcbStateTrace.get(216), [2, 1, 0]);
+  }
+
+  // Stage 65 (`EXEC_WAIT`): Primary "PEX!>OK", Alt "PHI>OK", pcbStateTrace[220] = [3,1,0], Child SP reset 44
+  {
+    const st65 = getStageById('stage_65');
+    const r65 = evalById.stage_65.run;
+    assert.equal(r65.final.crtText, 'PEX!>OK');
+    assert.deepEqual(r65.stats.pcbStateTrace.get(220), [3, 1, 0]);
+    assert.equal(r65.final.ram0[231], 44, 'exec() must reset Child PCB1.sp[231] to 44');
+
+    const alt65 = runArk8OsProgram(st65, idealSlotsById.stage_65, customChips, {
+      hw: sharedHw,
+      fast: true,
+      userPrograms: st65.asmProgramSpec.altUserPrograms,
+      diskFs: st65.asmProgramSpec.altDiskFs,
+    });
+    assert.equal(alt65.haltedNormally, true);
+    assert.equal(alt65.final.crtText, 'PHI>OK');
+    assert.deepEqual(alt65.stats.pcbStateTrace.get(220), [3, 1, 0]);
+    assert.equal(alt65.final.ram0[231], 44);
+  }
+
+  // Stage 66 (`FS_INODE`): Primary "LOG1:E", Alt "SOS9!:E"
+  {
+    const st66 = getStageById('stage_66');
+    const r66 = evalById.stage_66.run;
+    assert.equal(r66.final.crtText, 'LOG1:E');
+    assert.equal(r66.final.ram0[208], 1);
+    assert.equal(r66.final.ram0[209], 0x40);
+    assert.equal(r66.final.ram0[210], 4);
+
+    const alt66 = runArk8OsProgram(st66, idealSlotsById.stage_66, customChips, {
+      hw: sharedHw,
+      fast: true,
+      initialRam: st66.asmProgramSpec.altInitialRam,
+      userPrograms: st66.asmProgramSpec.altUserPrograms,
+      diskFs: st66.asmProgramSpec.altDiskFs,
+    });
+    assert.equal(alt66.haltedNormally, true);
+    assert.equal(alt66.final.crtText, 'SOS9!:E');
+    assert.equal(alt66.final.ram0[212], 1);
+    assert.equal(alt66.final.ram0[213], 0x50);
+    assert.equal(alt66.final.ram0[214], 5);
+  }
+
+  // Stage 67 (`FS_RW_CLOSE`): Pass 1 "AB!W" + Cold Reboot Persistence "OK", Alt "PQ!W" + Reboot "HI"
+  {
+    const st67 = getStageById('stage_67');
+    const ev67 = evalById.stage_67;
+    assert.equal(ev67.run.final.crtText, 'AB!W');
+    assert.equal(ev67.run.final.ram0[208], 0);
+    assert.ok(ev67.run.stats.diskWriteCount >= 2);
+    assert.equal(ev67.rebootRun?.final?.crtText, 'OK', 'Cold Reboot after RAM wipe must restore "OK" from Disk');
+    assert.equal(ev67.rebootRun?.final?.ram0[211], 2);
+    assert.equal(ev67.rebootAltRun?.final?.crtText, 'HI', 'Alt Cold Reboot must restore "HI" from Disk');
+
+    const alt67Pass1 = runArk8OsProgram(st67, idealSlotsById.stage_67, customChips, {
+      hw: sharedHw,
+      fast: true,
+      userPrograms: st67.asmProgramSpec.altUserPrograms,
+      diskFs: st67.asmProgramSpec.altDiskFs,
+    });
+    assert.equal(alt67Pass1.haltedNormally, true);
+    assert.equal(alt67Pass1.final.crtText, 'PQ!W');
+  }
+
+  // Stage 68 (`ARKSH_CAT`): Primary "$ ARK7\n$ ", Alt "$ SOS\n$ ", pcbStateTrace[230] = [3,1,0], FD1 released 0
+  {
+    const r68 = evalById.stage_68.run;
+    assert.equal(r68.final.crtText, '$ ARK7\n$ ');
+    assert.deepEqual(r68.stats.pcbStateTrace.get(230), [3, 1, 0]);
+    assert.equal(r68.final.ram0[233], 0, 'FD1 must be cleanly released (0) after cat close()');
+
+    const alt68 = runArk8OsProgram(st68, idealSlotsById.stage_68, customChips, {
+      hw: sharedHw,
+      fast: true,
+      initialKeys: st68.asmProgramSpec.altKeys,
+      diskFs: st68.asmProgramSpec.altDiskFs,
+    });
+    assert.equal(alt68.haltedNormally, true);
+    assert.equal(alt68.final.crtText, '$ SOS\n$ ');
+    assert.deepEqual(alt68.stats.pcbStateTrace.get(230), [3, 1, 0]);
+    assert.equal(alt68.final.ram0[233], 0);
+  }
+
+  // 3. Physical silicon sabotage propagation: NAND, SRAM_16B, MMU_8B, REG_8B (including isolated bankSim!), TMR_IRQ (stage_64)
+  const sabotageChecks = [
+    ['NAND', 'stage_63'],
+    ['SRAM_16B', 'stage_66'],
+    ['MMU_8B', 'stage_63'],
+    ['REG_8B', 'stage_63'],
+    ['TMR_IRQ', 'stage_64'],
+  ];
+  for (const [chipId, targetStageId] of sabotageChecks) {
+    const brokenChips = { ...customChips };
+    const brokenCircuit = cloneCircuit(customChips[chipId].circuit);
+    brokenCircuit.wires = brokenCircuit.wires.filter((w) => w.to.kind !== 'output');
+    brokenChips[chipId] = { ...customChips[chipId], circuit: brokenCircuit };
+    const targetSt = getStageById(targetStageId);
+    const faultRes = evaluateArk8OsStage(targetSt, idealSlotsById[targetStageId], brokenChips, { fast: true });
+    assert.equal(
+      faultRes.passed,
+      false,
+      `Sabotaging physical chip ${chipId} must propagate and fail ${targetStageId}`
+    );
+  }
+
+  // Isolated bankSim (REG_8B at MMIO 0xFA) sabotage: keep CPU/IR/MMU healthy and break ONLY bankSim!
+  {
+    const brokenReg8Circuit = cloneCircuit(customChips.REG_8B.circuit);
+    brokenReg8Circuit.wires = brokenReg8Circuit.wires.filter((w) => w.to.kind !== 'output');
+    const brokenBankSim = compileCircuit(brokenReg8Circuit, customChips);
+    const brokenBankHw = { ...sharedHw, bankSim: brokenBankSim, _hasBeenReset: false };
+    const bankFaultRes = evaluateArk8OsStage(
+      getStageById('stage_63'),
+      idealSlotsById.stage_63,
+      customChips,
+      { hw: brokenBankHw, fast: true }
+    );
+    assert.equal(bankFaultRes.passed, false, 'Sabotaging ONLY bankSim (0xFA RAM_BANK REG_8B) must fail stage_63');
+  }
+
+  // 4. storage.js Chapter 6 progression: stale chapter6Unlocked rejected, sequential unlock stage_63..stage_68
+  const preCh6Save = { clearedStages: ['stage_17', 'stage_24', 'stage_42', 'stage_54', 'stage_61'], chapter6Unlocked: true };
+  assert.equal(isChapter6Unlocked(preCh6Save), false, 'Stale chapter6Unlocked flag must not bypass stage_62');
+  assert.equal(isChapter6Cleared(preCh6Save), false);
+  assert.equal(isStageUnlocked(preCh6Save, 'stage_63'), false);
+
+  const progSave = { clearedStages: ['stage_17', 'stage_24', 'stage_42', 'stage_54', 'stage_62'] };
+  assert.equal(isChapter6Unlocked(progSave), true);
+  assert.equal(isChapter6Cleared(progSave), false);
+  for (let i = 0; i < expectedIds.length; i++) {
+    const curId = expectedIds[i];
+    assert.equal(isStageUnlocked(progSave, curId), true, `${curId} should be unlocked`);
+    if (i + 1 < expectedIds.length) {
+      assert.equal(isStageUnlocked(progSave, expectedIds[i + 1]), false, `${expectedIds[i + 1]} should still be locked`);
+    }
+    assert.equal(isChapter6Cleared(progSave), false);
+    progSave.clearedStages.push(curId);
+  }
+  assert.equal(isChapter6Cleared(progSave), true);
+
+  // 5. buildChapter6EndingSteps: 14 beats, dynamic stats (6294/12588/19446), 3 choices, valid scenes & lossless glossary round-trip
+  const ch6Ending = buildChapter6EndingSteps({
+    ark8OsNandCount: 6294,
+    ark8OsSwCount: 12588,
+    ark8OsPullCount: 6294,
+    bankedBoardNandCount: 9723,
+    bankedBoardSwCount: 19446,
+    bankedBoardPullCount: 9723,
+    forgedChipCount: 45,
+    clearedCount: 73,
+  });
+  assert.equal(ch6Ending.length, 14, `Expected 14 Grand Finale beats, got ${ch6Ending.length}`);
+  assert.ok(
+    ch6Ending.some((s) => s.text.includes('6294') && s.text.includes('12588') && s.text.includes('19446')),
+    'Chapter 6 Ending must include dynamic 6294/12588/19446 silicon stats'
+  );
+  assert.ok(ch6Ending.some((s) => s.scene === './assets/scene_ark_network.jpg'));
+  assert.ok(ch6Ending.some((s) => s.scene === './assets/scene_ending_arkos.jpg'));
+  assert.ok(ch6Ending.some((s) => Array.isArray(s.choices) && s.choices.length === 3));
+
+  for (const [idx, step] of ch6Ending.entries()) {
+    assert.ok(validSpeakers.has(step.speaker), `Unexpected Ch6 ending speaker '${step.speaker}'`);
+    assert.equal(
+      existsSync(new URL(`../${step.scene.replace(/^\.\//, '')}`, import.meta.url)),
+      true,
+      `Missing Ch6 ending scene image '${step.scene}'`
+    );
+    assertNoRawMarkdownDeep(step, `ch6Ending[${idx}]`);
+    assert.equal(tokenizeGlossaryText(step.text).map((t) => t.text).join(''), step.text);
+    for (const c of step.choices || []) {
+      assert.ok(validSpeakers.has(c.replySpeaker), `Unexpected Ch6 choice speaker '${c.replySpeaker}'`);
+      assert.equal(tokenizeGlossaryText(c.replyText).map((t) => t.text).join(''), c.replyText);
+    }
+  }
+
+  // 6. Banked Verilog export, index.html, sw.js (silicon-genesis-v44, Ch.6 assets/buttons) & ZERO leftover v=43
+  const bpCh6 = exportSiliconBlueprint(customChips, {
+    romRows: buildArk8OsRowMap(st68, idealSlotsById.stage_68),
+    romArch: 'ark8_os',
+    bankedRam: true,
+    stageTitle: 'STAGE 68: ARKSH_CAT',
+  });
+  assert.match(bpCh6.verilog, /Banked Memory/);
+  assert.match(bpCh6.verilog, /19,446 MOSFET/);
+
+  const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(indexHtml, /styles\/main\.css\?v=44/);
+  assert.match(indexHtml, /src\/main\.js\?v=44/);
+  assert.match(indexHtml, /id="btn-title-chapter6"/);
+  assert.match(indexHtml, /id="btn-title-end6"/);
+
+  const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.match(swSrc, /silicon-genesis-v44/);
+  assert.match(swSrc, /chapter6Stages\.js/);
+  assert.match(swSrc, /scene_ark_network\.jpg/);
+  assert.match(swSrc, /scene_ending_arkos\.jpg/);
+  assert.match(swSrc, /osHwRunner\.js\?v=44/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=44/);
+
+  const collectFiles = (dirUrl, prefix) => {
+    const out = [];
+    for (const ent of readdirSync(dirUrl, { withFileTypes: true })) {
+      const rel = `${prefix}/${ent.name}`;
+      if (ent.isDirectory()) {
+        out.push(...collectFiles(new URL(`${ent.name}/`, dirUrl), rel));
+      } else if (ent.name.endsWith('.js') || ent.name.endsWith('.css')) {
+        out.push(rel);
+      }
+    }
+    return out;
+  };
+  const checkedPaths = [
+    'index.html',
+    'sw.js',
+    ...collectFiles(new URL('../src/', import.meta.url), 'src'),
+    ...collectFiles(new URL('../styles/', import.meta.url), 'styles'),
+  ];
+  for (const relPath of checkedPaths) {
+    const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
+    assert.equal(
+      /\?v=43\b|silicon-genesis-v43\b/.test(src),
+      false,
+      `Leftover v43 cache string found in ${relPath}`
+    );
   }
 });

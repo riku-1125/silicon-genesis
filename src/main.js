@@ -2,14 +2,15 @@
  * SILICON GENESIS — Main Application Orchestrator
  */
 
-import { STAGES, ACTS, getStageById } from './data/stages.js?v=43';
+import { STAGES, ACTS, getStageById } from './data/stages.js?v=44';
 import {
   buildChapter1EndingSteps,
   buildChapter2EndingSteps,
   buildChapter3EndingSteps,
   buildChapter4EndingSteps,
   buildChapter5EndingSteps,
-} from './data/endings.js?v=43';
+  buildChapter6EndingSteps,
+} from './data/endings.js?v=44';
 import {
   PRIMITIVE_CHIPS,
   getChipDef,
@@ -35,18 +36,19 @@ import {
   isChapter3Unlocked,
   isChapter4Unlocked,
   isChapter5Unlocked,
-} from './state/storage.js?v=43';
-import { sound } from './audio/sound.js?v=43';
-import { SceneCanvas } from './ui/sceneCanvas.js?v=43';
-import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=43';
-import { PhysicsLabCanvas } from './ui/physicsLab.js?v=43';
-import { AssemblyIdePanel } from './ui/assemblyIde.js?v=43';
-import { Ark8IdePanel } from './ui/ark8Ide.js?v=43';
-import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=43';
-import { DialogueController } from './ui/dialogue.js?v=43';
-import { ModalManager } from './ui/modals.js?v=43';
-import { PrologueOverlay } from './ui/prologue.js?v=43';
-import { glossaryPopover } from './ui/glossaryPopover.js?v=43';
+  isChapter6Unlocked,
+} from './state/storage.js?v=44';
+import { sound } from './audio/sound.js?v=44';
+import { SceneCanvas } from './ui/sceneCanvas.js?v=44';
+import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=44';
+import { PhysicsLabCanvas } from './ui/physicsLab.js?v=44';
+import { AssemblyIdePanel } from './ui/assemblyIde.js?v=44';
+import { Ark8IdePanel } from './ui/ark8Ide.js?v=44';
+import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=44';
+import { DialogueController } from './ui/dialogue.js?v=44';
+import { ModalManager } from './ui/modals.js?v=44';
+import { PrologueOverlay } from './ui/prologue.js?v=44';
+import { glossaryPopover } from './ui/glossaryPopover.js?v=44';
 
 class SiliconGenesisApp {
   constructor() {
@@ -98,6 +100,9 @@ class SiliconGenesisApp {
       onStartChapter5: () => {
         this.startChapter5();
       },
+      onStartChapter6: () => {
+        this.startChapter6();
+      },
       onReplayEnding1: () => {
         this._playChapterEnding(1, {
           endBtnLabel: 'タイトルへ戻る ▶',
@@ -124,6 +129,12 @@ class SiliconGenesisApp {
       },
       onReplayEnding5: () => {
         this._playChapterEnding(5, {
+          endBtnLabel: 'タイトルへ戻る ▶',
+          onComplete: () => this.prologue.showTitle(this.save),
+        });
+      },
+      onReplayEnding6: () => {
+        this._playChapterEnding(6, {
           endBtnLabel: 'タイトルへ戻る ▶',
           onComplete: () => this.prologue.showTitle(this.save),
         });
@@ -401,6 +412,12 @@ class SiliconGenesisApp {
         },
         onReplayEnding5: () => {
           this._playChapterEnding(5, {
+            endBtnLabel: '作業台へ戻る ▶',
+            onComplete: () => sound.setBgmTrack(this._getStageWorkBgm(this.stage)),
+          });
+        },
+        onReplayEnding6: () => {
+          this._playChapterEnding(6, {
             endBtnLabel: '作業台へ戻る ▶',
             onComplete: () => sound.setBgmTrack(this._getStageWorkBgm(this.stage)),
           });
@@ -954,6 +971,7 @@ class SiliconGenesisApp {
 
   _getDefaultRunBtnLabel() {
     if (this.stage?.isSandbox) return '⚡ CLK脈動';
+    if (this.stage?.chapter === 6) return '▶ ARK-OS UNIX実機テスト実行';
     if (this.stage?.chapter === 5) return '▶ カーネル実機テスト実行';
     if (this.stage?.chapter === 4) return '▶ OS実機テスト実行';
     if (this.stage?.chapter === 3) return '▶ 実機テスト実行';
@@ -1485,9 +1503,11 @@ class SiliconGenesisApp {
 
     const prefix =
       this.stage.kind === 'ark8_os_program'
-        ? this.stage.chapter === 5
-          ? 'ARK-OS カーネル実機実行'
-          : 'ARK-8 OS実機実行'
+        ? this.stage.chapter === 6
+          ? 'ARK-OS UNIX実機実行'
+          : this.stage.chapter === 5
+            ? 'ARK-OS カーネル実機実行'
+            : 'ARK-8 OS実機実行'
         : this.stage.kind === 'ark8_program'
           ? 'ARK-8実機実行'
           : isAsm
@@ -1653,12 +1673,15 @@ class SiliconGenesisApp {
     const isCh3Finale = this.stage.id === 'stage_42';
     const isCh4Finale = this.stage.id === 'stage_54';
     const isCh5Finale = this.stage.id === 'stage_62' || Boolean(this.stage.isChapter5Finale);
+    const isCh6Finale =
+      this.stage.id === 'stage_68' || Boolean(this.stage.isChapter6Finale || this.stage.isGrandFinale);
     sound.setBgmTrack(
       this.stage.isFinale ||
         this.stage.isChapter2Finale ||
         this.stage.isChapter3Finale ||
         this.stage.isChapter4Finale ||
-        isCh5Finale
+        isCh5Finale ||
+        isCh6Finale
         ? 'finale'
         : 'story'
     );
@@ -1671,6 +1694,7 @@ class SiliconGenesisApp {
       isCh3Finale ||
       isCh4Finale ||
       isCh5Finale ||
+      isCh6Finale ||
       this.stage.id === 'stage_21' ||
       this.stage.id === 'stage_40' ||
       this.stage.id === 'stage_52' ||
@@ -1691,10 +1715,20 @@ class SiliconGenesisApp {
               })
           : null,
         onReplayEnding:
-          isCh1Finale || isCh2Finale || isCh3Finale || isCh4Finale || isCh5Finale
+          isCh1Finale || isCh2Finale || isCh3Finale || isCh4Finale || isCh5Finale || isCh6Finale
             ? () =>
                 this._playChapterEnding(
-                  isCh5Finale ? 5 : isCh4Finale ? 4 : isCh3Finale ? 3 : isCh2Finale ? 2 : 1,
+                  isCh6Finale
+                    ? 6
+                    : isCh5Finale
+                      ? 5
+                      : isCh4Finale
+                        ? 4
+                        : isCh3Finale
+                          ? 3
+                          : isCh2Finale
+                            ? 2
+                            : 1,
                   {
                     endBtnLabel: '達成レコードへ戻る ▶',
                     onComplete: () => openCeremony(),
@@ -1755,6 +1789,13 @@ class SiliconGenesisApp {
         metrics,
         onComplete: openCeremony,
       });
+    } else if (isCh6Finale) {
+      this.dialogue.showGoal(`🏆 全6章完結：${this.stage.revealedTitle}`, 'hako');
+      this._playChapterEnding(6, {
+        endBtnLabel: '最終章・完全制覇認定証へ ▶',
+        metrics,
+        onComplete: openCeremony,
+      });
     } else if (this.stage.outroDialogue && this.stage.outroDialogue.length > 0) {
       const act = ACTS.find((a) => a.id === this.stage.act) || ACTS[0];
       this.dialogue.playLines(this.stage.outroDialogue, {
@@ -1787,6 +1828,7 @@ class SiliconGenesisApp {
     romCircuit = null,
     romRows = null,
     romArch = 'auto',
+    bankedRam = null,
     stageTitle = '',
     onBack = null,
     backLabel = '◀ 戻る',
@@ -1795,6 +1837,10 @@ class SiliconGenesisApp {
     let finalRomCircuit = romCircuit;
     let finalRomRows = romRows;
     let finalRomArch = romArch;
+    let finalBankedRam =
+      bankedRam !== null && bankedRam !== undefined
+        ? Boolean(bankedRam)
+        : Boolean(this.stage?.asmProgramSpec?.bankedRam);
     let finalStageTitle = stageTitle;
 
     if (this._isAsmStage(this.stage) && !finalRomRows) {
@@ -1804,6 +1850,7 @@ class SiliconGenesisApp {
         finalRomCircuit = asmPayload.romCircuit ?? finalRomCircuit;
         finalRomRows = asmPayload.romRows ?? finalRomRows;
         finalRomArch = asmPayload.romArch || finalRomArch;
+        if (asmPayload.bankedRam !== undefined) finalBankedRam = Boolean(asmPayload.bankedRam);
         finalStageTitle = finalStageTitle || asmPayload.stageTitle || '';
       }
     }
@@ -1812,6 +1859,7 @@ class SiliconGenesisApp {
       romCircuit: finalRomCircuit,
       romRows: finalRomRows,
       romArch: finalRomArch,
+      bankedRam: finalBankedRam,
       stageTitle:
         finalStageTitle ||
         (this.stage ? `STAGE ${this.stage.code} ${this.stage.revealedTitle || this.stage.title}` : ''),
@@ -1886,18 +1934,26 @@ class SiliconGenesisApp {
       ark8OsMetrics?.nandCount ??
       chips.ARK8_OS_HW?.nandCount ??
       this.save?.bestNandCounts?.stage_52 ??
-      (this.stage?.id === 'stage_54' || this.stage?.id === 'stage_62' ? latestMetrics?.nandCount : null) ??
+      (this.stage?.id === 'stage_54' || this.stage?.id === 'stage_62' || this.stage?.id === 'stage_68'
+        ? latestMetrics?.nandCount
+        : null) ??
       6294;
     const ark8OsSwCount =
       ark8OsMetrics?.swCount ??
       chips.ARK8_OS_HW?.swCount ??
-      (this.stage?.id === 'stage_54' || this.stage?.id === 'stage_62' ? latestMetrics?.swCount : null) ??
+      (this.stage?.id === 'stage_54' || this.stage?.id === 'stage_62' || this.stage?.id === 'stage_68'
+        ? latestMetrics?.swCount
+        : null) ??
       ark8OsNandCount * 2;
     const ark8OsPullCount =
       ark8OsMetrics?.pullCount ??
       chips.ARK8_OS_HW?.pullCount ??
-      (this.stage?.id === 'stage_54' || this.stage?.id === 'stage_62' ? latestMetrics?.pullCount : null) ??
+      (this.stage?.id === 'stage_54' || this.stage?.id === 'stage_62' || this.stage?.id === 'stage_68'
+        ? latestMetrics?.pullCount
+        : null) ??
       ark8OsNandCount;
+    const bankedBoardSwCount = this.ark8OsIde?._hw?.siliconStats?.bankedBoardSwCount ?? 19446;
+    const bankedBoardNandCount = this.ark8OsIde?._hw?.siliconStats?.bankedBoardNandCount ?? 9723;
     return {
       ark4NandCount,
       ark4SwCount,
@@ -1911,6 +1967,8 @@ class SiliconGenesisApp {
       ark8OsNandCount,
       ark8OsSwCount,
       ark8OsPullCount,
+      bankedBoardSwCount,
+      bankedBoardNandCount,
       forgedChipCount: Math.max(forgedChipCount, 1),
       clearedCount: (this.save?.clearedStages || []).length,
     };
@@ -1919,15 +1977,17 @@ class SiliconGenesisApp {
   _playChapterEnding(chapterNum, { endBtnLabel = '次へ ▶', metrics = null, onComplete = null } = {}) {
     const stats = this._collectEndingStats(metrics);
     const steps =
-      chapterNum === 5
-        ? buildChapter5EndingSteps(stats)
-        : chapterNum === 4
-          ? buildChapter4EndingSteps(stats)
-          : chapterNum === 3
-            ? buildChapter3EndingSteps(stats)
-            : chapterNum === 2
-              ? buildChapter2EndingSteps(stats)
-              : buildChapter1EndingSteps(stats);
+      chapterNum === 6
+        ? buildChapter6EndingSteps(stats)
+        : chapterNum === 5
+          ? buildChapter5EndingSteps(stats)
+          : chapterNum === 4
+            ? buildChapter4EndingSteps(stats)
+            : chapterNum === 3
+              ? buildChapter3EndingSteps(stats)
+              : chapterNum === 2
+                ? buildChapter2EndingSteps(stats)
+                : buildChapter1EndingSteps(stats);
     this.dialogue.close();
     this.prologue.playEnding(steps, {
       endBtnLabel,
@@ -1936,7 +1996,7 @@ class SiliconGenesisApp {
   }
 
   // ===========================================================================
-  // CHAPTER 2, 3, 4 & 5 LAUNCHERS
+  // CHAPTER 2, 3, 4, 5 & 6 LAUNCHERS
   // ===========================================================================
   startChapter2() {
     if (!isChapter2Unlocked(this.save)) {
@@ -2017,6 +2077,27 @@ class SiliconGenesisApp {
       : firstUnclearedCh5
         ? firstUnclearedCh5.id
         : 'stage_55';
+
+    this.loadStage(targetId, { autoIntro: true });
+    requestAnimationFrame(() => this._fitActiveCanvas());
+  }
+
+  startChapter6() {
+    if (!isChapter6Unlocked(this.save)) {
+      sound.playSwitch(false);
+      this.showToast('第五章（STAGE 62：ARK-OSカーネル中核統合）をクリアすると最終章・第六章が解放されます！');
+      return;
+    }
+    this._ensureChipsForChapter6();
+    const ch6Stages = STAGES.filter((s) => s.chapter === 6);
+    const clearedSet = new Set(this.save.clearedStages || []);
+    const curIsCh6 = ch6Stages.some((s) => s.id === this.save.currentStageId);
+    const firstUnclearedCh6 = ch6Stages.find((s) => !clearedSet.has(s.id));
+    const targetId = curIsCh6
+      ? this.save.currentStageId
+      : firstUnclearedCh6
+        ? firstUnclearedCh6.id
+        : 'stage_63';
 
     this.loadStage(targetId, { autoIntro: true });
     requestAnimationFrame(() => this._fitActiveCanvas());
@@ -2112,6 +2193,31 @@ class SiliconGenesisApp {
     persistSaveData(this.save);
   }
 
+  _ensureChipsForChapter6() {
+    this.save.seenPrologue = true;
+    this.save.chapter2Unlocked = true;
+    this.save.chapter3Unlocked = true;
+    this.save.chapter4Unlocked = true;
+    this.save.chapter5Unlocked = true;
+    this.save.chapter6Unlocked = true;
+
+    provisionStandardChips(this.save.customChips, {
+      includeChapter4Hardware: true,
+      provisioned: true,
+    });
+
+    const prevStages = STAGES.filter((s) => (s.chapter || 1) <= 5);
+    for (const st of prevStages) {
+      for (const cid of st.codexUnlock || []) {
+        if (!this.save.unlockedCodex.includes(cid)) {
+          this.save.unlockedCodex.push(cid);
+        }
+      }
+    }
+
+    persistSaveData(this.save);
+  }
+
   showToast(message) {
     this.dom.toast.textContent = message;
     this.dom.toast.classList.add('show');
@@ -2132,7 +2238,7 @@ class SiliconGenesisApp {
         }
       });
       navigator.serviceWorker
-        .register('./sw.js?v=43', { updateViaCache: 'none' })
+        .register('./sw.js?v=44', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     }

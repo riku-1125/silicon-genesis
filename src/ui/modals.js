@@ -4,8 +4,8 @@
  * Campaign Map, CS History Codex, and Custom Chip Internal Schematic Inspector.
  */
 
-import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=43';
-import { CODEX_ENTRIES } from '../data/codex.js?v=43';
+import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=44';
+import { CODEX_ENTRIES } from '../data/codex.js?v=44';
 import {
   ARK4_ISA_TABLE,
   ARK8_ISA_TABLE,
@@ -14,7 +14,7 @@ import {
   stageUsesIsaTable,
   stageUsesArk8IsaTable,
   stageUsesArk8OsIsaTable,
-} from '../data/symbolReference.js?v=43';
+} from '../data/symbolReference.js?v=44';
 import {
   GLOSSARY_TERMS,
   MODULE_ENCYCLOPEDIA_IDS,
@@ -23,9 +23,9 @@ import {
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=43';
+} from '../data/glossary.js?v=44';
 import { PRIMITIVE_CHIPS, getChipDef, computeCircuitMetrics, parsePinSpec } from '../engine/circuit.js';
-import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=43';
+import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=44';
 import {
   isStageUnlocked,
   isChapter1Cleared,
@@ -37,11 +37,13 @@ import {
   isChapter4Cleared,
   isChapter5Unlocked,
   isChapter5Cleared,
-} from '../state/storage.js?v=43';
-import { sound } from '../audio/sound.js?v=43';
-import { StoryDiagramGroup } from './storyDiagram.js?v=43';
-import { glossaryPopover } from './glossaryPopover.js?v=43';
-import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=43';
+  isChapter6Unlocked,
+  isChapter6Cleared,
+} from '../state/storage.js?v=44';
+import { sound } from '../audio/sound.js?v=44';
+import { StoryDiagramGroup } from './storyDiagram.js?v=44';
+import { glossaryPopover } from './glossaryPopover.js?v=44';
+import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=44';
 
 function resolveSiliconStats(defOrMetrics, circuit = null, customChips = {}) {
   const calc = circuit ? computeCircuitMetrics(circuit, customChips) : null;
@@ -278,8 +280,14 @@ export class ModalManager {
       <div class="callout callout-emerald" style="margin-bottom:10px;">
         <div class="callout-title">🎯 ミッション採点仕様（自作OS対応PC実機 [ARK8_OS_HW] で物理検証）</div>
         <ul style="margin:4px 0 0;padding-left:16px;font-size:12px;line-height:1.6;">
-          <li><b>実機マザーボード</b>：<code>ARK8_OS_HW</code>（12,588 MOSFET）＋ <code>MEM_BUS8</code> ＋ <code>MMIO_DEC</code> ＋ <code>TMR_IRQ</code> ＋ <code>MMU_8B</code> ＋ 256B統一RAM 上で3相フェッチ＆実行！</li>
-          <li><b>主要MMIOポート</b>：<code>0xF0</code> CRT ／ <code>0xF1</code> KB ／ <code>0xF2</code> DISK ／ <code>0xF3</code> TMR ／ <code>0xF4/F5</code> MMU BASE・LIMIT ／ <code>0xF6</code> SP ／ <code>0xF7</code> EPC ／ <code>0xF8</code> DPTR ／ <code>0xF9</code> CAUSE</li>
+          <li><b>実機マザーボード</b>：${
+            stage.asmProgramSpec.bankedRam
+              ? '<code>ARK8_OS_HW</code>（12,588 MOSFET・無改造！）＋ <code>RAM_BANK</code>（自作 <code>REG_8B</code> 566FET・ボード計 19,446FET）＋ 2×256B物理バンクRAM（Bank 0 カーネル ／ Bank 1 ユーザー）上で実機検証！'
+              : '<code>ARK8_OS_HW</code>（12,588 MOSFET）＋ <code>MEM_BUS8</code> ＋ <code>MMIO_DEC</code> ＋ <code>TMR_IRQ</code> ＋ <code>MMU_8B</code> ＋ 256B統一RAM 上で3相フェッチ＆実行！'
+          }</li>
+          <li><b>主要MMIOポート</b>：<code>0xF0</code> CRT ／ <code>0xF1</code> KB ／ <code>0xF2</code> DISK ／ <code>0xF3</code> TMR ／ <code>0xF4/F5</code> MMU BASE・LIMIT ／ <code>0xF6</code> SP ／ <code>0xF7</code> EPC ／ <code>0xF8</code> DPTR ／ <code>0xF9</code> CAUSE${
+            stage.asmProgramSpec.bankedRam ? ' ／ <code>0xFA</code> BANK (0=Kernel, 1=User)' : ''
+          }</li>
           ${
             Array.isArray(stage.asmProgramSpec.kernelLib) && stage.asmProgramSpec.kernelLib.length > 0
               ? `<li><b>稼働中カーネル基盤</b>：前ステージまでに構築した <code>${stage.asmProgramSpec.kernelLib.length}命令</code> のカーネル共通ルーチンが RAM 上で同時稼働しています。</li>`
@@ -654,9 +662,35 @@ export class ModalManager {
     const metricPull = metrics?.pullCount ?? (stage.id === 'stage_00' ? 1 : metrics?.nandCount || 0);
 
     const isCh5Finale = Boolean(stage.isChapter5Finale || stage.id === 'stage_62');
+    const isCh6Finale = Boolean(stage.isGrandFinale || stage.isChapter6Finale || stage.id === 'stage_68');
 
     let finaleBanner = '';
-    if (isCh5Finale) {
+    if (isCh6Finale) {
+      const osNand = journeyStats?.ark8OsNandCount ?? metrics.nandCount ?? 6294;
+      const boardSw = journeyStats?.bankedBoardSwCount ?? 19446;
+      const boardNand = journeyStats?.bankedBoardNandCount ?? 9723;
+      const forgedCount = journeyStats?.forgedChipCount ?? 45;
+      const clearedCount = journeyStats?.clearedCount ?? STAGES.length;
+      finaleBanner = `
+        <div class="victory-cert-card grand-finale">
+          <div class="vcert-eyebrow">🏆 SILICON GENESIS // GRAND FINALE — ALL 6 CHAPTERS COMPLETE!!</div>
+          <div class="vcert-title">全6章・全${STAGES.length}ステージ完全制覇 — UNIX環境『ARK-OS』＆ 対話シェル arksh 稼働！！</div>
+          <p class="vcert-desc">1粒の砂（MOSFET物理スイッチ）から <code>NAND</code>・<code>ARK-4</code>・<code>ARK-8</code>・<code>ARK8_OS_HW</code>・<code>RAM_BANK (REG_8B)</code> を積み上げ、ついに <code>fork</code>・<code>wait</code>・<code>exec</code>・<code>inode</code>・<code>fd</code>・電源断永続化・対話シェル <code>arksh</code>（<code>cat log</code>）の全系統を自作シリコン実機上で完全統合しました！ ゼロから人類の計算機文明を創り上げた偉業ここに完結！！</p>
+          <div class="vcert-grid">
+            <div class="vcert-stat"><span class="vcert-lbl">最高称号</span><strong>シリコン創世・最高アーキテクト</strong></div>
+            <div class="vcert-stat"><span class="vcert-lbl">実機シリコン</span><strong>${boardSw.toLocaleString()} FET</strong><small>CPU ${osNand.toLocaleString()}N · 拡張基板 ${boardNand.toLocaleString()}N</small></div>
+            <div class="vcert-stat"><span class="vcert-lbl">完全制覇</span><strong>${clearedCount} / ${STAGES.length}</strong><small>全6章 · 自作チップ ${forgedCount}種</small></div>
+          </div>
+          <div class="vcert-chain">砂(MOSFET) → NAND → ARK-4 → ARK-8 → ARK8_OS_HW(19,446FET) → カーネル → fork/exec/inode → 🐚arksh</div>
+          ${
+            onExportSilicon
+              ? `<div class="vcert-export-row">
+                  <button type="button" class="btn-silicon-pill cert" id="btn-victory-cert-verilog">💾 完全制覇 ARK-OS 実シリコン＋UNIX設計図 (Verilog HDL) を書き出す</button>
+                </div>`
+              : ''
+          }
+        </div>`;
+    } else if (isCh5Finale) {
       const osNand = journeyStats?.ark8OsNandCount ?? metrics.nandCount ?? 6294;
       const osSw = journeyStats?.ark8OsSwCount ?? osNand * 2;
       const osPull = journeyStats?.ark8OsPullCount ?? osNand;
@@ -798,9 +832,11 @@ export class ModalManager {
           : stage.id === 'stage_00'
             ? `物理スイッチから組み上げた原板 <b>[NAND]</b> をB4焼付け機へセットしました！ これ以降はこの <b>NAND</b> だけを量産して上位回路を創り上げます。`
             : stage.kind === 'ark8_os_program'
-              ? stage.chapter === 5
-                ? `あなたのOS対応PC実機 <b>[ARK8_OS_HW]</b> の上で、第5章OSカーネルモジュール <b>[${esc(chipDef.name)}]</b> が完全動作しました！`
-                : `あなたのOS対応PC実機 <b>[ARK8_OS_HW]</b>（MMU・特権保護・割込ベクタ・緑色CRT搭載）の上で、16命令OSプログラム <b>[${esc(chipDef.name)}]</b> が完全動作しました！`
+              ? stage.chapter === 6
+                ? `あなたの拡張OS対応PC実機 <b>[ARK8_OS_HW + RAM_BANK]</b>（19,446 MOSFET）の上で、最終章UNIXモジュール <b>[${esc(chipDef.name)}]</b> が完全動作しました！`
+                : stage.chapter === 5
+                  ? `あなたのOS対応PC実機 <b>[ARK8_OS_HW]</b> の上で、第5章OSカーネルモジュール <b>[${esc(chipDef.name)}]</b> が完全動作しました！`
+                  : `あなたのOS対応PC実機 <b>[ARK8_OS_HW]</b>（MMU・特権保護・割込ベクタ・緑色CRT搭載）の上で、16命令OSプログラム <b>[${esc(chipDef.name)}]</b> が完全動作しました！`
               : stage.kind === 'ark8_program'
                 ? `あなたの8ビット汎用計算機 <b>[ARK8_SYS]</b> と書き換え可能な <b>[SRAM_16B]</b> の上で、16ビットアセンブリ <b>[${esc(chipDef.name)}]</b> が完全動作しました！`
                 : stage.kind === 'assembly_program'
@@ -816,20 +852,24 @@ export class ModalManager {
             ? '🖥️ 第四章「OS対応PCハード完結」(STAGE 43) へ進む ▶'
             : stage.id === 'stage_54'
               ? '⚡ 第五章「OSカーネル中核」(STAGE 55) へ進む ▶'
-              : '次のミッションへ進む ▶';
+              : stage.id === 'stage_62'
+                ? '🐚 第六章「UNIX環境 ARK-OS（最終章）」(STAGE 63) へ進む ▶'
+                : '次のミッションへ進む ▶';
 
     this.open({
-      title: isCh5Finale
-        ? '⚡ SILICON GENESIS — 第五章・OSカーネル中核 完結！！'
-        : stage.isChapter4Finale
-          ? '🖥️ SILICON GENESIS — 第四章・OS対応PCハード 完結！！'
-          : stage.isChapter3Finale
-            ? '📡 SILICON GENESIS — 第三章・記憶の大地 完結！！'
-            : stage.isChapter2Finale
-              ? '☀ SILICON GENESIS — 第二章・青空への帰還 完結！！'
-              : stage.isFinale
-                ? '★ 第一章完結 — 文明再起動完了！'
-                : `✔ STAGE ${stage.code} クリア！`,
+      title: isCh6Finale
+        ? '🏆 SILICON GENESIS — 全6章・最終章『ARK-OS』完全制覇！！'
+        : isCh5Finale
+          ? '⚡ SILICON GENESIS — 第五章・OSカーネル中核 完結！！'
+          : stage.isChapter4Finale
+            ? '🖥️ SILICON GENESIS — 第四章・OS対応PCハード 完結！！'
+            : stage.isChapter3Finale
+              ? '📡 SILICON GENESIS — 第三章・記憶の大地 完結！！'
+              : stage.isChapter2Finale
+                ? '☀ SILICON GENESIS — 第二章・青空への帰還 完結！！'
+                : stage.isFinale
+                  ? '★ 第一章完結 — 文明再起動完了！'
+                  : `✔ STAGE ${stage.code} クリア！`,
       bodyHtml: `
         ${finaleBanner}
         <div class="victory-chip-stage">
@@ -862,15 +902,17 @@ export class ModalManager {
         ${
           onReplayEnding
             ? `<button class="btn btn-sky" id="btn-victory-ending">${
-                isCh5Finale
-                  ? '⚡ 第五章エンディングをもう一度観る'
-                  : stage.isChapter4Finale
-                    ? '🖥️ 第四章エンディングをもう一度観る'
-                    : stage.isChapter3Finale
-                      ? '📡 第三章エンディングをもう一度観る'
-                      : stage.isChapter2Finale
-                        ? '☀ 第二章エンディングをもう一度観る'
-                        : '🎬 第一章エンディングをもう一度観る'
+                isCh6Finale
+                  ? '🏆 最終章エンディングをもう一度観る'
+                  : isCh5Finale
+                    ? '⚡ 第五章エンディングをもう一度観る'
+                    : stage.isChapter4Finale
+                      ? '🖥️ 第四章エンディングをもう一度観る'
+                      : stage.isChapter3Finale
+                        ? '📡 第三章エンディングをもう一度観る'
+                        : stage.isChapter2Finale
+                          ? '☀ 第二章エンディングをもう一度観る'
+                          : '🎬 第一章エンディングをもう一度観る'
               }</button>`
             : ''
         }
@@ -928,6 +970,7 @@ export class ModalManager {
       onReplayEnding3,
       onReplayEnding4,
       onReplayEnding5,
+      onReplayEnding6,
       onGoHome,
       onResetSave,
     }
@@ -936,6 +979,7 @@ export class ModalManager {
     const ch3Open = isChapter3Unlocked(save);
     const ch4Open = isChapter4Unlocked(save);
     const ch5Open = isChapter5Unlocked(save);
+    const ch6Open = isChapter6Unlocked(save);
     const actsHtml = ACTS.map((act) => {
       const stagesInAct = STAGES.filter((s) => s.act === act.id);
       const chapterBannerHtml =
@@ -959,7 +1003,12 @@ export class ModalManager {
                     <span>${ch5Open ? '⚡' : '🔒'} 第五章：OSカーネル中核（ACT XII 起動とメモリ管理 ／ ACT XIII マルチタスク＆隔離編）</span>
                     <span class="mono" style="font-size:11px;opacity:0.9;">${ch5Open ? 'STAGE 55〜62' : '第四章クリアで解放'}</span>
                   </div>`
-                : '';
+                : act.id === 14
+                  ? `<div id="map-ch6-anchor" class="map-chapter-banner ch6 ${ch6Open ? '' : 'locked'}">
+                      <span>${ch6Open ? '🐚' : '🔒'} 第六章：UNIX環境 ARK-OS（最終章・ACT XIV プロセスモデル ／ ACT XV FS＆arksh）</span>
+                      <span class="mono" style="font-size:11px;opacity:0.9;">${ch6Open ? 'STAGE 63〜68' : '第五章クリアで解放'}</span>
+                    </div>`
+                  : '';
       const cards = stagesInAct
         .map((st) => {
           const unlocked = isStageUnlocked(save, st.id);
@@ -987,9 +1036,11 @@ export class ModalManager {
                           : st.id === 'stage_00'
                             ? `✔ 自作原板登録済 [NAND] · 物理スイッチ`
                             : st.kind === 'ark8_os_program'
-                              ? st.chapter === 5
-                                ? `✔ カーネル中核稼働済 [${st.rewardChip?.name || 'KERNEL'}] · ARK8_OS_HW実機`
-                                : `✔ OS対応16命令稼働済 [${st.rewardChip?.name || 'ARK8_OS'}] · CRT/MMU実機`
+                              ? st.chapter === 6
+                                ? `✔ UNIX環境稼働済 [${st.rewardChip?.name || 'ARK-OS'}] · 2バンク実機`
+                                : st.chapter === 5
+                                  ? `✔ カーネル中核稼働済 [${st.rewardChip?.name || 'KERNEL'}] · ARK8_OS_HW実機`
+                                  : `✔ OS対応16命令稼働済 [${st.rewardChip?.name || 'ARK8_OS'}] · CRT/MMU実機`
                               : st.kind === 'ark8_program'
                                 ? `✔ 16bitプログラム稼働済 [${st.rewardChip?.name || 'ARK8'}] · SRAM実機`
                                 : st.kind === 'assembly_program'
@@ -1027,6 +1078,7 @@ export class ModalManager {
     const ch3Ended = isChapter3Cleared(save);
     const ch4Ended = isChapter4Cleared(save);
     const ch5Ended = isChapter5Cleared(save);
+    const ch6Ended = isChapter6Cleared(save);
     const clearedTotal = save.clearedStages.length;
     const progressPct = Math.round((clearedTotal / Math.max(1, STAGES.length)) * 100);
 
@@ -1052,6 +1104,7 @@ export class ModalManager {
           ${ch3Ended ? `<button type="button" class="map-quick-btn ed3" id="btn-map-end3">📡 第三章ED</button>` : ''}
           ${ch4Ended ? `<button type="button" class="map-quick-btn ed4" id="btn-map-end4">🖥️ 第四章ED</button>` : ''}
           ${ch5Ended ? `<button type="button" class="map-quick-btn ed5" id="btn-map-end5">⚡ 第五章ED</button>` : ''}
+          ${ch6Ended ? `<button type="button" class="map-quick-btn ed6" id="btn-map-end6">🏆 最終章ED</button>` : ''}
         </div>
 
         <div class="map-jump-strip">
@@ -1061,6 +1114,7 @@ export class ModalManager {
           <button type="button" class="map-jump-pill ch3" id="btn-map-jump-ch3">📡 第三章 (27〜42)</button>
           <button type="button" class="map-jump-pill ch4" id="btn-map-jump-ch4">🖥️ 第四章 (43〜54)</button>
           <button type="button" class="map-jump-pill ch5" id="btn-map-jump-ch5">⚡ 第五章 (55〜62)</button>
+          <button type="button" class="map-jump-pill ch6" id="btn-map-jump-ch6">🐚 第六章 (63〜68)</button>
         </div>
 
         <div id="map-ch1-anchor"></div>
@@ -1095,6 +1149,10 @@ export class ModalManager {
     this.bodyEl.querySelector('#btn-map-jump-ch5')?.addEventListener('click', () => {
       sound.playSwitch(true);
       this.bodyEl.querySelector('#map-ch5-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    this.bodyEl.querySelector('#btn-map-jump-ch6')?.addEventListener('click', () => {
+      sound.playSwitch(true);
+      this.bodyEl.querySelector('#map-ch6-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
 
     // Auto-scroll to current active stage when player is deeper in the campaign!
@@ -1138,6 +1196,11 @@ export class ModalManager {
     this.bodyEl.querySelector('#btn-map-end5')?.addEventListener('click', () => {
       this.close();
       onReplayEnding5?.();
+    });
+
+    this.bodyEl.querySelector('#btn-map-end6')?.addEventListener('click', () => {
+      this.close();
+      onReplayEnding6?.();
     });
 
     this.bodyEl.querySelectorAll('[data-stage-id]').forEach((btn) => {
@@ -1439,15 +1502,17 @@ export class ModalManager {
           .join('');
 
         const chapterDividerHtml =
-          act.id === 12
-            ? `<div class="codex-chapter-divider ch5">⚡ 第五章：OSカーネル中核（ACT XII 起動とメモリ管理 ／ ACT XIII マルチタスク＆隔離）</div>`
-            : act.id === 10
-              ? `<div class="codex-chapter-divider ch4">🖥️ 第四章：OS対応PCハード完結（ACT X〜XI）</div>`
-              : act.id === 8
-                ? `<div class="codex-chapter-divider ch3">📡 第三章：記憶の大地（ACT VIII〜IX）</div>`
-                : act.id === 6
-                  ? `<div class="codex-chapter-divider ch2">☀ 第二章：青空への帰還（ACT VI〜VII）</div>`
-                  : '';
+          act.id === 14
+            ? `<div class="codex-chapter-divider ch6">🐚 第六章：UNIX環境 ARK-OS（最終章・ACT XIV プロセスモデル ／ ACT XV ファイルシステム＆arksh）</div>`
+            : act.id === 12
+              ? `<div class="codex-chapter-divider ch5">⚡ 第五章：OSカーネル中核（ACT XII 起動とメモリ管理 ／ ACT XIII マルチタスク＆隔離）</div>`
+              : act.id === 10
+                ? `<div class="codex-chapter-divider ch4">🖥️ 第四章：OS対応PCハード完結（ACT X〜XI）</div>`
+                : act.id === 8
+                  ? `<div class="codex-chapter-divider ch3">📡 第三章：記憶の大地（ACT VIII〜IX）</div>`
+                  : act.id === 6
+                    ? `<div class="codex-chapter-divider ch2">☀ 第二章：青空への帰還（ACT VI〜VII）</div>`
+                    : '';
 
         return `
           ${chapterDividerHtml}
@@ -1573,6 +1638,7 @@ export class ModalManager {
           clearedSet.has('stage_40') ||
           clearedSet.has('stage_52') ||
           clearedSet.has('stage_62') ||
+          clearedSet.has('stage_68') ||
           customChips?.ARK4_CORE ||
           customChips?.ARK4_SYS ||
           customChips?.ARK8_SYS ||
@@ -2173,6 +2239,7 @@ export class ModalManager {
       romCircuit = null,
       romRows = null,
       romArch = 'auto',
+      bankedRam = false,
       stageTitle = '',
       onToast = null,
       onBack = null,
@@ -2181,7 +2248,7 @@ export class ModalManager {
   ) {
     let exported = null;
     try {
-      exported = exportSiliconBlueprint(customChips, { romCircuit, romRows, romArch, stageTitle });
+      exported = exportSiliconBlueprint(customChips, { romCircuit, romRows, romArch, bankedRam, stageTitle });
     } catch (err) {
       exported = {
         verilog: `// Verilog HDL Export Error: ${err?.message || 'unknown'}\n`,

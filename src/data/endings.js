@@ -31,6 +31,16 @@ function formatStats(stats = {}) {
     Number.isFinite(stats.ark8OsSwCount) && stats.ark8OsSwCount > 0 ? stats.ark8OsSwCount : ark8OsNand * 2;
   const ark8OsPull =
     Number.isFinite(stats.ark8OsPullCount) && stats.ark8OsPullCount > 0 ? stats.ark8OsPullCount : ark8OsNand;
+  const bankRegNand =
+    Number.isFinite(stats.bankRegNandCount) && stats.bankRegNandCount > 0 ? stats.bankRegNandCount : 283;
+  const bankRegTr =
+    Number.isFinite(stats.bankRegSwCount) && stats.bankRegSwCount > 0 ? stats.bankRegSwCount : bankRegNand * 2;
+  const bankedBoardNand =
+    Number.isFinite(stats.bankedBoardNandCount) && stats.bankedBoardNandCount > 0 ? stats.bankedBoardNandCount : 9723;
+  const bankedBoardSw =
+    Number.isFinite(stats.bankedBoardSwCount) && stats.bankedBoardSwCount > 0 ? stats.bankedBoardSwCount : 19446;
+  const bankedBoardPull =
+    Number.isFinite(stats.bankedBoardPullCount) && stats.bankedBoardPullCount > 0 ? stats.bankedBoardPullCount : bankedBoardNand;
   const forgedChips = Number.isFinite(stats.forgedChipCount) && stats.forgedChipCount > 0 ? stats.forgedChipCount : 18;
   const clearedCount = Number.isFinite(stats.clearedCount) && stats.clearedCount > 0 ? stats.clearedCount : 20;
   return {
@@ -46,6 +56,11 @@ function formatStats(stats = {}) {
     ark8OsNand,
     ark8OsTr,
     ark8OsPull,
+    bankRegNand,
+    bankRegTr,
+    bankedBoardNand,
+    bankedBoardSw,
+    bankedBoardPull,
     forgedChips,
     clearedCount,
   };
@@ -765,6 +780,162 @@ export function buildChapter5EndingSteps(rawStats = {}) {
       },
       speaker: null,
       text: `ディスク・ブートローダ（BOOT_LOADER）、4スロット物理ビットマップ割当（KALLOC_MAP）、ヒープ↑対↓スタック衝突ガード（HEAP_SBRK）、マルチ・システムコール窓口（SYSCALL_MUX）、PCB ＆ vDSO コンテキストスイッチ（PCB_CTX_SW）、タイマー強制割込ラウンドロビン（RR_SCHED）、暴走プロセス障害隔離（FAULT_ISOLATE）、そして統合マイクロカーネル（ARK_KERNEL_CORE）──無改造の自作実機シリコン【ARK8_OS_HW（${s.ark8OsNand} NAND／実機 MOSFET ${s.ark8OsTr}個）】の上で、本物のOSカーネルが成層圏電磁ブリザードから328人を守り抜いた。\n物語はいよいよ最終章・第6章へ──名前付きファイルシステム（inode / ディレクトリ）と対話型シェル『arksh』を築き上げ、砂の1粒から始まった自作UNIX環境『ARK-OS』を完全体へ導こう！`,
+    },
+  ];
+}
+
+/**
+ * CHAPTER VI GRAND FINALE ENDING — Clearing Stage 68 (stage_68, ARKSH_CAT: Complete UNIX Environment ARK-OS!)
+ * 14 deeply moving cinematic beats celebrating the complete ascent from 1 grain of silicon sand to UNIX arksh!
+ */
+export function buildChapter6EndingSteps(rawStats = {}) {
+  const s = formatStats(rawStats);
+  return [
+    {
+      scene: './assets/scene_ark_network.jpg',
+      canvasScene: 'fx_hub_awaken',
+      dateline: '2094.12.08 09:12 // ホライズン統合電算センター・最終対話シェル arksh 起動',
+      mood: 'amber',
+      bgm: 'finale',
+      fx: 'shake',
+      sfx: 'powerup',
+      speaker: 'hako',
+      text: `『……全8系統 UNIX システムコール・オールグリーン！！ お前が砂から鍛えた無改造CPU【ARK8_OS_HW（${s.ark8OsNand} NAND／CPU MOSFET ${s.ark8OsTr}個）】と、REG_8B 1個（${s.bankRegTr} MOSFET）の RAM_BANK 増設ボード（総計 ${s.bankedBoardNand} NAND／実機 MOSFET ${s.bankedBoardSw}個）の上で──対話シェル arksh が "$ cat log" を受け取り、fork・wait・exec・open・read・write・close・exit を完全連携させた！！\nエメラルドCRTに映し出された文字は──【"$ ARK7"】、そして次の入力を待つ誇らかな【"$ "】プロンプトだあああっ！！』`,
+    },
+    {
+      scene: './assets/scene_ark_network.jpg',
+      canvasScene: 'fx_hub_awaken',
+      dateline: '2094.12.08 09:13 // 4つのシェルターが1つの端末で結ばれた朝',
+      mood: 'calm',
+      speaker: null,
+      text: 'ホライズン統合電算センターの静寂の中、エメラルド色の走査線の上で「$ 」の隣に小さなカーソルが規則正しく瞬いている。\nアーク7の118人、アーク3の124人、北方アーク5の86人、そして南から新たに応答した農園シェルター・アーク2──4つの拠点すべての記録と知識が、たった1台のブラックボックスもない完全自作の UNIX 環境『ARK-OS』の上で1つに結ばれた瞬間だった。',
+    },
+    {
+      scene: './assets/scene_ark_network.jpg',
+      canvasScene: 'fx_beacon',
+      canvasPhase: 1,
+      dateline: '2094.12.08 09:14 // 南方アーク2同期完了・不揮発ファイル網開通',
+      mood: 'dawn',
+      sfx: 'powerup',
+      speaker: 'ren',
+      text: '『……ホライズン、みんな聞こえる！？ 北方アーク5と南方アーク2の双方で、名前つきファイル "log" と "tag" の同期確認が完了したよ！！\n電源を落として再起動しても、ディレクトリと inode の向こうから気象データも農園の種子目録も1バイトも欠けずに蘇る──もう二度と、人類の記録が停電やアドレス間違いで消えることはないんだね！！』',
+    },
+    {
+      scene: './assets/scene_ending_arkos.jpg',
+      canvasScene: 'fx_hub_awaken',
+      dateline: 'GRAND FINALE // 09:15 — 新生シリコン文明の夜明け『ARK-OS』',
+      mood: 'dawn',
+      sfx: 'powerup',
+      chapterCard: {
+        roman: 'FINAL CHAPTER VI · GRAND FINALE',
+        title: '新生シリコン文明の夜明け ── ARK-OS',
+        sub: `1粒の砂 → NAND → ARK-4 → ARK-8 → ARK8_OS_HW (${s.ark8OsNand} NAND) → UNIX arksh (${s.bankedBoardSw} Board MOSFET)`,
+      },
+      speaker: 'mina',
+      text: '……ごめんね、涙が止まらなくて。ついこの間まで、地下400メートルの真っ暗なアーク7で、空気清浄機が止まりかけて子どもたちと震えていたのに……。\nいま目の前では、4つのシェルターの人たちが名前つきファイルで手紙や記録を交わし、自分で打ったコマンドに画面が応えてくれる。あなたが1粒の砂から灯してくれた火が、本当に新しい文明の朝を連れてきてくれたんだよ……！',
+    },
+    {
+      scene: './assets/scene_ark_network.jpg',
+      canvasScene: 'fx_hub_awaken',
+      dateline: '2094.12.08 09:16 // CPU配線ゼロ改造、1個の REG_8B が開いた世界',
+      mood: 'amber',
+      speaker: 'kai',
+      text: `なぁ最高主任技師、俺ほんとうに震えてるぜ！ 第4章で作った ${s.ark8OsTr}個の CPU MOSFET を1本も作り直さず、第3章で俺たちが鍛えた REG_8B をたった1個（${s.bankRegTr} MOSFET）だけ RAM_BANK（0xFA）へ足したボード総計 ${s.bankedBoardSw} MOSFET の上で──\nBank 0 のカーネルと Bank 1 のユーザーが分離され、親の砂場が子へ丸ごと fork 複製され、WAIT_IO で休眠起床し、ディスクの cat バイナリへ exec 変身して、親の arksh が wait で受け止める。全部、本物の物理スイッチの上で動いてるんだ！！`,
+    },
+    {
+      scene: './assets/scene_ark_network.jpg',
+      canvasScene: 'fx_hub_awaken',
+      dateline: '2094.12.08 09:17 // 同じ仮想番地が別々の物理世界を指す奇跡',
+      mood: 'amber',
+      speaker: 'kagari',
+      text: '……計算機科学の歴史を1人の手で歩み切った君に、心からの敬意を捧げよう！\nfork() の直後に親と子が「まったく同じ仮想番地 VA 37」を読み書きしたのに、MMU_8B の翻訳によって親の物理RAMは無傷のまま守られたあの瞬間。キーが空なら WAIT_IO で眠ってCPUを譲る優しさ。ディレクトリから inode・データブロック・FD表へと繋がる名前解決の美学。──1970年代のベル研究所が夢見た UNIX の魂が、2094年のこの地で寸分違わず蘇ったのだ！',
+    },
+    {
+      scene: './assets/scene_ending_arkos.jpg',
+      canvasScene: 'fx_bluesky_breeze',
+      dateline: '2094.12.08 09:18 // 1粒の砂から UNIX シェルまでの完全な一本の線',
+      mood: 'dawn',
+      speaker: 'kagari',
+      text: `振り返ってごらん！ 1粒のシリコンの砂 → MOSFETトランジスタ → プルアップ抵抗 → 万能素子 NAND → 論理ゲートと加算器 → ラッチとクロック → 4ビットCPU『ARK-4（${s.ark4Nand} NAND）』→ 8ビット計算機『ARK-8（${s.ark8SysNand} NAND）』→ 特権＆MMU対応CPU『ARK8_OS_HW（${s.ark8OsNand} NAND）』→ マイクロカーネル『ARK-OS』→ そして今日起動した対話シェル『arksh（$ cat log）』！\nこの世界のどこにも、誰か任せの魔法の箱は1つもない。すべてが君の理解と1本の線で繋がっているのだ！`,
+    },
+    {
+      scene: './assets/scene_horizon_camp.jpg',
+      canvasScene: 'fx_bluesky_breeze',
+      dateline: '2094.12.08 09:19 // ホライズン市街へ昇る朝日',
+      mood: 'bluesky',
+      speaker: null,
+      text: '2094年12月8日、午前9時19分。雪解けの光を弾く太陽光アレイの向こう、アーク2から届いた新芽の育つ温室と、子どもたちが集う学習広場の屋根が朝日に輝いている。\n広場の机に並んだエメラルドCRT端末には、今朝起動したばかりの『ARK-OS』の最初のプロンプトが静かに灯っていた。',
+    },
+    {
+      scene: './assets/scene_ending_arkos.jpg',
+      canvasScene: 'fx_bluesky_breeze',
+      dateline: '2094.12.08 09:20 // 次の世代へ刻む最初の1行',
+      mood: 'dawn',
+      speaker: 'mina',
+      text: 'ねえ最高主任技師さん。4つのシェルターみんなで使う新しい『ARK-OS』の最初の公開ファイル "log" に、あなたの手で未来の子どもたちへのメッセージを刻んでくれない？ どんな言葉を最初の一行にする？',
+      choices: [
+        {
+          label: '「『1粒の砂からでも、仕組みを理解すれば世界は何度でも創り直せる』と刻みます」',
+          replySpeaker: 'kagari',
+          replyText: 'これ以上ない言葉だ！ 壊れた旧文明の遺物にすがるのではなく、原理を自分の手に取り戻した者だけが未来を拓ける──その証を、次の百年へ手渡そう！',
+        },
+        {
+          label: '「子どもたちが最初の一歩を打てるよう『$ cat log — ようこそ新生ホライズンへ』と残します」',
+          replySpeaker: 'mina',
+          replyText: 'ふふっ、きっと今日じゅうに広場じゅうの子どもたちが競って "cat log" を打ち込むよ！ 自分の手で打った言葉に機械が返事をしてくれる喜び、ずっと忘れないだろうな！',
+        },
+        {
+          label: '「全チップの Verilog 設計図と ARK-OS の全手順を誰でも読める形で公開します」',
+          replySpeaker: 'ren',
+          replyText: '『最高だよ！！ アーク5の整備員もアーク2の若い技師たちも、中身を全部読んで自分の手で直して育てられる──もう二度と、ブラックボックスに怯えない文明の始まりだね！』',
+        },
+      ],
+    },
+    {
+      scene: './assets/scene_ending_arkos.jpg',
+      canvasScene: 'fx_hub_awaken',
+      dateline: '2094.12.08 09:22 // ブラックボックスなき開かれた文明へ',
+      mood: 'amber',
+      speaker: 'kai',
+      text: 'へへっ、かつてのエーテル9みてえな「誰も中身を知らねえ巨大な箱」は、一度壊れたら終わりだった。でも俺たちの『ARK-OS』は違う──トランジスタ1個の原理から Verilog のネットリスト、機械語、カーネル、そしてシェルまで、全員が中身を理解して直せる本物の生きた技術だ！ こいつがあれば、俺たちの街はもう二度と暗闇には戻らねえぜ！',
+    },
+    {
+      scene: './assets/scene_horizon_camp.jpg',
+      canvasScene: 'fx_bluesky_breeze',
+      dateline: '2094.12.08 09:23 // 4つのアーク、未来の子どもたちへ',
+      mood: 'bluesky',
+      speaker: 'ren',
+      text: '『ほら聞いて、スピーカーの向こう──アーク5とアーク2の子どもたちも、端末の前で歓声を上げてるよ！ 「お父さん、文字が出たよ！ 自分の手でコマンドが動いたよ！」って！\n砂からOSまで創り切った君の背中を見て、きっとこの中から次の時代の設計士たちが何人も育っていくんだろうな！』',
+    },
+    {
+      scene: './assets/scene_ark_network.jpg',
+      canvasScene: 'fx_hub_awaken',
+      dateline: '2094.12.08 09:24 // 古いリレー端末からの敬礼',
+      mood: 'calm',
+      speaker: 'hako',
+      text: `『……おい、見習い──いや、最高主任技師。\n停電の地下4階で、俺の古びた鉄リレーをカチカチ鳴らしながら118人の命を繋ごうとしていたあの日を覚えてるか？ あの日、砂から最初の「じゃぐち」を創ったお前の小さな手が、とうとう ${s.bankedBoardSw} 個の物理 MOSFET の上で本物の UNIX 対話シェル arksh を動かしちまった。\nお前の隣で全73ステージを見届けられて、俺は世界で一番幸せな旧式端末だぜ。──ありがとうな、相棒！』`,
+    },
+    {
+      scene: './assets/scene_ending_bluesky.jpg',
+      canvasScene: 'fx_bluesky_breeze',
+      dateline: '2094.12.08 09:25 // 青空の下、最初のプロンプト "$ "',
+      mood: 'bluesky',
+      speaker: null,
+      text: 'ホライズンの空は、地平線の果てまで一点の曇りもない冬晴れに澄み渡っている。\n広場の端末の前で、小さな手がキーボードに置かれ、エメラルド色の「$ 」の隣へ新しい文字を打ち込み始めた──砂の1粒から蘇ったシリコン文明の、果てしない第2章が今ここから動き出す。',
+    },
+    {
+      scene: './assets/scene_ending_arkos.jpg',
+      canvasScene: 'fx_bluesky_breeze',
+      dateline: 'SILICON GENESIS · ALL 6 CHAPTERS COMPLETE // 全73ステージ完全制覇',
+      mood: 'bluesky',
+      sfx: 'powerup',
+      chapterCard: {
+        roman: 'SILICON GENESIS · GRAND COMPLETE',
+        title: '全6章・全73ステージ 完全制覇',
+        sub: `1粒の砂 → NAND → ARK-4 → ARK-8 → ARK8_OS_HW → UNIX ARK-OS（${s.bankedBoardSw} Board MOSFET）`,
+      },
+      speaker: null,
+      text: `1粒のシリコンの砂から始まった壮大な物語──MOSFETトランジスタ、プルアップ抵抗、万能素子 NAND、論理ゲートと2進加算器、フリップフロップとクロック、4ビットCPU『ARK-4』、8ビット汎用計算機『ARK-8』、統一バス・MMIO・スタック・タイマー割込・MMU・特権リングを備えたOS対応CPU『ARK8_OS_HW（${s.ark8OsNand} NAND／CPU MOSFET ${s.ark8OsTr}個）』、マイクロカーネル中核、そして1個の REG_8B（RAM_BANK 0xFA）でバンク切替を備えた最終UNIX環境『ARK-OS（総計 ${s.bankedBoardNand} NAND／実機 MOSFET ${s.bankedBoardSw}個）』と対話シェル『arksh（$ cat log）』。\nすべての層を1行のブラックボックスも使わず自らの手で貫いた、あなたという最高主任技師へ心からの拍手を──『SILICON GENESIS』全6章完全制覇、本当におめでとうございます！`,
     },
   ];
 }

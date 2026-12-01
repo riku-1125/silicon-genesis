@@ -33,7 +33,7 @@ import {
   getRamWriterAtStep,
   runArk8OsProgram,
   evaluateArk8OsStage,
-} from '../engine/osHwRunner.js?v=43';
+} from '../engine/osHwRunner.js?v=44';
 
 const CLEAR_ARM_MSG = '⚠ もう一度「消去?」を押すと編集可能な命令をクリアします';
 
@@ -63,6 +63,7 @@ function fmtImmHint(op, imm) {
     if (v === MMIO_PORTS.EPC_REG) return `${hex} EPC`;
     if (v === MMIO_PORTS.DISK_PTR) return `${hex} DPTR`;
     if (v === MMIO_PORTS.TRAP_CAUSE) return `${hex} CAUSE`;
+    if (v === (MMIO_PORTS.RAM_BANK ?? 0xfa)) return `${hex} BANK`;
     return hex;
   }
   if (op === 'LDI' && v >= 33 && v <= 126) {
@@ -82,6 +83,7 @@ const MMIO_QUICK_PRESETS = [
   { addr: MMIO_PORTS.EPC_REG, label: 'EPC', hex: 'F7', forLoad: true, forStor: false },
   { addr: MMIO_PORTS.DISK_PTR, label: 'DPTR', hex: 'F8', forLoad: true, forStor: true },
   { addr: MMIO_PORTS.TRAP_CAUSE, label: 'CAUSE', hex: 'F9', forLoad: true, forStor: false },
+  { addr: MMIO_PORTS.RAM_BANK ?? 0xfa, label: 'BANK', hex: 'FA', forLoad: true, forStor: true, bankedOnly: true },
 ];
 
 function summarizeOsDecode(dec, part) {
@@ -144,6 +146,7 @@ export class Ark8OsIdePanel {
     this.selectedAddr = 0;
     this.editorMode = 'visual'; // 'visual' | 'text'
     this.memTab = 'stack'; // 'stack' | 'sandbox' | 'data'
+    this.memBankView = 0; // 0 = Bank 0 (Kernel), 1 = Bank 1 (User) when bankedRam=true
     this.rawText = '';
     this.textErrors = [];
 
@@ -151,7 +154,9 @@ export class Ark8OsIdePanel {
     this._initState = null;
     this.asmTrace = [];
     this.ramWriteLog = [];
+    this.lastEvalResult = null;
     this.selectedBlameAddr = null;
+    this.selectedBlameBank = 0;
     this._blamePlacement = 'ram';
     this.fetchDetailsOpen = false;
     this.asmState = this._makeIdleState();
@@ -162,12 +167,15 @@ export class Ark8OsIdePanel {
   }
 
   _makeIdleState() {
+    const spec = this.stage?.asmProgramSpec || {};
+    const banked = Boolean(spec.bankedRam);
     const ram = new Array(256).fill(0);
-    const initialRam = this.stage?.asmProgramSpec?.initialRam || {};
+    const initialRam = spec.initialRam || {};
     for (const [k, v] of Object.entries(initialRam)) {
       const idx = Number(k);
       if (idx >= 0 && idx < 256) ram[idx] = Number(v) & 0xff;
     }
+    const ram1 = new Array(256).fill(0);
     return {
       pc: 0,
       pcNext: 0,
@@ -178,6 +186,10 @@ export class Ark8OsIdePanel {
       kModeBefore: 1,
       base: 0,
       limit: 0,
+      bankedRam: banked,
+      ramBank: 0,
+      ramBankBefore: 0,
+      ramBankRaw: 0,
       tmrCnt: 0,
       tmrPeriod: 0,
       irqPin: 0,
@@ -199,14 +211,24 @@ export class Ark8OsIdePanel {
       physFetchAddr: 0,
       crtText: '',
       diskPtr: 0,
-      disk: new Array(48).fill(0),
-      kbLen: typeof this.stage?.asmProgramSpec?.initialKeys === 'string'
-        ? this.stage.asmProgramSpec.initialKeys.length
-        : Array.isArray(this.stage?.asmProgramSpec?.initialKeys)
-          ? this.stage.asmProgramSpec.initialKeys.length
+      disk: new Array(banked ? 256 : 48).fill(0),
+      kbLen: typeof spec.initialKeys === 'string'
+        ? spec.initialKeys.length
+        : Array.isArray(spec.initialKeys)
+          ? spec.initialKeys.length
           : 0,
+      kbQueue: typeof spec.initialKeys === 'string'
+        ? spec.initialKeys.split('').map((c) => c.charCodeAt(0) & 0xff)
+        : Array.isArray(spec.initialKeys)
+          ? spec.initialKeys.map((c) => (typeof c === 'string' ? c.charCodeAt(0) : Number(c)) & 0xff)
+          : [],
+      scheduledKeysRemaining: Array.isArray(spec.scheduledKeys) ? [...spec.scheduledKeys] : [],
       ram,
       ramBefore: [...ram],
+      ram0: [...ram],
+      ram0Before: [...ram],
+      ram1,
+      ram1Before: [...ram1],
       memWrite: null,
       jumped: false,
       unstable: false,
@@ -218,7 +240,12 @@ export class Ark8OsIdePanel {
   }
 
   _getDefaultMemTab(stage) {
-    const preset = stage?.asmProgramSpec?.memInspectorPreset;
+    const spec = stage?.asmProgramSpec || {};
+    const preset = spec.memInspectorPreset;
+    if (spec.bankedRam) {
+      if (preset === 'fork_clone') return 'b1_p0';
+      return 'b0_ctrl';
+    }
     if (preset === 'disk_boot') return 'sandbox';
     if (preset === 'stack_abi') return 'stack';
     if (preset === 'malloc_strdup') return 'data';
@@ -233,10 +260,14 @@ export class Ark8OsIdePanel {
     this.stage = stage;
     if (customChips) this.customChips = customChips;
     this.editorMode = 'visual';
+    const isBanked = Boolean(stage?.asmProgramSpec?.bankedRam);
+    this.memBankView = isBanked && stage?.asmProgramSpec?.memInspectorPreset === 'fork_clone' ? 1 : 0;
     this.memTab = this._getDefaultMemTab(stage);
     this.selectedBlameAddr = null;
+    this.selectedBlameBank = 0;
     this._blamePlacement = 'ram';
     this.ramWriteLog = [];
+    this.lastEvalResult = null;
     this.textErrors = [];
     this.statusMsg = '';
     this.statusTone = 'info';
@@ -280,13 +311,17 @@ export class Ark8OsIdePanel {
       const rowMap = buildArk8OsRowMap(this.stage, this.slots);
       const { state } = resetArk8OsHardware(this._hw, {
         rowMap,
+        bankedRam: Boolean(spec.bankedRam),
         kernelLib: spec.kernelLib || null,
         initialRam: spec.initialRam || null,
+        initialUserRam: spec.initialUserRam || null,
         userProgram: spec.userProgram || null,
         userPrograms: spec.userPrograms || null,
         diskProgram: spec.diskProgram || null,
+        diskFs: spec.diskFs || null,
         initialDisk: spec.initialDisk || null,
         initialKeys: spec.initialKeys || null,
+        scheduledKeys: spec.scheduledKeys || null,
         bootRom: spec.bootRom || null,
         bootEn: Boolean(spec.bootEn),
       });
@@ -299,13 +334,20 @@ export class Ark8OsIdePanel {
   _resetExecution() {
     this.asmTrace = [];
     this.ramWriteLog = [];
+    this.lastEvalResult = null;
     this.asmState = this._makeIdleState();
     if (this._initState) {
       const init = this._initState;
+      const ram0 = init.ram0 || init.ram || this.asmState.ram0;
+      const ram1 = init.ram1 || this.asmState.ram1;
       this.asmState.regs = [...(init.regs || [0, 0, 0, 0])];
       this.asmState.regsBefore = [...(init.regs || [0, 0, 0, 0])];
-      this.asmState.ram = [...(init.ram || this.asmState.ram)];
-      this.asmState.ramBefore = [...(init.ram || this.asmState.ram)];
+      this.asmState.ram = [...ram0];
+      this.asmState.ramBefore = [...ram0];
+      this.asmState.ram0 = [...ram0];
+      this.asmState.ram0Before = [...ram0];
+      this.asmState.ram1 = [...ram1];
+      this.asmState.ram1Before = [...ram1];
       this.asmState.pc = init.pc ?? 0;
       this.asmState.pcNext = init.pc ?? 0;
       this.asmState.sp = init.sp ?? 0xf0;
@@ -315,6 +357,10 @@ export class Ark8OsIdePanel {
       this.asmState.kModeBefore = init.kMode ?? 1;
       this.asmState.base = init.base ?? 0;
       this.asmState.limit = init.limit ?? 0;
+      this.asmState.bankedRam = Boolean(init.bankedRam ?? this.stage?.asmProgramSpec?.bankedRam);
+      this.asmState.ramBank = init.ramBank ?? 0;
+      this.asmState.ramBankBefore = init.ramBank ?? 0;
+      this.asmState.ramBankRaw = init.ramBankRaw ?? 0;
       this.asmState.tmrCnt = init.tmrCnt ?? 0;
       this.asmState.tmrPeriod = init.tmrPeriod ?? 0;
       this.asmState.irqPin = init.irqPin ?? 0;
@@ -323,8 +369,12 @@ export class Ark8OsIdePanel {
       this.asmState.trapCauseName = init.trapCauseName || 'NONE';
       this.asmState.crtText = init.crtText || '';
       this.asmState.diskPtr = init.diskPtr ?? 0;
-      this.asmState.disk = Array.isArray(init.disk) ? [...init.disk] : new Array(48).fill(0);
+      this.asmState.disk = Array.isArray(init.disk) ? [...init.disk] : new Array(this.asmState.bankedRam ? 256 : 48).fill(0);
       this.asmState.kbLen = init.kbLen ?? this.asmState.kbLen;
+      this.asmState.kbQueue = Array.isArray(init.kbQueue) ? [...init.kbQueue] : this.asmState.kbQueue;
+      this.asmState.scheduledKeysRemaining = Array.isArray(init.scheduledKeysRemaining)
+        ? [...init.scheduledKeysRemaining]
+        : this.asmState.scheduledKeysRemaining;
       this.asmState.halt = init.halt ?? 0;
     }
   }
@@ -403,6 +453,11 @@ export class Ark8OsIdePanel {
       ? [...entry.changedRegs]
       : [0, 1, 2, 3].filter((r) => (after.regs?.[r] ?? 0) !== (before.regs?.[r] ?? 0));
     const label = `[${modeTag}] ${entry.pcBefore}番: ${p.name} → PC=${pcAfter}${extraTags.length ? ` (${extraTags.join(' / ')})` : ''}`;
+    const ram0After = after.ram0 || after.ram || new Array(256).fill(0);
+    const ram0Before = before.ram0 || before.ram || new Array(256).fill(0);
+    const ram1After = after.ram1 || new Array(256).fill(0);
+    const ram1Before = before.ram1 || new Array(256).fill(0);
+    const isBanked = Boolean(after.bankedRam ?? this.stage?.asmProgramSpec?.bankedRam);
     return {
       pc: entry.pcBefore ?? 0,
       pcNext: pcAfter,
@@ -413,6 +468,10 @@ export class Ark8OsIdePanel {
       kModeBefore: before.kMode ?? 1,
       base: after.base ?? 0,
       limit: after.limit ?? 0,
+      bankedRam: isBanked,
+      ramBank: after.ramBank ?? 0,
+      ramBankBefore: before.ramBank ?? 0,
+      ramBankRaw: after.ramBankRaw ?? 0,
       tmrCnt: after.tmrCnt ?? 0,
       tmrPeriod: after.tmrPeriod ?? 0,
       irqPin: after.irqPin ?? 0,
@@ -434,10 +493,20 @@ export class Ark8OsIdePanel {
       physFetchAddr: entry.physFetchAddr ?? (((entry.pcBefore ?? 0) << 1) & 0xff),
       crtText: after.crtText ?? '',
       diskPtr: after.diskPtr ?? 0,
-      disk: Array.isArray(after.disk) ? [...after.disk] : (this._initState?.disk ? [...this._initState.disk] : new Array(48).fill(0)),
+      disk: Array.isArray(after.disk)
+        ? [...after.disk]
+        : this._initState?.disk
+          ? [...this._initState.disk]
+          : new Array(isBanked ? 256 : 48).fill(0),
       kbLen: after.kbLen ?? 0,
-      ram: [...(after.ram || new Array(256).fill(0))],
-      ramBefore: [...(before.ram || new Array(256).fill(0))],
+      kbQueue: Array.isArray(after.kbQueue) ? [...after.kbQueue] : [],
+      scheduledKeysRemaining: Array.isArray(after.scheduledKeysRemaining) ? [...after.scheduledKeysRemaining] : [],
+      ram: [...ram0After],
+      ramBefore: [...ram0Before],
+      ram0: [...ram0After],
+      ram0Before: [...ram0Before],
+      ram1: [...ram1After],
+      ram1Before: [...ram1Before],
       memWrite: entry.memWrite || null,
       jumped: Boolean(entry.jumped),
       unstable: Boolean(entry.unstable),
@@ -501,10 +570,12 @@ export class Ark8OsIdePanel {
 
     this.asmTrace = res.trace || [];
     this.ramWriteLog = res.run?.ramWriteLog || [];
+    this.lastEvalResult = res;
     if (this.asmTrace.length > 0) {
       this.asmState = this._traceEntryToState(this.asmTrace[0], 0);
     } else {
       this._resetExecution();
+      this.lastEvalResult = res;
     }
 
     const targetCrt = this.stage.asmProgramSpec?.targetCrt || '';
@@ -729,6 +800,35 @@ export class Ark8OsIdePanel {
       if (meta.showDiskPtr && (st.diskPtr ?? 0) < 29) return `DSK:${st.diskPtr ?? 0}/29`;
       return pid;
     }
+    if (preset === 'fork_clone') {
+      const pCh = st.ram1?.[meta.parentPa ?? 0x65] ?? 0;
+      const cCh = st.ram1?.[meta.childPa ?? 0xa5] ?? 0;
+      if (pCh >= 33 && cCh >= 33 && pCh !== cCh) {
+        return `FORK ${String.fromCharCode(pCh)}/${String.fromCharCode(cCh)}`;
+      }
+      return 'FORK';
+    }
+    if (preset === 'wait_io') {
+      const p0State = st.ram0?.[meta.pcb0Addr ?? 216] ?? 1;
+      const stLbl = p0State === 2 ? 'WAIT' : p0State === 0 ? 'EXIT' : 'RUN';
+      return `${stLbl} KB:${st.kbLen ?? 0}`;
+    }
+    if (preset === 'exec_wait') {
+      const p0State = st.ram0?.[meta.pcb0Addr ?? 220] ?? 1;
+      return p0State === 3 ? 'EXEC/WAIT' : 'EXEC';
+    }
+    if (preset === 'fs_inode') {
+      return `FS D:${fmtHex2(st.diskPtr ?? 0).slice(2)}`;
+    }
+    if (preset === 'fs_rw_close') {
+      const used = (st.ram0?.[meta.fdTableAddr ?? 208] ?? 0) !== 0;
+      const off = st.ram0?.[(meta.fdTableAddr ?? 208) + 3] ?? 0;
+      return `FS ${used ? `FD:${off}` : 'CLS'}`;
+    }
+    if (preset === 'arksh_finale') {
+      const cur = st.ram0?.[meta.curPcbAddr ?? 237] ?? 230;
+      return cur === (meta.pcb1Addr ?? 234) ? 'cat' : 'arksh';
+    }
     return '';
   }
 
@@ -752,6 +852,8 @@ export class Ark8OsIdePanel {
         irqCount: st.irqCount ?? 0,
         faultCount: st.faultCount ?? 0,
         diskPtr: st.diskPtr ?? 0,
+        bankedRam: Boolean(this.stage?.asmProgramSpec?.bankedRam),
+        ramBank: st.ramBank ?? 0,
         hudTag: this._computeHudTag(st),
       },
     });
@@ -772,6 +874,7 @@ export class Ark8OsIdePanel {
       romCircuit: null,
       romRows: rowMap,
       romArch: 'ark8_os',
+      bankedRam: Boolean(this.stage?.asmProgramSpec?.bankedRam),
       stageTitle: this.stage ? `STAGE ${this.stage.code} ${this.stage.revealedTitle || this.stage.title}` : '',
     };
   }
@@ -780,6 +883,20 @@ export class Ark8OsIdePanel {
     const spec = this.stage?.asmProgramSpec || {};
     const preset = spec.memInspectorPreset;
     const meta = spec.kernelMeta || {};
+    if (spec.bankedRam) {
+      if (this.memBankView === 1) {
+        return [
+          { id: 'b1_p0', label: '👤P0 40..7F', start: 0x40, length: 64, bank: 1 },
+          { id: 'b1_p1', label: '👶P1 80..BF', start: 0x80, length: 64, bank: 1 },
+          { id: 'b1_hi', label: '💾上位 C0..EF', start: 0xc0, length: 48, bank: 1 },
+        ];
+      }
+      return [
+        { id: 'b0_ctrl', label: '📋制御 D0..EF', start: 0xd0, length: 32, bank: 0 },
+        { id: 'b0_stk', label: '📦スタック E0..EF', start: 0xe0, length: 16, bank: 0 },
+        { id: 'b0_code', label: '📜命令 00..1F', start: 0x00, length: 32, bank: 0 },
+      ];
+    }
     if (preset === 'disk_boot') {
       const target = meta.diskBootTargetAddr ?? 0x40;
       return [
@@ -849,12 +966,15 @@ export class Ark8OsIdePanel {
     ];
   }
 
-  _isRamWrittenNow(st, isStepping, addr) {
+  _isRamWrittenNow(st, isStepping, addr, bank = 0) {
     if (!isStepping) return false;
     const a = addr & 0xff;
+    const b = bank === 1 ? 1 : 0;
+    const curArr = b === 1 ? st.ram1 : st.ram0 || st.ram;
+    const prevArr = b === 1 ? st.ram1Before : st.ram0Before || st.ramBefore;
     return (
-      (st.ram?.[a] ?? 0) !== (st.ramBefore?.[a] ?? 0) ||
-      (st.memWrite?.region === 'RAM' && st.memWrite?.addr === a)
+      (curArr?.[a] ?? 0) !== (prevArr?.[a] ?? 0) ||
+      (st.memWrite?.region === 'RAM' && st.memWrite?.addr === a && (st.memWrite?.bank ?? 0) === b)
     );
   }
 
@@ -868,27 +988,80 @@ export class Ark8OsIdePanel {
     return out;
   }
 
+  _parseDiskMiniFs(disk) {
+    const d = Array.isArray(disk) ? disk : [];
+    const dirs = [];
+    for (let i = 0; i < 8; i++) {
+      const base = i * 4;
+      const c0 = d[base] ?? 0;
+      if (c0 === 0) break;
+      const c1 = d[base + 1] ?? 0;
+      const c2 = d[base + 2] ?? 0;
+      const inodeId = d[base + 3] ?? 0;
+      const name = [c0, c1, c2]
+        .filter((c) => c >= 32 && c <= 126)
+        .map((c) => String.fromCharCode(c))
+        .join('');
+      dirs.push({ idx: i, addr: base, name, inodeId });
+    }
+    const inodes = [];
+    for (let id = 1; id < 8; id++) {
+      const base = 0x20 + id * 4;
+      const used = d[base] ?? 0;
+      if (!used) continue;
+      const type = d[base + 1] ?? 1;
+      const size = d[base + 2] ?? 0;
+      const blockAddr = d[base + 3] ?? 0;
+      let text = '';
+      if (type === 1 && size > 0) {
+        for (let k = 0; k < Math.min(size, 16); k++) {
+          const ch = d[(blockAddr + k) & 0xff] ?? 0;
+          if (ch === 10) text += '↵';
+          else if (ch >= 32 && ch <= 126) text += String.fromCharCode(ch);
+          else if (ch === 0) text += '\\0';
+          else text += '.';
+        }
+      }
+      inodes.push({ id, addr: base, used, type, size, blockAddr, text });
+    }
+    return { dirs, inodes };
+  }
+
+  _decodeUnixProcState(stateVal, isCur) {
+    if (stateVal === 0) return { label: 'EXITED', cls: 'dead' };
+    if (stateVal === 2) return { label: 'WAIT_IO', cls: 'wait-io' };
+    if (stateVal === 3) return { label: 'WAIT_CHILD', cls: 'wait-child' };
+    if (isCur) return { label: '▶ RUN', cls: 'run' };
+    return { label: 'READY', cls: 'ready' };
+  }
+
   _renderWriteBlameBar(st, isStepping, showEmptyHint = false) {
     if (this.selectedBlameAddr === null || this.selectedBlameAddr === undefined) {
       if (!showEmptyHint) return '';
       return `<div class="os-blame-hint">📍 セルをタップすると「最終書込命令（Write Blame）」と該当拍ジャンプを表示</div>`;
     }
 
+    const isBanked = Boolean(this.stage?.asmProgramSpec?.bankedRam);
     const addr = this.selectedBlameAddr & 0xff;
-    const curVal = st.ram?.[addr] ?? 0;
+    const bank = isBanked ? (this.selectedBlameBank === 1 ? 1 : 0) : 0;
+    const bankPrefix = isBanked ? `B${bank} ` : '';
+    const srcArr = bank === 1 ? st.ram1 : st.ram0 || st.ram;
+    const curVal = srcArr?.[addr] ?? 0;
     const curAscii = curVal >= 32 && curVal <= 126 ? ` '${String.fromCharCode(curVal)}'` : '';
     const currentStepIdx = isStepping ? st.stepIdx : -1;
-    const writer = currentStepIdx >= 0 ? getRamWriterAtStep(this.ramWriteLog, addr, currentStepIdx) : null;
+    const writer =
+      currentStepIdx >= 0 ? getRamWriterAtStep(this.ramWriteLog, addr, currentStepIdx, bank) : null;
 
     if (writer) {
       const byteOff = (writer.pc << 1) & 0xff;
       const wAscii = writer.val >= 32 && writer.val <= 126 ? ` ('${String.fromCharCode(writer.val)}')` : '';
       const isHere = isStepping && st.stepIdx === writer.stepIdx;
       const instLabel = writer.name || writer.op || 'STOR';
+      const modeTag = writer.kMode === 0 ? 'U' : 'K';
       return `
         <div class="os-blame-bar written" role="status" aria-live="polite">
           <div class="os-blame-text">
-            📍 <b>[${fmtHex2(addr)}]</b> (${addr}) 最終書込: <b>#${writer.stepIdx + 1}拍</b> PC ${writer.pc} (${fmtHex2(byteOff)}) <code>${escapeHtml(instLabel)}</code> → <b>${fmtHex2(writer.val)}</b>${escapeHtml(wAscii)}
+            📍 <b>[${bankPrefix}${fmtHex2(addr)}]</b> (${addr}) 最終書込: <b>#${writer.stepIdx + 1}拍</b> [${modeTag}] PC ${writer.pc} (${fmtHex2(byteOff)}) <code>${escapeHtml(instLabel)}</code> → <b>${fmtHex2(writer.val)}</b>${escapeHtml(wAscii)}
           </div>
           <div class="os-blame-actions">
             <button type="button" class="os-blame-jump-btn ${isHere ? 'here' : ''}" data-blame-jump="${writer.stepIdx}">
@@ -902,13 +1075,15 @@ export class Ark8OsIdePanel {
 
     const nextWrite =
       Array.isArray(this.ramWriteLog) && this.ramWriteLog.length > 0
-        ? this.ramWriteLog.find((e) => e.addr === addr && e.stepIdx > currentStepIdx) || null
+        ? this.ramWriteLog.find(
+            (e) => e.addr === addr && (e.bank ?? 0) === bank && e.stepIdx > currentStepIdx
+          ) || null
         : null;
 
     return `
       <div class="os-blame-bar virgin" role="status" aria-live="polite">
         <div class="os-blame-text">
-          📍 <b>[${fmtHex2(addr)}]</b> (${addr}) 初期データ / 未書込（現在値 <b>${fmtHex2(curVal)}</b>${escapeHtml(curAscii)}）
+          📍 <b>[${bankPrefix}${fmtHex2(addr)}]</b> (${addr}) 初期データ / 未書込（現在値 <b>${fmtHex2(curVal)}</b>${escapeHtml(curAscii)}）
         </div>
         <div class="os-blame-actions">
           ${
@@ -924,6 +1099,7 @@ export class Ark8OsIdePanel {
 
   _renderCycleDeltaBar(st, isStepping) {
     if (!isStepping) return '';
+    const isBanked = Boolean(this.stage?.asmProgramSpec?.bankedRam);
     const chips = [];
     if (st.blockedAttack) {
       chips.push(`<span class="os-delta-chip fault">🛡 ${escapeHtml(st.trapEvent || 'FAULT')}遮断</span>`);
@@ -932,6 +1108,9 @@ export class Ark8OsIdePanel {
     }
     if (st.kMode !== st.kModeBefore) {
       chips.push(`<span class="os-delta-chip ring">RING ${st.kModeBefore ? 'K' : 'U'}→${st.kMode ? 'K' : 'U'}</span>`);
+    }
+    if (isBanked && st.ramBank !== st.ramBankBefore) {
+      chips.push(`<span class="os-delta-chip bank">BANK ${st.ramBankBefore ? 1 : 0}→${st.ramBank ? 1 : 0}</span>`);
     }
     const chRegs = Array.isArray(st.changedRegs) ? st.changedRegs : [];
     for (const r of chRegs) {
@@ -945,16 +1124,19 @@ export class Ark8OsIdePanel {
     if (st.memWrite) {
       if (st.memWrite.region === 'RAM') {
         const wVal = st.memWrite.val & 0xff;
+        const wBank = st.memWrite.bank ?? 0;
+        const wPrefix = isBanked ? `B${wBank}` : 'RAM';
         const wCh = wVal >= 32 && wVal <= 126 ? ` '${escapeHtml(String.fromCharCode(wVal))}'` : '';
         chips.push(
-          `<button type="button" class="os-delta-chip mem os-ram-tap" data-ram-addr="${st.memWrite.addr}" data-blame-src="ram" title="タップして Write Blame を表示">RAM[${fmtHex2(st.memWrite.addr)}]←${fmtHex2(wVal)}${wCh}</button>`
+          `<button type="button" class="os-delta-chip mem os-ram-tap" data-ram-addr="${st.memWrite.addr}" data-ram-bank="${wBank}" data-blame-src="ram" title="タップして Write Blame を表示">${wPrefix}[${fmtHex2(st.memWrite.addr)}]←${fmtHex2(wVal)}${wCh}</button>`
         );
       } else {
         chips.push(`<span class="os-delta-chip mmio">MMIO[${fmtHex2(st.memWrite.addr)}]←${fmtHex2(st.memWrite.val)}</span>`);
       }
     }
     if (st.crtAppended) {
-      chips.push(`<span class="os-delta-chip crt">CRT+"${escapeHtml(st.crtAppended)}"</span>`);
+      const dispCrt = st.crtAppended === '\n' ? '\\n' : st.crtAppended;
+      chips.push(`<span class="os-delta-chip crt">CRT+"${escapeHtml(dispCrt)}"</span>`);
     }
     if (st.halt) {
       chips.push(`<span class="os-delta-chip halt">✔ HALT</span>`);
@@ -971,16 +1153,28 @@ export class Ark8OsIdePanel {
   }
 
   _renderFetchBoundaryStrip(st, isStepping, activeAddr, activePart, swCount) {
+    const isBanked = Boolean(this.stage?.asmProgramSpec?.bankedRam);
     const loAddr = isStepping ? (st.physFetchAddr ?? ((activeAddr << 1) & 0xff)) : ((activeAddr << 1) & 0xff);
     const hiAddr = (loAddr + 1) & 0xff;
-    const loVal = st.ram?.[loAddr] ?? (activePart?.loByte ?? 0);
-    const hiVal = st.ram?.[hiAddr] ?? (activePart?.hiByte ?? 0);
+    const fetchArr = isBanked && isStepping && st.kModeBefore === 0 ? st.ram1 : st.ram0 || st.ram;
+    const loVal = fetchArr?.[loAddr] ?? (activePart?.loByte ?? 0);
+    const hiVal = fetchArr?.[hiAddr] ?? (activePart?.hiByte ?? 0);
     const execOp = activePart ? activePart.op : 'WAIT';
+    const stats = this._hw?.siliconStats;
+    const bankSw = stats?.bankRegSwCount ?? 566;
+    const totalBoardSw = stats?.bankedBoardSwCount ?? 19446;
+    const hwBoundaryDesc = isBanked
+      ? `ARK8_OS_HW (${swCount.toLocaleString()}FET) / MMU / TMR / BUS / MMIO / REG×4 / RAM_BANK (REG_8B ${bankSw.toLocaleString()}FET · ボード計 ${totalBoardSw.toLocaleString()}FET) / SRAM_16B (9,156FET等価検証)`
+      : `ARK8_OS_HW (${swCount.toLocaleString()}FET) / MMU / TMR / BUS / MMIO / REG×4 / SRAM_16B (9,156FET等価検証)`;
+    const boardBoundaryDesc = isBanked
+      ? '3拍フェッチ拍回し・2×256B バンクRAM (B0:Kernel / B1:User)・CRT/KB/Disk端末'
+      : '3拍フェッチ拍回し・16バンクRAM配列・CRT/KB/Disk端末';
+    const fetchBankTag = isBanked ? (isStepping && st.kModeBefore === 0 ? 'B1 ' : 'B0 ') : '';
     return `
       <details class="os-fetch-boundary" ${this.fetchDetailsOpen ? 'open' : ''}>
         <summary class="os-fetch-summary">
-          <span class="os-fetch-sum-left">⚡ 3拍フェッチ・実機境界</span>
-          <span class="os-fetch-sum-right">PC ${activeAddr} → ${fmtHex2(loAddr)}/${fmtHex2(hiAddr)}</span>
+          <span class="os-fetch-sum-left">⚡ 3拍フェッチ・実機境界${isBanked ? ` (${totalBoardSw.toLocaleString()}FET)` : ''}</span>
+          <span class="os-fetch-sum-right">PC ${activeAddr} → ${fetchBankTag}${fmtHex2(loAddr)}/${fmtHex2(hiAddr)}</span>
         </summary>
         <div class="os-fetch-body">
           <div class="os-fetch-pipeline" aria-label="3拍マイクロサイクルパイプライン">
@@ -1005,11 +1199,11 @@ export class Ark8OsIdePanel {
           <div class="os-boundary-grid">
             <div class="os-boundary-row">
               <span class="os-bnd-tag hw">自作MOSFET実動</span>
-              <span class="os-bnd-desc">ARK8_OS_HW (${swCount.toLocaleString()}FET) / MMU / TMR / BUS / MMIO / REG×4 / SRAM_16B (9,156FET等価検証)</span>
+              <span class="os-bnd-desc">${hwBoundaryDesc}</span>
             </div>
             <div class="os-boundary-row">
               <span class="os-bnd-tag brd">ボード制御</span>
-              <span class="os-bnd-desc">3拍フェッチ拍回し・16バンクRAM配列・CRT/KB/Disk端末</span>
+              <span class="os-bnd-desc">${boardBoundaryDesc}</span>
             </div>
           </div>
         </div>
@@ -1433,32 +1627,519 @@ export class Ark8OsIdePanel {
       `;
     }
 
+    // -------------------------------------------------------------------------
+    // CHAPTER 6 LIVE UNIX TELEMETRY PRESETS (100% REAL st.ram0 / st.ram1 / st.disk)
+    // -------------------------------------------------------------------------
+    const ram0 = st.ram0 || ram;
+    const ram0Before = st.ram0Before || ramBefore;
+    const ram1 = st.ram1 || [];
+    const disk = st.disk || [];
+
+    if (preset === 'fork_clone') {
+      const pcb0 = meta.pcb0Addr ?? 208;
+      const pcb1 = meta.pcb1Addr ?? 216;
+      const curPcb = ram0[meta.curPcbAddr ?? 224] ?? pcb0;
+      const parentBase = meta.parentBase ?? 0x40;
+      const childBase = meta.childBase ?? 0x80;
+      const limit = meta.sandboxLimit ?? 48;
+      const sharedVa = meta.sharedVa ?? 37;
+      const parentPa = meta.parentPa ?? ((parentBase + sharedVa) & 0xff);
+      const childPa = meta.childPa ?? ((childBase + sharedVa) & 0xff);
+      const pVal = ram1[parentPa] ?? 0;
+      const cVal = ram1[childPa] ?? 0;
+      const pCh = pVal >= 32 && pVal <= 126 ? String.fromCharCode(pVal) : '.';
+      const cCh = cVal >= 32 && cVal <= 126 ? String.fromCharCode(cVal) : '.';
+      const pStr = this._extractRamAsciiPreview(ram1, (parentBase + 36) & 0xff, 6);
+      const cStr = this._extractRamAsciiPreview(ram1, (childBase + 36) & 0xff, 6);
+      const isolatedOk = pVal >= 33 && cVal >= 33 && pVal !== cVal;
+
+      let clonedCount = 0;
+      for (let i = 0; i < limit; i++) {
+        if ((ram1[(childBase + i) & 0xff] ?? 0) !== 0) clonedCount++;
+      }
+
+      const renderBank1Slice = (baseAddr, otherBase, roleCls) => {
+        const out = [];
+        for (let off = 36; off <= 41; off++) {
+          const addr = (baseAddr + off) & 0xff;
+          const otherAddr = (otherBase + off) & 0xff;
+          const val = ram1[addr] ?? 0;
+          const otherVal = ram1[otherAddr] ?? 0;
+          const disp = val === 0 ? '\\0' : val >= 32 && val <= 126 ? String.fromCharCode(val) : '.';
+          const isShared = off === sharedVa;
+          const isDiff = isShared && val !== 0 && otherVal !== 0 && val !== otherVal;
+          const written = this._isRamWrittenNow(st, isStepping, addr, 1);
+          const sel = this.selectedBlameAddr === addr && this.selectedBlameBank === 1;
+          out.push(`
+            <button type="button"
+              class="os-heap-cell os-ram-tap ${roleCls} ${val !== 0 ? 'nonzero' : ''} ${isShared ? 'va-focus' : ''} ${isDiff ? 'pa-diff' : ''} ${written ? 'written' : ''} ${sel ? 'blame-selected' : ''}"
+              data-ram-addr="${addr}"
+              data-ram-bank="1"
+              data-blame-src="kt"
+              title="Bank 1 [${fmtHex2(addr)}] (VA ${off}) = ${fmtHex2(val)} (${disp})（タップで書込追跡）">
+              <span class="os-heap-c-addr">${fmtHex2(addr).slice(2)}</span>
+              <strong class="os-heap-c-val">${val.toString(16).toUpperCase().padStart(2, '0')}</strong>
+              <span class="os-heap-c-ch">${escapeHtml(disp)}</span>
+            </button>
+          `);
+        }
+        return out.join('');
+      };
+
+      const labels = meta.procLabels || ['PID 0 (親 0x40)', 'PID 1 (子 0x80)'];
+      const pcbCards = [
+        { idx: 0, addr: pcb0, name: labels[0] || 'PID 0' },
+        { idx: 1, addr: pcb1, name: labels[1] || 'PID 1' },
+      ]
+        .map(({ idx, addr, name }) => {
+          const sVal = ram0[addr] ?? 0;
+          const bVal = ram0[(addr + 1) & 0xff] ?? 0;
+          const eVal = ram0[(addr + 2) & 0xff] ?? 0;
+          const spVal = ram0[(addr + 3) & 0xff] ?? 0;
+          const r0Addr = (addr + 4) & 0xff;
+          const r0Val = ram0[r0Addr] ?? 0;
+          const decState = this._decodeUnixProcState(sVal, curPcb === addr && sVal !== 0);
+          const changed = isStepping && (ram0[addr] !== ram0Before[addr] || ram0[r0Addr] !== ram0Before[r0Addr]);
+          const sel = this.selectedBlameAddr === r0Addr && this.selectedBlameBank === 0;
+          return `
+            <button type="button" class="os-pcb-card os-ram-tap ${decState.cls} ${changed ? 'flash' : ''} ${sel ? 'blame-selected' : ''}" data-ram-addr="${r0Addr}" data-ram-bank="0" data-blame-src="kt" title="PCB${idx}.r0 @ B0[${r0Addr}] = ${r0Val}（タップで書込追跡）">
+              <div class="os-pcb-top">
+                <span class="os-pcb-name">${escapeHtml(name)}</span>
+                <span class="os-pcb-state ${decState.cls}">${decState.label}</span>
+              </div>
+              <div class="os-pcb-meta">
+                <span>BASE:<b>${fmtHex2(bVal)}</b></span>
+                <span>EPC:<b>${eVal}</b></span>
+                <span>SP:<b>${spVal}</b></span>
+                <span class="os-r0-pill ${r0Val === 1 ? 'parent' : r0Val === 0 ? 'child' : ''}">R0:<b>${r0Val}</b></span>
+              </div>
+            </button>
+          `;
+        })
+        .join('');
+
+      const pSel = this.selectedBlameAddr === parentPa && this.selectedBlameBank === 1;
+      const cSel = this.selectedBlameAddr === childPa && this.selectedBlameBank === 1;
+      return `
+        <div class="os-kt-panel ch6-panel" aria-label="fork親子複製とMMU物理分離モニタ">
+          <div class="os-kt-head">
+            <span>🧬 fork() 親子複製 ＆ MMU 物理分離</span>
+            <span class="os-kt-pill ${isolatedOk ? 'ok' : ''}">${isolatedOk ? '✔ VA37 物理分離実証!' : `子複製 ${clonedCount}/${limit}B · B${st.ramBank ? 1 : 0}`}</span>
+          </div>
+          <div class="os-mmu-dual-card" aria-label="MMU 同一仮想番地 37 の物理分離比較">
+            <button type="button" class="os-mmu-pa-box parent os-ram-tap ${pSel ? 'blame-selected' : ''}" data-ram-addr="${parentPa}" data-ram-bank="1" data-blame-src="kt" title="親 B1[${fmtHex2(parentPa)}] (VA ${sharedVa}) を書込追跡！">
+              <span class="os-mmu-pa-lbl">親 VA ${sharedVa} → B1[${fmtHex2(parentPa)}]</span>
+              <strong class="os-mmu-pa-val">${fmtHex2(pVal)} '${escapeHtml(pCh)}'</strong>
+              <span class="os-mmu-pa-str">"${escapeHtml(pStr || '(未設定)')}"</span>
+            </button>
+            <div class="os-mmu-vs-badge ${isolatedOk ? 'ok' : ''}">${isolatedOk ? '≠ 別PA!' : 'VA 37'}</div>
+            <button type="button" class="os-mmu-pa-box child os-ram-tap ${cSel ? 'blame-selected' : ''}" data-ram-addr="${childPa}" data-ram-bank="1" data-blame-src="kt" title="子 B1[${fmtHex2(childPa)}] (VA ${sharedVa}) を書込追跡！">
+              <span class="os-mmu-pa-lbl">子 VA ${sharedVa} → B1[${fmtHex2(childPa)}]</span>
+              <strong class="os-mmu-pa-val">${fmtHex2(cVal)} '${escapeHtml(cCh)}'</strong>
+              <span class="os-mmu-pa-str">"${escapeHtml(cStr || '(未複製)')}"</span>
+            </button>
+          </div>
+          <div class="os-fork-side-grid">
+            <div class="os-fork-col">
+              <div class="os-kt-row-lbl">親 Bank 1 [0x64..0x69]（タップで追跡）</div>
+              <div class="os-fork-bytes">${renderBank1Slice(parentBase, childBase, 'static')}</div>
+            </div>
+            <div class="os-fork-col">
+              <div class="os-kt-row-lbl">子 Bank 1 [0xA4..0xA9]（タップで追跡）</div>
+              <div class="os-fork-bytes">${renderBank1Slice(childBase, parentBase, 'child-cell')}</div>
+            </div>
+          </div>
+          <div class="os-pcb-grid">${pcbCards}</div>
+          ${ktBlameHtml}
+        </div>
+      `;
+    }
+
+    if (preset === 'wait_io') {
+      const pcb0 = meta.pcb0Addr ?? 216;
+      const pcb1 = meta.pcb1Addr ?? 224;
+      const curPcb = ram0[meta.curPcbAddr ?? 232] ?? pcb0;
+      const labels = meta.procLabels || ['PID 0 (Proc A)', 'PID 1 (Proc B)'];
+      const pcbCards = [
+        { idx: 0, addr: pcb0, name: labels[0] || 'PID 0' },
+        { idx: 1, addr: pcb1, name: labels[1] || 'PID 1' },
+      ]
+        .map(({ idx, addr, name }) => {
+          const sVal = ram0[addr] ?? 0;
+          const bVal = ram0[(addr + 1) & 0xff] ?? 0;
+          const eVal = ram0[(addr + 2) & 0xff] ?? 0;
+          const r1Val = ram0[(addr + 5) & 0xff] ?? 0;
+          const r1Ch = r1Val >= 32 && r1Val <= 126 ? ` '${String.fromCharCode(r1Val)}'` : '';
+          const decState = this._decodeUnixProcState(sVal, curPcb === addr && sVal !== 0);
+          const changed = isStepping && (ram0[addr] !== ram0Before[addr] || ram0[(addr + 5) & 0xff] !== ram0Before[(addr + 5) & 0xff]);
+          const sel = this.selectedBlameAddr === addr && this.selectedBlameBank === 0;
+          return `
+            <button type="button" class="os-pcb-card os-ram-tap ${decState.cls} ${changed ? 'flash' : ''} ${sel ? 'blame-selected' : ''}" data-ram-addr="${addr}" data-ram-bank="0" data-blame-src="kt" title="PCB${idx}.state @ B0[${addr}]（タップで書込追跡）">
+              <div class="os-pcb-top">
+                <span class="os-pcb-name">${escapeHtml(name)}</span>
+                <span class="os-pcb-state ${decState.cls}">${decState.label}</span>
+              </div>
+              <div class="os-pcb-meta">
+                <span>BASE:<b>${fmtHex2(bVal)}</b></span>
+                <span>EPC:<b>${eVal}</b></span>
+                <span>R1:<b>${r1Val}${escapeHtml(r1Ch)}</b></span>
+              </div>
+            </button>
+          `;
+        })
+        .join('');
+
+      const schedAll = Array.isArray(spec.scheduledKeys) ? spec.scheduledKeys : [];
+      const remSchedCount = Array.isArray(st.scheduledKeysRemaining) ? st.scheduledKeysRemaining.length : schedAll.length;
+      const deliveredCount = Math.max(0, schedAll.length - remSchedCount);
+      const queuedNow = Array.isArray(st.kbQueue) ? st.kbQueue : [];
+      const consumedCount = Math.max(0, deliveredCount - queuedNow.length);
+
+      const schedPills = schedAll
+        .map((entry, idx) => {
+          const ch = typeof entry.key === 'string' ? entry.key : String.fromCharCode(Number(entry.key) & 0xff);
+          let cls = 'sched-wait';
+          let tag = `@${entry.cycle}拍`;
+          if (idx < consumedCount) {
+            cls = 'done';
+            tag = '済';
+          } else if (idx < deliveredCount) {
+            cls = 'next';
+            tag = '到着!';
+          }
+          return `<span class="os-kb-key ${cls}" title="予定キー '${escapeHtml(ch)}' (${entry.cycle}拍目に 0xF1 へ物理到着)">'${escapeHtml(ch)}' <small>${tag}</small></span>`;
+        })
+        .join('');
+
+      return `
+        <div class="os-kt-panel ch6-panel" aria-label="WAIT_IO待機キューとキーボード遅延入力モニタ">
+          <div class="os-kt-head">
+            <span>⌨️ WAIT_IO 待機キュー ＆ 遅延キーボード 0xF1</span>
+            <span class="os-kt-pill ${st.irqPin ? 'danger' : (st.irqCount ?? 0) > 0 ? 'ok' : ''}">⏱ IRQ:${st.irqCount ?? 0} · KB:${st.kbLen ?? 0}</span>
+          </div>
+          <div class="os-pcb-grid">${pcbCards}</div>
+          <div class="os-waitio-bar">
+            <span class="os-waitio-lbl">遅延キー 0xF1:</span>
+            <div class="os-kb-strip">${schedPills || '<span class="dim">なし</span>'}</div>
+            <span class="os-mini-slot ${st.irqPin ? 'used' : 'free'}">TMR:${st.tmrPeriod ? `${st.tmrCnt}/${st.tmrPeriod}` : 'OFF'}</span>
+          </div>
+          ${ktBlameHtml}
+        </div>
+      `;
+    }
+
+    if (preset === 'exec_wait') {
+      const pcb0 = meta.pcb0Addr ?? 220;
+      const pcb1 = meta.pcb1Addr ?? 228;
+      const curPcb = ram0[meta.curPcbAddr ?? 236] ?? pcb0;
+      const labels = meta.procLabels || ['PID 0 (親 0x40)', 'PID 1 (子 0x80)'];
+      const pcbCards = [
+        { idx: 0, addr: pcb0, name: labels[0] || 'PID 0' },
+        { idx: 1, addr: pcb1, name: labels[1] || 'PID 1' },
+      ]
+        .map(({ idx, addr, name }) => {
+          const sVal = ram0[addr] ?? 0;
+          const bVal = ram0[(addr + 1) & 0xff] ?? 0;
+          const eVal = ram0[(addr + 2) & 0xff] ?? 0;
+          const spVal = ram0[(addr + 3) & 0xff] ?? 0;
+          const decState = this._decodeUnixProcState(sVal, curPcb === addr && sVal !== 0);
+          const changed = isStepping && (ram0[addr] !== ram0Before[addr] || ram0[(addr + 2) & 0xff] !== ram0Before[(addr + 2) & 0xff] || ram0[(addr + 3) & 0xff] !== ram0Before[(addr + 3) & 0xff]);
+          const sel = this.selectedBlameAddr === addr && this.selectedBlameBank === 0;
+          return `
+            <button type="button" class="os-pcb-card os-ram-tap ${decState.cls} ${changed ? 'flash' : ''} ${sel ? 'blame-selected' : ''}" data-ram-addr="${addr}" data-ram-bank="0" data-blame-src="kt" title="PCB${idx} @ B0[${addr}]（タップで書込追跡）">
+              <div class="os-pcb-top">
+                <span class="os-pcb-name">${escapeHtml(name)}</span>
+                <span class="os-pcb-state ${decState.cls}">${decState.label}</span>
+              </div>
+              <div class="os-pcb-meta">
+                <span>BASE:<b>${fmtHex2(bVal)}</b></span>
+                <span>EPC:<b>${eVal}</b></span>
+                <span class="${idx === 1 && spVal === 44 ? 'os-sp-clean' : ''}">SP:<b>${spVal}</b></span>
+              </div>
+            </button>
+          `;
+        })
+        .join('');
+
+      const binAddr = 0x80;
+      const binLen = disk[binAddr] ?? 0;
+      const dPtr = st.diskPtr ?? 0;
+      const diskCells = [];
+      for (let i = 0; i < 16; i++) {
+        const a = (binAddr + i) & 0xff;
+        const b = disk[a] ?? 0;
+        const isHead = dPtr === a;
+        const isRead = dPtr > binAddr && a < dPtr;
+        diskCells.push(
+          `<span class="os-kt-byte ${isHead ? 'cur' : isRead ? 'done' : ''} ${i === 0 ? 'len-hdr' : ''}" title="DISK[${fmtHex2(a)}] = ${fmtHex2(b)}${i === 0 ? ' [バイト長]' : ''}">${b.toString(16).toUpperCase().padStart(2, '0')}</span>`
+        );
+      }
+      const childCells = [];
+      for (let i = 0; i < 16; i++) {
+        const a = (0x80 + i) & 0xff;
+        const v = ram1[a] ?? 0;
+        const written = this._isRamWrittenNow(st, isStepping, a, 1);
+        const sel = this.selectedBlameAddr === a && this.selectedBlameBank === 1;
+        childCells.push(
+          `<button type="button" class="os-kt-byte os-ram-tap ${written ? 'written' : v !== 0 ? 'loaded' : ''} ${sel ? 'blame-selected' : ''}" data-ram-addr="${a}" data-ram-bank="1" data-blame-src="kt" title="子 Bank 1 [${fmtHex2(a)}] = ${fmtHex2(v)}（タップで書込追跡）">${v.toString(16).toUpperCase().padStart(2, '0')}</button>`
+        );
+      }
+
+      return `
+        <div class="os-kt-panel ch6-panel" aria-label="fork exec wait 置換モニタ">
+          <div class="os-kt-head">
+            <span>💿 exec() バイナリ置換 ＆ 親 wait() 回収</span>
+            <span class="os-kt-pill ${dPtr >= binAddr + binLen && binLen > 0 ? 'ok' : ''}">DPTR:${fmtHex2(dPtr)} · B${st.ramBank ? 1 : 0}</span>
+          </div>
+          <div class="os-pcb-grid">${pcbCards}</div>
+          <div class="os-kt-row-lbl">DISK 実行バイナリ [0x80..0x8F]（先頭=${binLen}B / ▶DPTR=${fmtHex2(dPtr)}）</div>
+          <div class="os-kt-byte-strip">${diskCells.join('')}</div>
+          <div class="os-kt-row-lbl">展開先 子 Bank 1 [0x80..0x8F]（タップで書込追跡）</div>
+          <div class="os-kt-byte-strip">${childCells.join('')}</div>
+          ${ktBlameHtml}
+        </div>
+      `;
+    }
+
+    if (preset === 'fs_inode') {
+      const fdBase = meta.fdTableAddr ?? 208;
+      const fdCount = meta.fdCount ?? 2;
+      const { dirs, inodes } = this._parseDiskMiniFs(disk);
+      const dPtr = st.diskPtr ?? 0;
+
+      const dirChips = dirs
+        .map((d) => {
+          const hit = dPtr >= d.addr && dPtr < d.addr + 4;
+          return `<span class="os-fs-chip dir ${hit ? 'active' : ''}"><b>${escapeHtml(d.name)}</b>→#${d.inodeId}</span>`;
+        })
+        .join('');
+
+      const inodeChips = inodes
+        .map((ino) => {
+          const hit = dPtr >= ino.addr && dPtr < ino.addr + 4;
+          return `<span class="os-fs-chip ino ${hit ? 'active' : ''}"><b>#${ino.id}</b> ${ino.size}B@${fmtHex2(ino.blockAddr)}</span>`;
+        })
+        .join('');
+
+      const blockChips = inodes
+        .filter((ino) => ino.type === 1)
+        .map((ino) => {
+          const hit = dPtr >= ino.blockAddr && dPtr < ino.blockAddr + Math.max(1, ino.size);
+          return `<span class="os-fs-chip blk ${hit ? 'active' : ''}">${fmtHex2(ino.blockAddr)}:"<b>${escapeHtml(ino.text)}</b>"</span>`;
+        })
+        .join('');
+
+      const fdCards = [];
+      for (let i = 0; i < fdCount; i++) {
+        const a = (fdBase + i * 4) & 0xff;
+        const used = ram0[a] ?? 0;
+        const blk = ram0[(a + 1) & 0xff] ?? 0;
+        const sz = ram0[(a + 2) & 0xff] ?? 0;
+        const off = ram0[(a + 3) & 0xff] ?? 0;
+        const chg = isStepping && [0, 1, 2, 3].some((k) => ram0[(a + k) & 0xff] !== ram0Before[(a + k) & 0xff]);
+        const sel = this.selectedBlameAddr === a && this.selectedBlameBank === 0;
+        fdCards.push(`
+          <button type="button" class="os-fd-card os-ram-tap ${used ? 'open' : 'free'} ${chg ? 'flash' : ''} ${sel ? 'blame-selected' : ''}" data-ram-addr="${a}" data-ram-bank="0" data-blame-src="kt" title="FD ${i} @ B0[${a}..${a + 3}]（タップで書込追跡）">
+            <div class="os-fd-top">
+              <span class="os-fd-name">FD ${i} [${a}]</span>
+              <span class="os-fd-badge ${used ? 'open' : 'free'}">${used ? 'OPEN' : 'FREE'}</span>
+            </div>
+            <div class="os-fd-meta">
+              <span>blk:<b>${fmtHex2(blk)}</b></span>
+              <span>sz:<b>${sz}</b></span>
+              <span>off:<b>${off}</b></span>
+            </div>
+          </button>
+        `);
+      }
+
+      return `
+        <div class="os-kt-panel ch6-panel" aria-label="UNIXファイルシステム鎖モニタ">
+          <div class="os-kt-head">
+            <span>📂 UNIX FS鎖: Dir → Inode → Block → FD表</span>
+            <span class="os-kt-pill">DPTR:${fmtHex2(dPtr)}</span>
+          </div>
+          <div class="os-fs-chain">
+            <div class="os-fs-row"><span class="os-fs-lbl">Dir [0x00]</span><div class="os-fs-chips">${dirChips || '<span class="dim">空</span>'}</div></div>
+            <div class="os-fs-row"><span class="os-fs-lbl">Inode[0x20]</span><div class="os-fs-chips">${inodeChips || '<span class="dim">空</span>'}</div></div>
+            <div class="os-fs-row"><span class="os-fs-lbl">Block[0x40]</span><div class="os-fs-chips">${blockChips || '<span class="dim">空</span>'}</div></div>
+          </div>
+          <div class="os-fd-grid">${fdCards.join('')}</div>
+          ${ktBlameHtml}
+        </div>
+      `;
+    }
+
+    if (preset === 'fs_rw_close') {
+      const fdBase = meta.fdTableAddr ?? 208;
+      const fdUsed = ram0[fdBase] ?? 0;
+      const fdBlk = ram0[(fdBase + 1) & 0xff] ?? 0;
+      const fdSz = ram0[(fdBase + 2) & 0xff] ?? 0;
+      const fdOff = ram0[(fdBase + 3) & 0xff] ?? 0;
+      const dPtr = st.diskPtr ?? 0;
+      const { inodes } = this._parseDiskMiniFs(disk);
+
+      const rebootRun = this.lastEvalResult?.rebootRun || null;
+      const rebootBannerHtml = rebootRun
+        ? (() => {
+            const rebootCrt = rebootRun?.final?.crtText ?? '';
+            const ok = Boolean(this.lastEvalResult?.passed);
+            return `
+              <div class="os-reboot-banner ${ok ? 'ok' : 'warn'}" role="status">
+                <span class="os-reboot-main">🔌 電源断(RAM全消去) → 再起動 → Disk読出: "<b>${escapeHtml(rebootCrt || '(空)')}</b>" ${ok ? '✔ 永続化実証！' : '⚠ 未達'}</span>
+              </div>
+            `;
+          })()
+        : '';
+
+      const blockCards = inodes
+        .filter((ino) => ino.type === 1)
+        .map((ino) => {
+          const isOpenBlk = fdUsed !== 0 && fdBlk === ino.blockAddr;
+          const byteCells = [];
+          for (let k = 0; k < Math.max(2, ino.size); k++) {
+            const addr = (ino.blockAddr + k) & 0xff;
+            const v = disk[addr] ?? 0;
+            const ch = v >= 32 && v <= 126 ? String.fromCharCode(v) : '.';
+            const isCur = isOpenBlk && fdOff === k;
+            const isDone = isOpenBlk && k < fdOff;
+            byteCells.push(
+              `<span class="os-fs-blk-byte ${isCur ? 'cur' : isDone ? 'done' : ''}" title="DISK[${fmtHex2(addr)}] = ${fmtHex2(v)} '${escapeHtml(ch)}'">${escapeHtml(ch)}</span>`
+            );
+          }
+          return `
+            <div class="os-fs-rw-blk ${isOpenBlk ? 'active' : ''}">
+              <span class="os-fs-rw-lbl">#${ino.id} ${fmtHex2(ino.blockAddr)} (${ino.size}B)</span>
+              <div class="os-fs-rw-bytes">${byteCells.join('')}</div>
+            </div>
+          `;
+        })
+        .join('');
+
+      const offAddr = (fdBase + 3) & 0xff;
+      const fdSel = this.selectedBlameAddr === fdBase && this.selectedBlameBank === 0;
+      const offSel = this.selectedBlameAddr === offAddr && this.selectedBlameBank === 0;
+      return `
+        <div class="os-kt-panel ch6-panel" aria-label="FDカーソルと不揮発ディスク書込モニタ">
+          <div class="os-kt-head">
+            <span>💾 FD 読込/書込カーソル ＆ 不揮発 Disk 書戻し</span>
+            <span class="os-kt-pill ${fdUsed ? 'ok' : ''}">FD0:${fdUsed ? `OPEN off=${fdOff}` : 'CLOSED'} · DPTR:${fmtHex2(dPtr)}</span>
+          </div>
+          ${rebootBannerHtml}
+          <div class="os-fs-rw-fdbar">
+            <button type="button" class="os-fd-mini os-ram-tap ${fdUsed ? 'open' : 'free'} ${fdSel ? 'blame-selected' : ''}" data-ram-addr="${fdBase}" data-ram-bank="0" data-blame-src="kt" title="FD0.used @ B0[${fdBase}]（タップで書込追跡）">used:<b>${fdUsed ? '1(OPEN)' : '0(CLOSED)'}</b></button>
+            <span class="os-fd-mini">blk:<b>${fmtHex2(fdBlk)}</b></span>
+            <span class="os-fd-mini">sz:<b>${fdSz}</b></span>
+            <button type="button" class="os-fd-mini cur os-ram-tap ${offSel ? 'blame-selected' : ''}" data-ram-addr="${offAddr}" data-ram-bank="0" data-blame-src="kt" title="FD0.offset @ B0[${offAddr}]（タップで書込追跡）">offset:<b>${fdOff}</b></button>
+          </div>
+          <div class="os-fs-rw-grid">${blockCards}</div>
+          ${ktBlameHtml}
+        </div>
+      `;
+    }
+
+    if (preset === 'arksh_finale') {
+      const pcb0 = meta.pcb0Addr ?? 230;
+      const pcb1 = meta.pcb1Addr ?? 234;
+      const curPcb = ram0[meta.curPcbAddr ?? 237] ?? pcb0;
+      const fdUsedAddr = meta.fdUsedAddr ?? 233;
+      const fdRemAddr = meta.fdRemAddr ?? 238;
+      const fdUsed = ram0[fdUsedAddr] ?? 0;
+      const fdRem = ram0[fdRemAddr] ?? 0;
+      const dPtr = st.diskPtr ?? 0;
+
+      const p0State = ram0[pcb0] ?? 0;
+      const p0Epc = ram0[(pcb0 + 2) & 0xff] ?? 0;
+      const p1State = ram0[pcb1] ?? 0;
+      const p1Epc = ram0[(pcb1 + 2) & 0xff] ?? 0;
+      const dec0 = this._decodeUnixProcState(p0State, curPcb === pcb0 && p0State !== 0);
+      const dec1 = this._decodeUnixProcState(p1State, curPcb === pcb1 && p1State !== 0);
+
+      const cmdStr = this._extractRamAsciiPreview(ram1, (0x40 + 52) & 0xff, 8).replace(/\n/g, '↵');
+      const { dirs, inodes } = this._parseDiskMiniFs(disk);
+      const fsSummary = dirs
+        .map((d) => {
+          const ino = inodes.find((x) => x.id === d.inodeId);
+          if (!ino) return `<span class="os-fs-chip dir">${escapeHtml(d.name)}</span>`;
+          const isExec = ino.type === 2;
+          const active = fdUsed === ino.blockAddr || (isExec && dPtr >= ino.blockAddr && dPtr < ino.blockAddr + ino.size + 1);
+          return `<span class="os-fs-chip ${isExec ? 'ino' : 'blk'} ${active ? 'active' : ''}"><b>${escapeHtml(d.name)}</b>:${isExec ? `${ino.size}B⚡` : `"${escapeHtml(ino.text)}"`}</span>`;
+        })
+        .join('');
+
+      const p0Sel = this.selectedBlameAddr === pcb0 && this.selectedBlameBank === 0;
+      const p1Sel = this.selectedBlameAddr === pcb1 && this.selectedBlameBank === 0;
+      const fdSel = this.selectedBlameAddr === fdUsedAddr && this.selectedBlameBank === 0;
+      const initCmd = typeof spec.initialKeys === 'string' ? spec.initialKeys.replace(/\n/g, '↵') : 'cat log↵';
+
+      return `
+        <div class="os-kt-panel ch6-panel arksh-finale-panel" aria-label="UNIX arksh 最終統合ダッシュボード">
+          <div class="os-kt-head">
+            <span>🐚 UNIX 対話シェル arksh 統合モニタ</span>
+            <span class="os-kt-pill ${st.halt ? 'ok' : ''}">B${st.ramBank ? 1 : 0} · KB:${st.kbLen ?? 0} · DPTR:${fmtHex2(dPtr)}</span>
+          </div>
+          <div class="os-pcb-grid">
+            <button type="button" class="os-pcb-card os-ram-tap ${dec0.cls} ${p0Sel ? 'blame-selected' : ''}" data-ram-addr="${pcb0}" data-ram-bank="0" data-blame-src="kt" title="arksh PCB0 @ B0[${pcb0}]（タップで書込追跡）">
+              <div class="os-pcb-top">
+                <span class="os-pcb-name">PID 0: arksh (0x40)</span>
+                <span class="os-pcb-state ${dec0.cls}">${dec0.label}</span>
+              </div>
+              <div class="os-pcb-meta">
+                <span>EPC:<b>${p0Epc}</b></span>
+                <span>cmd:<b>"${escapeHtml(cmdStr || initCmd)}"</b></span>
+              </div>
+            </button>
+            <button type="button" class="os-pcb-card os-ram-tap ${dec1.cls} ${p1Sel ? 'blame-selected' : ''}" data-ram-addr="${pcb1}" data-ram-bank="0" data-blame-src="kt" title="cat PCB1 @ B0[${pcb1}]（タップで書込追跡）">
+              <div class="os-pcb-top">
+                <span class="os-pcb-name">PID 1: cat (0x80)</span>
+                <span class="os-pcb-state ${dec1.cls}">${dec1.label}</span>
+              </div>
+              <div class="os-pcb-meta">
+                <span>EPC:<b>${p1Epc}</b></span>
+                <span>FD1:<b>${fdUsed ? `${fmtHex2(fdUsed)} 残${fdRem}B` : 'CLOSED'}</b></span>
+              </div>
+            </button>
+          </div>
+          <div class="os-arksh-fs-bar">
+            <button type="button" class="os-fd-mini os-ram-tap ${fdUsed ? 'open' : 'free'} ${fdSel ? 'blame-selected' : ''}" data-ram-addr="${fdUsedAddr}" data-ram-bank="0" data-blame-src="kt" title="FD1.used @ B0[${fdUsedAddr}]（タップで書込追跡）">FD1:${fdUsed ? fmtHex2(fdUsed) : 'FREE'}</button>
+            <div class="os-fs-chips">${fsSummary}</div>
+          </div>
+          ${ktBlameHtml}
+        </div>
+      `;
+    }
+
     return '';
   }
 
   _renderMemoryProbeCells(st, isStepping) {
+    const isBanked = Boolean(this.stage?.asmProgramSpec?.bankedRam);
     const tabDefs = this._getMemoryTabDefs(st);
     const activeDef = tabDefs.find((t) => t.id === this.memTab) || tabDefs[0];
     const start = activeDef.start;
     const length = activeDef.length;
+    const activeBank = isBanked ? (activeDef.bank ?? this.memBankView ?? 0) : 0;
+    const srcArr = isBanked && activeBank === 1 ? st.ram1 : st.ram0 || st.ram;
 
     const cells = [];
     for (let i = 0; i < length; i++) {
       const addr = (start + i) & 0xff;
-      const val = st.ram?.[addr] ?? 0;
-      const written = this._isRamWrittenNow(st, isStepping, addr);
-      const isSp = this.memTab === 'stack' && addr === st.sp;
-      const isSelected = this.selectedBlameAddr === addr;
+      const val = srcArr?.[addr] ?? 0;
+      const written = this._isRamWrittenNow(st, isStepping, addr, activeBank);
+      const isSp = (this.memTab === 'stack' || this.memTab === 'b0_stk') && activeBank === 0 && addr === st.sp;
+      const isSelected = this.selectedBlameAddr === addr && (!isBanked || this.selectedBlameBank === activeBank);
       const ascii = val >= 32 && val <= 126 ? String.fromCharCode(val) : '';
       const addrHex = addr.toString(16).toUpperCase().padStart(2, '0');
       const valHex = val.toString(16).toUpperCase().padStart(2, '0');
+      const bankTitle = isBanked ? `Bank ${activeBank} ` : '';
       cells.push(`
         <button type="button"
           class="os-mem-cell os-ram-tap ${val !== 0 ? 'nonzero' : ''} ${isSp ? 'is-sp' : ''} ${written ? 'written' : ''} ${isSelected ? 'blame-selected' : ''}"
           data-ram-addr="${addr}"
+          data-ram-bank="${activeBank}"
           data-blame-src="ram"
           aria-pressed="${isSelected ? 'true' : 'false'}"
-          title="RAM[0x${addrHex}] (${addr}) = ${val} (0x${valHex})${ascii ? ` '${ascii}'` : ''}${isSp ? ' ← SP' : ''}（タップで書込追跡）">
+          title="${bankTitle}RAM[0x${addrHex}] (${addr}) = ${val} (0x${valHex})${ascii ? ` '${ascii}'` : ''}${isSp ? ' ← SP' : ''}（タップで書込追跡）">
           <span class="os-mem-addr">${isSp ? 'SP' : addrHex}</span>
           <strong class="os-mem-val">${valHex}</strong>
           ${ascii ? `<span class="os-mem-ascii">${escapeHtml(ascii)}</span>` : ''}
@@ -1484,11 +2165,17 @@ export class Ark8OsIdePanel {
       : '📡 編集中プレビュー';
 
     const { nandCount, swCount, pullCount } = this._getSiliconCounts();
+    const spec = this.stage?.asmProgramSpec || {};
+    const isBanked = Boolean(spec.bankedRam);
+    const isArksh = spec.memInspectorPreset === 'arksh_finale';
     const decSummary = summarizeOsDecode(decode, activePart);
-    const targetCrt = this.stage?.asmProgramSpec?.targetCrt || '';
+    const targetCrt = spec.targetCrt || '';
     const crtText = st.crtText || '';
     const crtHit = Boolean(targetCrt && crtText === targetCrt);
+    const targetCrtDisp = targetCrt.replace(/\n/g, '↵');
     const isKernel = st.kMode !== 0;
+    const isBank1 = Boolean(st.ramBank);
+    const bankChanged = isStepping && st.ramBank !== st.ramBankBefore;
     const trapDisp = getTrapDisplay(st.trapCauseName, st.trapEvent);
     const spChanged = isStepping && st.sp !== st.spBefore;
     const mmuLabel =
@@ -1556,20 +2243,20 @@ export class Ark8OsIdePanel {
       </div>
 
       <!-- LIVE GLOWING EMERALD PHOSPHOR ASCII CRT SCREEN (MMIO 0xF0) -->
-      <div class="os-crt-monitor" role="region" aria-label="緑色蛍光ASCII CRTモニタ (MMIO 0xF0)">
+      <div class="os-crt-monitor ${isArksh ? 'unix-term' : ''}" role="region" aria-label="緑色蛍光ASCII CRTモニタ (MMIO 0xF0)">
         <div class="os-crt-head">
-          <span>📺 CRT 0xF0 · EMERALD PHOSPHOR</span>
+          <span>${isArksh ? '🐚 ARK-OS UNIX TERMINAL · CRT 0xF0' : '📺 CRT 0xF0 · EMERALD PHOSPHOR'}</span>
           ${
             targetCrt
-              ? `<span class="os-crt-target-pill ${crtHit ? 'hit' : ''}">${crtHit ? '✔ ' : '目標: '}"${escapeHtml(targetCrt)}"</span>`
+              ? `<span class="os-crt-target-pill ${crtHit ? 'hit' : ''}">${crtHit ? '✔ ' : '目標: '}"${escapeHtml(targetCrtDisp)}"</span>`
               : ''
           }
         </div>
         <div class="os-crt-screen">
-          <div class="os-crt-line">
-            <span class="os-crt-prompt">ARK8-OS&gt;</span>
+          <div class="os-crt-line ${isArksh || crtText.includes('\n') ? 'multiline' : ''}">
+            ${isArksh ? '' : '<span class="os-crt-prompt">ARK8-OS&gt;</span>'}
             <span class="os-crt-output ${crtText ? '' : 'empty'}">${
-              crtText ? escapeHtml(crtText) : 'STANDBY...'
+              crtText ? escapeHtml(crtText) : isArksh ? '$ STANDBY...' : 'STANDBY...'
             }<span class="os-crt-cursor" aria-hidden="true"></span></span>
           </div>
           <div class="os-crt-meta">
@@ -1577,7 +2264,7 @@ export class Ark8OsIdePanel {
             ${
               st.blockedCount > 0
                 ? `<span style="color:#ff9ea6;font-weight:900;">🛡 不正攻撃遮断 ×${st.blockedCount}</span>`
-                : `<span>MMIO 0xF0</span>`
+                : `<span>${isBanked ? 'MMIO 0xF0 · 2×256B BANK' : 'MMIO 0xF0'}</span>`
             }
           </div>
         </div>
@@ -1588,6 +2275,13 @@ export class Ark8OsIdePanel {
         <span class="os-ring-badge ${isKernel ? 'kernel' : 'user'}" title="${isKernel ? 'カーネル特権モード (Ring 0 / K=1)' : 'ユーザー保護モード (Ring 3 / K=0)'}">
           ${isKernel ? '🛡️ K-MODE' : '👤 U-MODE'}
         </span>
+        ${
+          isBanked
+            ? `<span class="os-bank-badge ${isBank1 ? 'bank1' : 'bank0'} ${bankChanged ? 'changed' : ''}" title="RAM_BANK [0xFA] 実REG_8B (0=Bank 0 カーネルRAM / 1=Bank 1 ユーザーRAM)">
+                ${isBank1 ? '🔀 BANK 1: USER' : '🔀 BANK 0: KERNEL'}
+              </span>`
+            : ''
+        }
         <span class="os-stat-pill">PC:<b>${isStepping ? `${st.pc}→${st.pcNext}` : st.pc}</b></span>
         <span class="os-stat-pill ${spChanged ? 'changed' : ''}" title="スタックポインタ SP (${st.sp})">SP:<b>${fmtHex2(st.sp)}</b></span>
         <span class="os-stat-pill" title="例外復帰先カウンタ EPC (${st.epc})">EPC:<b>${st.epc}</b></span>
@@ -1639,10 +2333,18 @@ export class Ark8OsIdePanel {
         <div class="ark8-regs-grid">${regsHtml}</div>
       </div>
 
-      <!-- COMPACT UNIFIED 256B RAM / STACK / SANDBOX / DATA PROBE -->
+      <!-- COMPACT UNIFIED 256B RAM / DUAL-BANK 2x256B RAM PROBE -->
       <div class="ark8-state-section">
         <div class="ark8-section-head">
-          <span>💾 統一RAM 256B</span>
+          <span>${isBanked ? `💾 物理RAM 2×256B (B${this.memBankView})` : '💾 統一RAM 256B'}</span>
+          ${
+            isBanked
+              ? `<div class="os-bank-switcher" role="group" aria-label="表示バンク切替">
+                  <button type="button" class="os-bank-sw-btn ${this.memBankView === 0 ? 'active bank0' : ''}" data-mem-bank="0">B0:Kernel</button>
+                  <button type="button" class="os-bank-sw-btn ${this.memBankView === 1 ? 'active bank1' : ''}" data-mem-bank="1">B1:User</button>
+                </div>`
+              : ''
+          }
           <div class="os-mem-tabs" role="tablist" aria-label="RAM表示領域切替">
             ${this._getMemoryTabDefs(st)
               .map(
@@ -1670,6 +2372,17 @@ export class Ark8OsIdePanel {
       this.cb.onSound?.('switch');
       this.cb.onOpenSpec?.();
     });
+    panelEl.querySelectorAll('[data-mem-bank]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextBank = Number(btn.dataset.memBank) === 1 ? 1 : 0;
+        if (nextBank === this.memBankView) return;
+        this.memBankView = nextBank;
+        const defs = this._getMemoryTabDefs(this.asmState);
+        this.memTab = defs[0]?.id || (nextBank === 1 ? 'b1_p0' : 'b0_ctrl');
+        this.cb.onSound?.('switch');
+        this._syncHardwarePanelInPlace();
+      });
+    });
     panelEl.querySelectorAll('[data-mem-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const nextTab = btn.dataset.memTab;
@@ -1683,7 +2396,9 @@ export class Ark8OsIdePanel {
       el.addEventListener('click', () => {
         const addr = Number(el.dataset.ramAddr);
         if (!Number.isInteger(addr) || addr < 0 || addr > 255) return;
+        const bank = el.dataset.ramBank !== undefined ? (Number(el.dataset.ramBank) === 1 ? 1 : 0) : 0;
         this.selectedBlameAddr = addr;
+        this.selectedBlameBank = bank;
         this._blamePlacement = el.dataset.blameSrc === 'kt' ? 'kt' : 'ram';
         this.cb.onSound?.('switch');
         this._syncHardwarePanelInPlace();
@@ -1802,11 +2517,13 @@ export class Ark8OsIdePanel {
           : `<div class="asm-text-status ok">✔ アセンブルOK（16bit統一RAM機械語に変換完了 → 1拍実行またはテスト実行へ！）</div>`;
 
       const textExample =
-        this.stage.chapter === 5
-          ? '書式例: <code>LOAD R0, [DISK]</code> / <code>LOAD R2, [SP]</code> / <code>STOR R3, [BASE]</code> / <code>STR R2, [R1]</code> / <code>JNZ R2, 19</code>'
-          : this.stage.id === 'stage_54'
-            ? '書式例: <code>4: ADDI R3, 1</code> / <code>5: IRET</code> / <code>8: STOR R1, [0xF0]</code> / <code>12: LDI R0, \'!\'</code> / <code>14: HALT</code>'
-            : '書式例: <code>0: LDI R1, 0x60</code> / <code>1: CALL 5</code> / <code>5: LDR R0, [R1]</code> / <code>8: STOR R0, [0xF0]</code> / <code>7: RET</code>';
+        this.stage.chapter === 6
+          ? '書式例: <code>STOR R0, [BANK]</code> / <code>LDR R0, [R1]</code> / <code>STR R0, [R2]</code> / <code>STOR R1, [DPTR]</code> / <code>LOAD R1, [DISK]</code>'
+          : this.stage.chapter === 5
+            ? '書式例: <code>LOAD R0, [DISK]</code> / <code>LOAD R2, [SP]</code> / <code>STOR R3, [BASE]</code> / <code>STR R2, [R1]</code> / <code>JNZ R2, 19</code>'
+            : this.stage.id === 'stage_54'
+              ? '書式例: <code>4: ADDI R3, 1</code> / <code>5: IRET</code> / <code>8: STOR R1, [0xF0]</code> / <code>12: LDI R0, \'!\'</code> / <code>14: HALT</code>'
+              : '書式例: <code>0: LDI R1, 0x60</code> / <code>1: CALL 5</code> / <code>5: LDR R0, [R1]</code> / <code>8: STOR R0, [0xF0]</code> / <code>7: RET</code>';
 
       editorContentHtml = `
         <div class="asm-text-editor-wrap">
@@ -2081,10 +2798,13 @@ export class Ark8OsIdePanel {
             </button>
           `);
         }
+        const isBankedStage = Boolean(this.stage?.asmProgramSpec?.bankedRam);
         const mmioChipsHtml =
           curOp === 'LOAD' || curOp === 'STOR'
             ? `<div class="os-mmio-presets" role="group" aria-label="MMIOポート早押し">
-                ${MMIO_QUICK_PRESETS.filter((p) => (curOp === 'LOAD' ? p.forLoad : p.forStor))
+                ${MMIO_QUICK_PRESETS.filter(
+                  (p) => (curOp === 'LOAD' ? p.forLoad : p.forStor) && (!p.bankedOnly || isBankedStage)
+                )
                   .map(
                     (p) =>
                       `<button type="button" class="os-mmio-chip ${curImm === p.addr ? 'active' : ''}" data-mmio-addr="${p.addr}" title="${p.label} (0x${p.hex} / ${p.addr})">${p.label}</button>`

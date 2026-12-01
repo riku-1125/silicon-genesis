@@ -24,6 +24,7 @@ export function createDefaultSave() {
     chapter3Unlocked: false,
     chapter4Unlocked: false,
     chapter5Unlocked: false,
+    chapter6Unlocked: false,
     seenIntroStages: [],
     seenTheaterStages: [],    // stage IDs whose full-screen Story Theater has been shown at least once
     soundEnabled: true,
@@ -164,6 +165,25 @@ export function isChapter5Unlocked(save) {
 export function isChapter5Cleared(save) {
   const cleared = Array.isArray(save?.clearedStages) ? save.clearedStages : [];
   return cleared.includes('stage_62');
+}
+
+/**
+ * Chapter 6 (Final Chapter: UNIX Environment ARK-OS) unlocks strictly upon
+ * clearing Chapter 5 (STAGE 62) or if any Chapter 6 stage is already cleared.
+ * Stale `chapter6Unlocked` flags never bypass progression.
+ */
+export function isChapter6Unlocked(save) {
+  if (isChapter5Cleared(save)) return true;
+  const cleared = Array.isArray(save?.clearedStages) ? save.clearedStages : [];
+  return cleared.some((id) => (STAGES.find((s) => s.id === id)?.chapter || 1) >= 6);
+}
+
+/**
+ * Returns true once the player has cleared Chapter 6 Grand Finale (STAGE 68 / id: stage_68).
+ */
+export function isChapter6Cleared(save) {
+  const cleared = Array.isArray(save?.clearedStages) ? save.clearedStages : [];
+  return cleared.includes('stage_68');
 }
 
 /**

@@ -3914,7 +3914,8 @@ textarea:focus-visible {
   .title-btn-chapter2,
   .title-btn-chapter3,
   .title-btn-chapter4,
-  .title-btn-chapter5 {
+  .title-btn-chapter5,
+  .title-btn-chapter6 {
     min-height: 36px;
     height: auto;
     padding: 5px 9px;
@@ -6046,10 +6047,13 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 5px 6px;
   font-size: 10.5px;
   font-weight: 800;
   color: #cde3f5;
+  min-width: 0;
+  max-width: 100%;
 }
 .ark8-pc-badges {
   display: flex;
@@ -6346,7 +6350,8 @@ textarea:focus-visible {
 @media (max-height: 500px) {
   .title-btn-chapter3,
   .title-btn-chapter4,
-  .title-btn-chapter5 {
+  .title-btn-chapter5,
+  .title-btn-chapter6 {
     min-height: 34px;
     padding: 4px 10px;
     font-size: 11.5px;
@@ -6956,6 +6961,7 @@ textarea:focus-visible {
   .title-btn-chapter3:hover:not(.locked),
   .title-btn-chapter4:hover:not(.locked),
   .title-btn-chapter5:hover:not(.locked),
+  .title-btn-chapter6:hover:not(.locked),
   .title-btn-secondary:hover {
     filter: brightness(1.09);
   }
@@ -8140,6 +8146,597 @@ textarea:focus-visible {
   .os-fetch-summary {
     padding: 3px 6px;
     font-size: 8.5px;
+  }
+}
+
+/* ============================================================================
+   CHAPTER 6 (UNIX ENVIRONMENT ARK-OS & GRAND FINALE) UI STYLES (v44)
+   ============================================================================ */
+.title-btn-chapter6 {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: clamp(12px, 3.3vw, 14px);
+  font-weight: 900;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  color: #ecfff8;
+  background: linear-gradient(180deg, #167a5c 0%, #0d4537 55%, #193c52 100%);
+  border: 2px solid #6bf0c6;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 3px 0 #07231c,
+    0 0 26px rgba(82, 227, 182, 0.42),
+    0 0 12px rgba(255, 209, 102, 0.24);
+  transition: transform 0.1s, filter 0.14s;
+}
+.title-btn-chapter6:active {
+  transform: translateY(2px);
+}
+.title-btn-chapter6.locked {
+  color: #8fa6bc;
+  background: linear-gradient(180deg, #17222d 0%, #101821 100%);
+  border: 1.5px dashed #425a70;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 0 #070b10;
+  font-size: 12.5px;
+}
+.title-btn-chapter6.locked:active {
+  transform: none;
+  border-color: #607d98;
+}
+
+.title-btn-ending.grand-finale {
+  border-color: rgba(255, 214, 112, 0.88) !important;
+  color: #fff6d2 !important;
+  background: linear-gradient(180deg, rgba(24, 108, 78, 0.92) 0%, rgba(16, 56, 48, 0.96) 100%) !important;
+  box-shadow: 0 0 16px rgba(82, 227, 182, 0.28);
+}
+
+.map-chapter-banner.ch6 {
+  background: linear-gradient(90deg, rgba(16, 106, 78, 0.62) 0%, rgba(28, 52, 74, 0.94) 65%, rgba(78, 58, 16, 0.62) 100%);
+  border-color: #6bf0c6;
+  color: #e4fff6;
+}
+.map-chapter-banner.ch6.locked {
+  background: linear-gradient(90deg, rgba(24, 34, 45, 0.8) 0%, rgba(16, 23, 31, 0.92) 100%);
+  border: 1.5px dashed #435a70;
+  color: #8ea5bc;
+}
+.map-jump-pill.ch6 {
+  color: #d6fff1;
+  background: rgba(82, 227, 182, 0.18);
+  border-color: rgba(107, 240, 198, 0.62);
+}
+.map-quick-btn.ed6 {
+  border-color: rgba(255, 214, 112, 0.82);
+  color: #fff4cc;
+  background: linear-gradient(180deg, rgba(22, 102, 74, 0.82) 0%, rgba(14, 52, 42, 0.9) 100%);
+}
+.codex-chapter-divider.ch6 {
+  border-left-color: #6bf0c6;
+  color: #dcfff3;
+  background: linear-gradient(90deg, rgba(14, 72, 56, 0.88) 0%, rgba(22, 40, 56, 0.88) 100%);
+}
+
+/* Grand Finale Certificate Card (Stage 68 / All 6 Chapters Complete) */
+.victory-cert-card.grand-finale {
+  background: linear-gradient(145deg, rgba(12, 68, 54, 0.96) 0%, rgba(14, 36, 56, 0.98) 55%, rgba(68, 48, 14, 0.95) 100%);
+  border: 2px solid #ffd166;
+  box-shadow:
+    0 0 34px rgba(82, 227, 182, 0.36),
+    0 0 22px rgba(255, 209, 102, 0.28),
+    inset 0 0 22px rgba(107, 240, 198, 0.14);
+}
+.victory-cert-card.grand-finale .vcert-eyebrow {
+  color: #ffe28a;
+  letter-spacing: 0.05em;
+}
+.victory-cert-card.grand-finale .vcert-title {
+  color: #f0fff9;
+  text-shadow: 0 0 14px rgba(82, 227, 182, 0.42);
+}
+.victory-cert-card.grand-finale .vcert-chain {
+  color: #d6fff0;
+  border-color: rgba(255, 209, 102, 0.56);
+  background: rgba(7, 24, 28, 0.72);
+}
+
+/* Live RAM_BANK (0xFA) Badge & Dual-Bank Switcher */
+.os-bank-badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+  transition: box-shadow 0.14s, border-color 0.14s;
+}
+.os-bank-badge.bank0 {
+  color: #ffe8ad;
+  background: linear-gradient(180deg, rgba(112, 74, 16, 0.82) 0%, rgba(66, 42, 10, 0.9) 100%);
+  border: 1px solid rgba(255, 209, 102, 0.72);
+}
+.os-bank-badge.bank1 {
+  color: #d2fff0;
+  background: linear-gradient(180deg, rgba(16, 106, 78, 0.88) 0%, rgba(10, 62, 48, 0.94) 100%);
+  border: 1px solid #6bf0c6;
+  box-shadow: 0 0 10px rgba(82, 227, 182, 0.34);
+}
+.os-bank-badge.changed {
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.55);
+  border-color: #ffffff;
+}
+.os-delta-chip.bank {
+  border-color: #6bf0c6;
+  background: rgba(14, 82, 62, 0.86);
+  color: #dcfff3;
+}
+
+.os-bank-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(8, 16, 26, 0.92);
+  border: 1px solid rgba(82, 122, 158, 0.5);
+  flex: 0 0 auto;
+}
+.os-bank-sw-btn {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #8eb0cc;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.os-bank-sw-btn.active.bank0 {
+  background: rgba(122, 82, 18, 0.88);
+  border-color: #ffd166;
+  color: #fff4d2;
+}
+.os-bank-sw-btn.active.bank1 {
+  background: rgba(16, 104, 76, 0.9);
+  border-color: #6bf0c6;
+  color: #e6fff6;
+}
+
+/* Multi-line UNIX Terminal CRT Support (Stage 68 arksh) */
+.os-crt-monitor.unix-term {
+  border-color: rgba(107, 240, 198, 0.72);
+  box-shadow: 0 0 18px rgba(82, 227, 182, 0.22), inset 0 0 14px rgba(18, 86, 62, 0.22);
+}
+.os-crt-line.multiline {
+  align-items: flex-start;
+}
+.os-crt-line.multiline .os-crt-output {
+  white-space: pre-wrap;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+/* Chapter 6 Live Telemetry Panel Extensions (Mobile-First, Zero Horizontal Overflow) */
+.os-kt-panel.ch6-panel {
+  border-color: rgba(107, 240, 198, 0.46);
+  box-sizing: border-box;
+}
+.os-kt-panel.arksh-finale-panel {
+  background: linear-gradient(180deg, rgba(11, 32, 36, 0.96) 0%, rgba(8, 18, 28, 0.98) 100%);
+  border-color: rgba(107, 240, 198, 0.62);
+}
+
+/* Stage 63: fork() MMU Dual-PA Comparator + Bank 1 Side-by-Side */
+.os-mmu-dual-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+.os-mmu-pa-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 1px;
+  padding: 4px 5px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(98, 146, 186, 0.5);
+  background: rgba(12, 24, 38, 0.92);
+  color: #e4f3ff;
+  min-width: 0;
+  overflow: hidden;
+}
+.os-mmu-pa-box.parent {
+  border-color: rgba(126, 232, 255, 0.62);
+  background: rgba(14, 38, 56, 0.88);
+}
+.os-mmu-pa-box.child {
+  border-color: rgba(255, 209, 102, 0.68);
+  background: rgba(56, 38, 14, 0.82);
+}
+.os-mmu-pa-lbl {
+  font-size: 7.5px;
+  font-weight: 800;
+  color: #9ec8e6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.os-mmu-pa-box.child .os-mmu-pa-lbl {
+  color: #ffe39b;
+}
+.os-mmu-pa-val {
+  font-size: 11px;
+  font-weight: 900;
+  color: #ffffff;
+  line-height: 1.2;
+}
+.os-mmu-pa-str {
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #7effcf;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.os-mmu-vs-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 5px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 900;
+  background: rgba(34, 48, 66, 0.9);
+  border: 1px solid rgba(114, 152, 186, 0.55);
+  color: #cfe6ff;
+  white-space: nowrap;
+}
+.os-mmu-vs-badge.ok {
+  background: rgba(16, 98, 70, 0.92);
+  border-color: #7effcf;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(82, 227, 182, 0.42);
+}
+.os-fork-side-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+}
+.os-fork-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.os-fork-bytes {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+}
+.os-heap-cell.child-cell.nonzero {
+  border-color: rgba(255, 209, 102, 0.52);
+  background: rgba(54, 38, 14, 0.78);
+}
+.os-heap-cell.va-focus {
+  border-color: #7ee8ff;
+}
+.os-heap-cell.pa-diff {
+  border-color: #ffd166 !important;
+  background: rgba(112, 72, 14, 0.9) !important;
+  box-shadow: 0 0 7px rgba(255, 209, 102, 0.46);
+}
+.os-r0-pill {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(22, 38, 54, 0.85);
+}
+.os-r0-pill.parent {
+  background: rgba(20, 88, 114, 0.88);
+  color: #ccf8ff;
+}
+.os-r0-pill.child {
+  background: rgba(18, 96, 68, 0.88);
+  color: #d6fff0;
+}
+
+/* Stage 64 & 65 & 68: UNIX Process States (WAIT_IO / WAIT_CHILD) & Delayed KB Queue */
+.os-pcb-card.wait-io {
+  background: rgba(46, 24, 82, 0.82);
+  border-color: rgba(200, 155, 255, 0.68);
+}
+.os-pcb-state.wait-io {
+  background: rgba(112, 54, 178, 0.92);
+  color: #f3e4ff;
+}
+.os-pcb-card.wait-child {
+  background: rgba(68, 46, 14, 0.82);
+  border-color: rgba(255, 209, 102, 0.7);
+}
+.os-pcb-state.wait-child {
+  background: rgba(154, 102, 18, 0.92);
+  color: #fff3cb;
+}
+.os-waitio-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+.os-waitio-lbl {
+  font-weight: 900;
+  color: #9ec8e6;
+  white-space: nowrap;
+}
+.os-kb-key.sched-wait {
+  border-style: dashed;
+  border-color: rgba(200, 155, 255, 0.56);
+  color: #dfcbff;
+  background: rgba(40, 24, 68, 0.72);
+}
+.os-kb-key small {
+  font-size: 7.5px;
+  opacity: 0.86;
+}
+.os-sp-clean {
+  color: #8fffdc !important;
+}
+
+/* Stage 66, 67, 68: UNIX Mini-FS Chain, FD Table & Cold Reboot Persistence Banner */
+.os-fs-chain {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.os-fs-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  min-width: 0;
+}
+.os-fs-lbl {
+  flex: 0 0 auto;
+  font-size: 8px;
+  font-weight: 900;
+  color: #8cb2cf;
+  min-width: 58px;
+}
+.os-fs-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.os-fs-chip {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(78, 114, 146, 0.48);
+  background: rgba(14, 26, 38, 0.92);
+  color: #cde6ff;
+  white-space: nowrap;
+}
+.os-fs-chip.dir {
+  border-color: rgba(255, 209, 102, 0.48);
+  color: #ffe8ad;
+}
+.os-fs-chip.ino {
+  border-color: rgba(126, 232, 255, 0.48);
+  color: #c8f7ff;
+}
+.os-fs-chip.blk {
+  border-color: rgba(82, 227, 182, 0.48);
+  color: #c8ffea;
+}
+.os-fs-chip.active {
+  background: rgba(18, 96, 70, 0.9);
+  border-color: #ffffff;
+  color: #ffffff;
+  box-shadow: 0 0 8px rgba(82, 227, 182, 0.45);
+}
+
+.os-fd-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.os-fd-card {
+  border-radius: 6px;
+  padding: 4px 6px;
+  background: rgba(12, 22, 34, 0.92);
+  border: 1.5px solid rgba(76, 110, 142, 0.48);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-mono);
+  min-width: 0;
+  text-align: left;
+}
+.os-fd-card.open {
+  background: rgba(12, 54, 44, 0.84);
+  border-color: #52e3b6;
+}
+.os-fd-card.flash {
+  border-color: #ffd166;
+}
+.os-fd-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.os-fd-name {
+  font-size: 9px;
+  font-weight: 900;
+  color: #e2f2ff;
+}
+.os-fd-badge {
+  font-size: 8px;
+  font-weight: 900;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.os-fd-badge.open {
+  background: #1b8662;
+  color: #ffffff;
+}
+.os-fd-badge.free {
+  background: rgba(34, 52, 70, 0.9);
+  color: #9bb8d2;
+}
+.os-fd-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  font-size: 8.5px;
+  color: #9bb8d2;
+}
+.os-fd-meta b {
+  color: #ffffff;
+}
+
+/* Stage 67: Cold Reboot Persistence Celebration Banner */
+.os-reboot-banner {
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.35;
+  word-break: break-word;
+}
+.os-reboot-banner.ok {
+  background: linear-gradient(90deg, rgba(16, 102, 72, 0.94) 0%, rgba(18, 72, 82, 0.92) 100%);
+  border: 1.5px solid #7effcf;
+  color: #ecfff8;
+  box-shadow: 0 0 12px rgba(82, 227, 182, 0.36);
+}
+.os-reboot-banner.warn {
+  background: rgba(114, 34, 42, 0.88);
+  border: 1.5px solid #ff8a90;
+  color: #ffe4e6;
+}
+.os-fs-rw-fdbar,
+.os-arksh-fs-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-family: var(--font-mono);
+}
+.os-fd-mini {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(16, 28, 42, 0.92);
+  border: 1px solid rgba(82, 118, 152, 0.48);
+  color: #cde6ff;
+  white-space: nowrap;
+}
+.os-fd-mini.open {
+  border-color: #52e3b6;
+  background: rgba(14, 72, 54, 0.85);
+  color: #d6fff0;
+}
+.os-fd-mini.cur {
+  border-color: #ffd166;
+  color: #fff0be;
+}
+.os-fs-rw-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.os-fs-rw-blk {
+  border-radius: 6px;
+  padding: 4px 6px;
+  background: rgba(12, 22, 34, 0.9);
+  border: 1px solid rgba(76, 110, 144, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.os-fs-rw-blk.active {
+  border-color: #52e3b6;
+  background: rgba(12, 46, 38, 0.84);
+}
+.os-fs-rw-lbl {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 900;
+  color: #9bc2df;
+}
+.os-fs-rw-bytes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.os-fs-blk-byte {
+  min-width: 18px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 900;
+  background: #0d1824;
+  border: 1px solid rgba(68, 102, 134, 0.45);
+  color: #d8eeff;
+}
+.os-fs-blk-byte.done {
+  background: rgba(20, 72, 92, 0.8);
+  border-color: rgba(126, 232, 255, 0.56);
+  color: #ccf8ff;
+}
+.os-fs-blk-byte.cur {
+  background: rgba(132, 86, 16, 0.9);
+  border-color: #ffd166;
+  color: #ffffff;
+  box-shadow: 0 0 6px rgba(255, 209, 102, 0.42);
+}
+
+@media (max-width: 460px) {
+  .os-fork-side-grid {
+    grid-template-columns: 1fr;
+  }
+  .os-mmu-pa-val {
+    font-size: 10px;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .os-mmu-pa-box {
+    padding: 3px 4px;
+  }
+  .os-fd-card {
+    padding: 3px 5px;
   }
 }
 

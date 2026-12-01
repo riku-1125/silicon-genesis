@@ -76,4 +76,14 @@ export const SCENES = {
     image: './assets/scene_storm_core.jpg',
     label: 'ホライズン電算司令室・磁気嵐警戒',
   },
+  ark_network: {
+    id: 'ark_network',
+    image: './assets/scene_ark_network.jpg',
+    label: 'ホライズン統合電算センター',
+  },
+  ending_arkos: {
+    id: 'ending_arkos',
+    image: './assets/scene_ending_arkos.jpg',
+    label: '新生シリコン文明の夜明け',
+  },
 };
