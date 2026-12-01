@@ -17,12 +17,12 @@ import {
   hasGlossaryTerms,
   isGlossaryTermUnlocked,
   isGlossaryDiagramUnlocked,
-} from '../data/glossary.js?v=44';
+} from '../data/glossary.js?v=45';
 import { getChipDef, computeCircuitMetrics } from '../engine/circuit.js';
-import { persistSaveData } from '../state/storage.js?v=44';
-import { sound } from '../audio/sound.js?v=44';
-import { StoryDiagramPlayer } from './storyDiagram.js?v=44';
-import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=44';
+import { persistSaveData } from '../state/storage.js?v=45';
+import { sound } from '../audio/sound.js?v=45';
+import { StoryDiagramPlayer } from './storyDiagram.js?v=45';
+import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=45';
 
 let _saveProvider = null;
 

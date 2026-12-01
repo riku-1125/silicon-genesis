@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icon.svg" />
-  <link rel="stylesheet" href="./styles/main.css?v=44" />
+  <link rel="stylesheet" href="./styles/main.css?v=45" />
 </head>
 <body>
   <div id="app">
@@ -69,6 +69,16 @@
       <div class="wb-tools-tr">
         <button id="btn-clock-pulse" class="clk-pulse-btn hidden" title="クロックを1拍進める (0→1→0)">⚡ CLK脈動</button>
         <button id="btn-next-stage-quick" class="next-stage-quick-btn hidden" title="次のミッションへ進む">次のステージ ▶</button>
+      </div>
+
+      <!-- Pin Navigation HUD Banner -->
+      <div id="pin-guide-bar" class="pin-guide-bar hidden" role="status" aria-live="polite">
+        <span id="pin-guide-progress" class="pin-guide-progress">🧭 0/0</span>
+        <span id="pin-guide-text" class="pin-guide-text"></span>
+        <div class="pin-guide-actions">
+          <button id="btn-pin-guide-hint" class="pin-guide-btn" type="button" title="ヒント・スターター基板を開く">解説</button>
+          <button id="btn-pin-guide-close" class="pin-guide-btn pin-guide-close" type="button" title="ピンガイドをOFFにする" aria-label="ピンガイドを閉じる">×</button>
+        </div>
       </div>
 
       <!-- Floating Selection Actions (Bottom-Center of Workbench) -->
@@ -289,6 +299,6 @@
   <!-- TOAST NOTIFICATION -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./src/main.js?v=44"></script>
+  <script type="module" src="./src/main.js?v=45"></script>
 </body>
 </html>

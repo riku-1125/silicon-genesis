@@ -1142,6 +1142,219 @@ export function buildBlueprintCircuit(stageIdOrStage) {
   return c;
 }
 
+function wirePairKey(from, to) {
+  const f = from.kind === 'node' ? `n:${from.nodeId}:${from.pin}` : `${from.kind}:${from.pin}`;
+  const t = to.kind === 'node' ? `n:${to.nodeId}:${to.pin}` : `${to.kind}:${to.pin}`;
+  return `${f}->${t}`;
+}
+
+function createStarterBoard(stageId, { title, subtitle, summary, foundationPoints, coreGoalPoints, coreWires }) {
+  const bp = STANDARD_BLUEPRINTS[stageId];
+  const omitSet = new Set(coreWires.map(([from, to]) => wirePairKey(from, to)));
+  const starterWires = bp.wires
+    .filter(([from, to]) => !omitSet.has(wirePairKey(from, to)))
+    .map(([from, to]) => [{ ...from }, { ...to }]);
+  const totalWireCount = bp.wires.length;
+  const coreWireCount = totalWireCount - starterWires.length;
+  return {
+    stageId,
+    busMode: Boolean(bp.busMode),
+    ...(bp.inputs ? { inputs: [...bp.inputs] } : {}),
+    ...(bp.outputs ? { outputs: [...bp.outputs] } : {}),
+    title,
+    subtitle,
+    summary,
+    foundationPoints,
+    coreGoalPoints,
+    totalWireCount,
+    foundationWireCount: starterWires.length,
+    coreWireCount,
+    nodes: bp.nodes.map((n) => ({ ...n })),
+    wires: starterWires,
+  };
+}
+
+/**
+ * Large-circuit Starter Boards for Chapter 4 Finale stages (Stage 50 / 51 / 52).
+ * Pre-wires already-learned foundation plumbing while intentionally omitting the
+ * 18–20 core OS-feature wires so players genuinely build the OS breakthrough by hand.
+ */
+export const STARTER_BOARDS = {
+  stage_50: createStarterBoard('stage_50', {
+    title: 'IRQ_VEC スターター基板（割込ベクタ生成＆基本配線済み）',
+    subtitle: '土台 40本配線済み ／ 仕上げの核心 18本',
+    summary:
+      '既習のPC+1加算・FLOW分岐・ASM_ENCによる3種ベクタ番地生成（0x04/0x08/0x0C）とリセット系を土台として組み上げた基板です。OS制御の核心である「EPC退避」「4系統ジャンプ先切替」「PC_8Bへの強制跳躍統合」の18本をあなたの手で仕上げましょう。',
+    foundationPoints: [
+      'FLOW[3:0] の4ビット分解（SPLIT4）と、強制ジャンプ判定のOR連鎖（os0・os1・ojmp・ofc・obr）を配線済み',
+      '第2章の ASM_ENC と JOIN4/JOIN8 による優先度付きベクタ番地生成（0x04 IRQ / 0x08 SYSCALL / 0x0C FAULT）を配線済み',
+      'ADD_8B による次命令番地 PC+1 の計算と、各MUXの未使用端子（0固定）・PC_8Bの HALT/RST/CLK を配線済み',
+      'EPCレジスタ（REG_8B）の RST/CLK 共通制御線を接続済み',
+    ],
+    coreGoalPoints: [
+      'EPC退避回路（5本）：SYSCALL時はPC+1・IRQ/FAULT時はPCを選び、TRAP発生拍だけ EPC へ保存する',
+      '4系統ジャンプ先MUX（6本）：IMM・RDATA・EPC・ベクタ番地の4候補を os0/os1 で切り替える',
+      '強制ジャンプ統合（4本）：ofc線でV入力を1へ上書きし、mv・mj・obr を PC_8B へ接続して全制御を統一する',
+      '最終出力（3本）：PC[7:0]・EPC[7:0]・PC1[7:0] を出力ピンへ接続して完成！',
+    ],
+    coreWires: [
+      // EPC save MUX + REG_8B (5)
+      [np('pc', 0), np('mepc', 0)],
+      [np('add1', 0), np('mepc', 1)],
+      [inp(5), np('mepc', 4)],
+      [np('mepc', 0), np('epc', 0)],
+      [np('enc', 2), np('epc', 1)],
+      // 4-way jump target MUX4_8B (6)
+      [inp(1), np('mj', 0)],
+      [inp(2), np('mj', 1)],
+      [np('epc', 0), np('mj', 2)],
+      [np('j8', 0), np('mj', 3)],
+      [np('os0', 0), np('mj', 4)],
+      [np('os1', 0), np('mj', 5)],
+      // Forced-jump override & PC_8B integration (4)
+      [np('ofc', 0), np('mv', 4)],
+      [np('mv', 0), np('pc', 0)],
+      [np('mj', 0), np('pc', 1)],
+      [np('obr', 0), np('pc', 2)],
+      // Final outputs (3)
+      [np('pc', 0), out(0)],
+      [np('epc', 0), out(1)],
+      [np('add1', 0), out(2)],
+    ],
+  }),
+
+  stage_51: createStarterBoard('stage_51', {
+    title: 'INST_DEC16 スターター基板（下位8命令＆拡張グループ分解済み）',
+    subtitle: '土台 40本配線済み ／ 仕上げの核心 20本',
+    summary:
+      '第3章の INST_DEC8 の再利用・上位 DEC_2TO4 によるスタック／間接グループ判定・出力バス結束（JOIN4）の土台を組み上げた基板です。16命令拡張の核心である「メモリ制御合成」「OS特殊命令＆PRIV」「3大制御バス出力」の20本を仕上げましょう。',
+    foundationPoints: [
+      'OP[3:0] の4ビット分解（SPLIT4）から、第3章の INST_DEC8・上位 DEC_2TO4・NOT(OP3) への入力線を配線済み',
+      'OP3=1 拡張命令のグループ判定（SP1[POP/RET]・SP0[PUSH/CALL]・STK・IND[LDR/STR]）を配線済み',
+      'CALL・RET・SYS・IRET・HALT 各判定ANDゲートの入力側を配線済み',
+      'CORE・MEM・STK 各4ビット出力バス用の結束コネクタ（JOIN4）と CORE 遮断MUX入力を配線済み',
+    ],
+    coreGoalPoints: [
+      'メモリ制御合成（11本）：POP・WD1・REG_WE切替MUX・MEM_WE・MMU有効線 MEM_OP を組み上げる',
+      'OS特殊命令＆特権線（6本）：CALL・RET・SYS・IRET・HALT と、INST_DEC8.HALT 直結の PRIV を出力へ繋ぐ',
+      '3大制御バス出力（3本）：CORE[3:0]・MEM[3:0]・STK[3:0] を出力ピンへ接続して全16命令を解放！',
+    ],
+    coreWires: [
+      // Memory-bus synthesis: pop / wd1 / rwe / mwe / mop (11)
+      [np('sop', 3), np('pop', 0)],
+      [np('d8', 2), np('pop', 1)],
+      [np('d8', 3), np('wd1', 0)],
+      [np('pop', 0), np('wd1', 1)],
+      [np('d8', 4), np('rwe', 0)],
+      [np('wd1', 0), np('rwe', 1)],
+      [np('sop', 3), np('rwe', 2)],
+      [np('d8', 5), np('mwe', 0)],
+      [np('sp0', 0), np('mwe', 1)],
+      [np('dec', 2), np('mop', 0)],
+      [np('stk', 0), np('mop', 1)],
+      // Special OS control outputs & PRIV direct wire (6)
+      [np('call', 0), out(3)],
+      [np('ret', 0), out(4)],
+      [np('sys', 0), out(5)],
+      [np('iret', 0), out(6)],
+      [np('hlt', 0), out(7)],
+      [np('d8', 7), out(8)],
+      // Final CORE / MEM / STK bus outputs (3)
+      [np('mc', 0), out(0)],
+      [np('jm', 0), out(1)],
+      [np('js', 0), out(2)],
+    ],
+  }),
+
+  stage_52: createStarterBoard('stage_52', {
+    title: 'ARK8_OS_HW スターター基板（第3章CPUデータパス土台済み）',
+    subtitle: '土台 72本配線済み ／ OS化アップグレードの核心 20本',
+    summary:
+      '第3章 ARK8_SYS で習得済みのレジスタファイル・ALU・書戻しMUX・書込データMUX・デコーダ展開・全クロック／リセット配線を土台に組み上げた基板です。OS対応CPUへの決定的な飛躍となる「3つのSAFE安全門」「MMU保護」「特権リング⇄割込ベクタ連携」「OS出力」の20本をあなたの手で完成させましょう。',
+    foundationPoints: [
+      'INST_DEC16 の各制御バス展開（CORE/MEM/STK）と REG[3:0] 分解・全モジュールの RST/CLK 共通線を配線済み',
+      '第3章と同じ REGFILE_4・ALU_8B・ALU右MUX・書戻しMUX・WDATA書込MUXの計算データパスを配線済み',
+      'STACK_PTR の基本入力（QB/PUSH/POP/SP_LD）と仮想データ番地MUX（IMM/QB/SP.EA）の選択線を配線済み',
+      'MMU_8B の BASE/LIMIT/MEM_OP、PRIV_CTRL と IRQ_VEC の基本入力および従来出力（QA・WDATA・PC）を配線済み',
+    ],
+    coreGoalPoints: [
+      '3つの黄金安全門（6本）：REG_WE＆SAFE、MEM_WE＆SAFE、HALT＆K_MODE のANDゲートで不正破壊を物理遮断',
+      'スタック凍結＆MMU接続（3本）：SAFE でスタックを保護し、仮想番地と K_MODE を MMU_8B へ繋ぐ',
+      '特権リング⇄割込ベクタ連携（4本）：MMUの MMIO_EN/FAULT を PRIV_CTRL へ、実効IRQとFAULTを IRQ_VEC へ結ぶ',
+      'OS専用出力（7本）：PA・SP・EPC・MEM_WE・K_MODE・TRAP・HALT を出力ピンへ接続して完全体CPU起動！',
+    ],
+    coreWires: [
+      // 3 SAFE / K_MODE safety gates (6)
+      [np('sm', 1), np('arwe', 0)],
+      [np('priv', 4), np('arwe', 1)],
+      [np('sm', 2), np('amwe', 0)],
+      [np('priv', 4), np('amwe', 1)],
+      [np('dec', 7), np('ahlt', 0)],
+      [np('priv', 0), np('ahlt', 1)],
+      // STACK_PTR SAFE freeze + virtual addr mda -> MMU_8B + K_MODE -> MMU_8B (3)
+      [np('priv', 4), np('sp', 4)],
+      [np('mda', 0), np('mmu', 0)],
+      [np('priv', 0), np('mmu', 3)],
+      // MMU_8B -> PRIV_CTRL <-> IRQ_VEC OS protection loop (4)
+      [np('mmu', 2), np('priv', 1)],
+      [np('mmu', 1), np('priv', 5)],
+      [np('priv', 1), np('vec', 4)],
+      [np('priv', 2), np('vec', 6)],
+      // OS dedicated outputs: PA, SP, EPC, MEM_WE, K_MODE, TRAP, HALT (7)
+      [np('mmu', 0), out(1)],
+      [np('sp', 0), out(4)],
+      [np('vec', 1), out(5)],
+      [np('amwe', 0), out(6)],
+      [np('priv', 0), out(7)],
+      [np('priv', 3), out(8)],
+      [np('ahlt', 0), out(9)],
+    ],
+  }),
+};
+
+export function hasStarterBoard(stageId) {
+  const id = typeof stageId === 'string' ? stageId : stageId?.id;
+  return Boolean(STARTER_BOARDS[id]);
+}
+
+export function getStarterBoardMeta(stageId) {
+  const id = typeof stageId === 'string' ? stageId : stageId?.id;
+  const sb = STARTER_BOARDS[id];
+  if (!sb) return null;
+  return {
+    stageId: id,
+    title: sb.title,
+    subtitle: sb.subtitle,
+    summary: sb.summary,
+    foundationPoints: [...sb.foundationPoints],
+    coreGoalPoints: [...sb.coreGoalPoints],
+    coreWireCount: sb.coreWireCount,
+    totalWireCount: sb.totalWireCount,
+    foundationWireCount: sb.foundationWireCount,
+  };
+}
+
+export function buildStarterCircuit(stageIdOrStage) {
+  const stage = typeof stageIdOrStage === 'string' ? getStageById(stageIdOrStage) : stageIdOrStage;
+  const starter = STARTER_BOARDS[stage?.id];
+  if (!stage || !starter) return null;
+
+  const inputs = starter.inputs ? [...starter.inputs] : [...stage.inputs];
+  const outputs = starter.outputs ? [...starter.outputs] : [...stage.outputs];
+  let c = createEmptyCircuit(inputs, outputs, { busMode: Boolean(starter.busMode || stage.busMode) });
+  c.nodes = starter.nodes.map((n, idx) => ({
+    id: n.id,
+    type: n.type,
+    x: n.x ?? 180 + (idx % 3) * 145,
+    y: n.y ?? 90 + Math.floor(idx / 3) * 110,
+  }));
+  let wid = 1;
+  for (const [from, to] of starter.wires) {
+    c = connectWire(c, from, to, () => `w${wid++}`);
+  }
+  return c;
+}
+
 export function buildStandardChipDef(stageIdOrStage, customChips, { provisioned = true } = {}) {
   const stage = typeof stageIdOrStage === 'string' ? getStageById(stageIdOrStage) : stageIdOrStage;
   const reward = stage?.rewardChip;

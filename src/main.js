@@ -2,7 +2,7 @@
  * SILICON GENESIS — Main Application Orchestrator
  */
 
-import { STAGES, ACTS, getStageById } from './data/stages.js?v=44';
+import { STAGES, ACTS, getStageById } from './data/stages.js?v=45';
 import {
   buildChapter1EndingSteps,
   buildChapter2EndingSteps,
@@ -10,7 +10,7 @@ import {
   buildChapter4EndingSteps,
   buildChapter5EndingSteps,
   buildChapter6EndingSteps,
-} from './data/endings.js?v=44';
+} from './data/endings.js?v=45';
 import {
   PRIMITIVE_CHIPS,
   getChipDef,
@@ -27,7 +27,12 @@ import {
 } from './engine/circuit.js';
 import { compileCircuit } from './engine/simulator.js';
 import { evaluateStage, reproduceDiagnosticState } from './engine/evaluator.js';
-import { provisionStandardChips } from './engine/blueprints.js';
+import {
+  provisionStandardChips,
+  hasStarterBoard,
+  buildStarterCircuit,
+} from './engine/blueprints.js?v=45';
+import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=45';
 import {
   loadSaveData,
   persistSaveData,
@@ -37,18 +42,18 @@ import {
   isChapter4Unlocked,
   isChapter5Unlocked,
   isChapter6Unlocked,
-} from './state/storage.js?v=44';
-import { sound } from './audio/sound.js?v=44';
-import { SceneCanvas } from './ui/sceneCanvas.js?v=44';
-import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=44';
-import { PhysicsLabCanvas } from './ui/physicsLab.js?v=44';
-import { AssemblyIdePanel } from './ui/assemblyIde.js?v=44';
-import { Ark8IdePanel } from './ui/ark8Ide.js?v=44';
-import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=44';
-import { DialogueController } from './ui/dialogue.js?v=44';
-import { ModalManager } from './ui/modals.js?v=44';
-import { PrologueOverlay } from './ui/prologue.js?v=44';
-import { glossaryPopover } from './ui/glossaryPopover.js?v=44';
+} from './state/storage.js?v=45';
+import { sound } from './audio/sound.js?v=45';
+import { SceneCanvas } from './ui/sceneCanvas.js?v=45';
+import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=45';
+import { PhysicsLabCanvas } from './ui/physicsLab.js?v=45';
+import { AssemblyIdePanel } from './ui/assemblyIde.js?v=45';
+import { Ark8IdePanel } from './ui/ark8Ide.js?v=45';
+import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=45';
+import { DialogueController } from './ui/dialogue.js?v=45';
+import { ModalManager } from './ui/modals.js?v=45';
+import { PrologueOverlay } from './ui/prologue.js?v=45';
+import { glossaryPopover } from './ui/glossaryPopover.js?v=45';
 
 class SiliconGenesisApp {
   constructor() {
@@ -67,6 +72,8 @@ class SiliconGenesisApp {
     this.undoStack = [];
     this.redoStack = [];
     this.hintLevel = 1;
+    this.pinGuideActive = false;
+    this._lastGuidePulseChip = null;
     this.isRunningTest = false;
     this._testRunToken = 0;
     this.lastEvalResult = null;
@@ -358,6 +365,11 @@ class SiliconGenesisApp {
       btnClearBoard: $('btn-clear-board'),
       btnClockPulse: $('btn-clock-pulse'),
       btnNextStageQuick: $('btn-next-stage-quick'),
+      pinGuideBar: $('pin-guide-bar'),
+      pinGuideProgress: $('pin-guide-progress'),
+      pinGuideText: $('pin-guide-text'),
+      btnPinGuideHint: $('btn-pin-guide-hint'),
+      btnPinGuideClose: $('btn-pin-guide-close'),
       paletteLabel: $('palette-label'),
       paletteScroll: $('palette-scroll'),
       btnSpec: $('btn-spec'),
@@ -606,9 +618,18 @@ class SiliconGenesisApp {
 
     this.dom.btnHint.addEventListener('click', () => {
       sound.playSwitch(true);
-      this.modals.openHints(this.stage, this.hintLevel, (next) => {
-        this.hintLevel = next;
-      });
+      this._openHintsModal();
+    });
+
+    this.dom.btnPinGuideHint?.addEventListener('click', () => {
+      sound.playSwitch(true);
+      this._openHintsModal();
+    });
+
+    this.dom.btnPinGuideClose?.addEventListener('click', () => {
+      sound.playSwitch(false);
+      this._setPinGuideActive(false);
+      this.showToast('盤面ピンガイドをOFFにしました');
     });
 
     this.dom.btnRunTest.addEventListener('click', () => {
@@ -838,6 +859,8 @@ class SiliconGenesisApp {
     this.stage = getStageById(stageId);
     this.save.currentStageId = this.stage.id;
     this.hintLevel = 1;
+    this.pinGuideActive = false;
+    this._lastGuidePulseChip = null;
     this.undoStack = [];
     this.redoStack = [];
 
@@ -966,6 +989,7 @@ class SiliconGenesisApp {
     }
 
     this._syncUndoBtn();
+    this._refreshPinGuide();
     persistSaveData(this.save);
   }
 
@@ -1365,6 +1389,153 @@ class SiliconGenesisApp {
       inputBits: this.inputBits,
     });
     this._syncUndoBtn();
+    this._refreshPinGuide();
+  }
+
+  // ===========================================================================
+  // PIN NAVIGATION GUIDE & STARTER BOARD SUPPORT (v45)
+  // ===========================================================================
+  _openHintsModal() {
+    if (!this.stage) return;
+    this.modals.openHints(
+      this.stage,
+      this.hintLevel,
+      (next) => {
+        this.hintLevel = next;
+      },
+      {
+        pinGuideActive: this.pinGuideActive,
+        onTogglePinGuide: (enable) => {
+          this._setPinGuideActive(Boolean(enable));
+          if (enable) {
+            this.modals.close();
+            this.showToast('🧭 盤面ピンガイドをONにしました（光る手順どおりに組めます）');
+          } else {
+            this.showToast('盤面ピンガイドをOFFにしました');
+          }
+        },
+        onLoadStarterBoard: (alsoStartPinGuide) => {
+          this.modals.close();
+          this._loadStarterBoard({ startPinGuide: Boolean(alsoStartPinGuide) });
+        },
+      }
+    );
+  }
+
+  _setPinGuideActive(active) {
+    const canGuide =
+      Boolean(active) &&
+      Boolean(this.stage) &&
+      this.stage.mode !== 'physics' &&
+      !this._isAsmStage(this.stage) &&
+      hasPinGuide(this.stage.id);
+    this.pinGuideActive = canGuide;
+    if (!canGuide) {
+      this._lastGuidePulseChip = null;
+    }
+    this._refreshPinGuide({ scrollPalette: canGuide });
+  }
+
+  _refreshPinGuide({ scrollPalette = false } = {}) {
+    const bar = this.dom.pinGuideBar;
+    const isCircuitStage =
+      Boolean(this.stage) &&
+      this.stage.mode !== 'physics' &&
+      !this._isAsmStage(this.stage) &&
+      Boolean(this.circuit);
+
+    if (!this.pinGuideActive || !isCircuitStage || !hasPinGuide(this.stage.id)) {
+      this.workbench?.setPinGuide(null);
+      if (bar) {
+        bar.classList.add('hidden');
+        bar.classList.remove('is-place', 'is-wire', 'is-complete');
+      }
+      this.dom.paletteScroll?.querySelectorAll('.palette-chip.guide-pulse').forEach((el) => {
+        el.classList.remove('guide-pulse');
+      });
+      this._lastGuidePulseChip = null;
+      return;
+    }
+
+    const step = computePinGuideStep(this.stage, this.circuit, this.save.customChips);
+    if (!step || !step.supported) {
+      this.workbench?.setPinGuide(null);
+      if (bar) {
+        bar.classList.add('hidden');
+        bar.classList.remove('is-place', 'is-wire', 'is-complete');
+      }
+      this.dom.paletteScroll?.querySelectorAll('.palette-chip.guide-pulse').forEach((el) => {
+        el.classList.remove('guide-pulse');
+      });
+      this._lastGuidePulseChip = null;
+      return;
+    }
+
+    this.workbench.setPinGuide(step);
+
+    if (bar) {
+      bar.classList.remove('hidden');
+      bar.classList.toggle('is-place', step.kind === 'place_node');
+      bar.classList.toggle('is-wire', step.kind === 'wire');
+      bar.classList.toggle('is-complete', step.kind === 'complete');
+      if (this.dom.pinGuideProgress) {
+        const done = step.doneWires ?? 0;
+        const total = step.totalWires ?? 0;
+        this.dom.pinGuideProgress.textContent =
+          step.kind === 'complete' ? `✔ ${done}/${total}` : `🧭 ${done}/${total}`;
+      }
+      if (this.dom.pinGuideText) {
+        this.dom.pinGuideText.textContent = step.messageJa || '';
+        this.dom.pinGuideText.title = step.detailJa || step.messageJa || '';
+      }
+    }
+
+    const targetChipId = step.kind === 'place_node' ? step.chipType : null;
+    this.dom.paletteScroll?.querySelectorAll('.palette-chip').forEach((el) => {
+      const match = Boolean(targetChipId && el.dataset.chipId === targetChipId);
+      el.classList.toggle('guide-pulse', match);
+      if (match && (scrollPalette || this._lastGuidePulseChip !== targetChipId)) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      }
+    });
+    this._lastGuidePulseChip = targetChipId;
+  }
+
+  _loadStarterBoard({ startPinGuide = false } = {}) {
+    if (!this.stage || !hasStarterBoard(this.stage.id)) return;
+    const starter = buildStarterCircuit(this.stage);
+    if (!starter) return;
+    starter.busMode = Boolean(this.stage.busMode);
+
+    this._pushUndo();
+    this.circuit = starter;
+    this.workbench.setArmedChip(null);
+    this.workbench.clearSelection();
+    this._saveDraft();
+    this._rebuildSimulator({ reset: true });
+    this.workbench.setContext({
+      stage: this.stage,
+      circuit: this.circuit,
+      customChips: this.save.customChips,
+      simulator: this.simulator,
+      inputBits: this.inputBits,
+      fit: true,
+    });
+    this.workbench.fitToView();
+    this._syncUndoBtn();
+
+    if (startPinGuide && hasPinGuide(this.stage.id)) {
+      this.pinGuideActive = true;
+      this._lastGuidePulseChip = null;
+    }
+    this._refreshPinGuide({ scrollPalette: Boolean(startPinGuide) });
+
+    sound.playChipPlace();
+    this.showToast(
+      startPinGuide
+        ? '🛠 スターター基板をセット＋🧭 ピンガイドを開始しました！（↶ 戻すで元に戻せます）'
+        : '🛠 スターター基板（既習土台）を盤面にセットしました！（↶ 戻すで元に戻せます）'
+    );
   }
 
   _saveDraft() {
@@ -1621,6 +1792,9 @@ class SiliconGenesisApp {
   }
 
   _handleStageClear(metrics) {
+    this.pinGuideActive = false;
+    this._lastGuidePulseChip = null;
+    this._refreshPinGuide();
     sound.playVictory();
     if (this.stage.mode !== 'physics') {
       this.workbench.spawnBurst(330, 180, '#52e3b6', 24);
@@ -2238,7 +2412,7 @@ class SiliconGenesisApp {
         }
       });
       navigator.serviceWorker
-        .register('./sw.js?v=44', { updateViaCache: 'none' })
+        .register('./sw.js?v=45', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     }

@@ -4,8 +4,8 @@
  * Campaign Map, CS History Codex, and Custom Chip Internal Schematic Inspector.
  */
 
-import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=44';
-import { CODEX_ENTRIES } from '../data/codex.js?v=44';
+import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=45';
+import { CODEX_ENTRIES } from '../data/codex.js?v=45';
 import {
   ARK4_ISA_TABLE,
   ARK8_ISA_TABLE,
@@ -14,7 +14,7 @@ import {
   stageUsesIsaTable,
   stageUsesArk8IsaTable,
   stageUsesArk8OsIsaTable,
-} from '../data/symbolReference.js?v=44';
+} from '../data/symbolReference.js?v=45';
 import {
   GLOSSARY_TERMS,
   MODULE_ENCYCLOPEDIA_IDS,
@@ -23,9 +23,11 @@ import {
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=44';
+} from '../data/glossary.js?v=45';
 import { PRIMITIVE_CHIPS, getChipDef, computeCircuitMetrics, parsePinSpec } from '../engine/circuit.js';
-import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=44';
+import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=45';
+import { hasPinGuide } from '../engine/pinGuide.js?v=45';
+import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=45';
 import {
   isStageUnlocked,
   isChapter1Cleared,
@@ -39,11 +41,11 @@ import {
   isChapter5Cleared,
   isChapter6Unlocked,
   isChapter6Cleared,
-} from '../state/storage.js?v=44';
-import { sound } from '../audio/sound.js?v=44';
-import { StoryDiagramGroup } from './storyDiagram.js?v=44';
-import { glossaryPopover } from './glossaryPopover.js?v=44';
-import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=44';
+} from '../state/storage.js?v=45';
+import { sound } from '../audio/sound.js?v=45';
+import { StoryDiagramGroup } from './storyDiagram.js?v=45';
+import { glossaryPopover } from './glossaryPopover.js?v=45';
+import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=45';
 
 function resolveSiliconStats(defOrMetrics, circuit = null, customChips = {}) {
   const calc = circuit ? computeCircuitMetrics(circuit, customChips) : null;
@@ -487,18 +489,35 @@ export class ModalManager {
   }
 
   // ===========================================================================
-  // 2. PROGRESSIVE 3-TIER HINT MODAL
+  // 2. PROGRESSIVE 3-TIER HINT MODAL (+ PIN NAVIGATION & STARTER BOARD)
   // ===========================================================================
-  openHints(stage, revealedCount, onRevealMore) {
+  openHints(stage, revealedCount, onRevealMore, options = {}) {
     const hints = stage.hints || [];
+    const pinGuideSupported = Boolean(stage && hasPinGuide(stage.id));
+    const starterMeta = stage && hasStarterBoard(stage.id) ? getStarterBoardMeta(stage.id) : null;
+    let guideActive = Boolean(options?.pinGuideActive);
+
     const renderBody = (count) => {
       const items = hints
         .map((h, i) => {
           if (i < count) {
+            const isFinalHint = i === hints.length - 1;
+            const pinGuideBoxHtml =
+              isFinalHint && pinGuideSupported
+                ? `
+                  <div class="hint-pin-guide-box">
+                    <div class="hint-pin-guide-desc">文字だけで迷ったら、盤面上で「次につなぐ部品・ピン」を1本ずつ光らせて案内します。</div>
+                    <button type="button" class="btn-pin-guide-toggle ${guideActive ? 'active' : ''}" id="btn-hint-pin-guide">
+                      ${guideActive ? '✔ 盤面ピンガイド稼働中（OFFにする）' : '🧭 盤面ピンガイドをONにして作業台へ'}
+                    </button>
+                  </div>
+                `
+                : '';
             return `
               <div class="hint-card revealed">
                 <div class="hint-badge">HINT LEVEL ${i + 1}</div>
                 <p>${esc(h)}</p>
+                ${pinGuideBoxHtml}
               </div>
             `;
           }
@@ -511,11 +530,53 @@ export class ModalManager {
         })
         .join('');
 
+      const starterCardHtml = starterMeta
+        ? `
+          <div class="starter-board-card">
+            <div class="starter-board-head">🛠 大規模回路サポート：スターター基板（既習土台＋解説）</div>
+            ${
+              starterMeta.title
+                ? `<div class="starter-board-title">${esc(starterMeta.title)}${
+                    starterMeta.subtitle
+                      ? `<span class="starter-board-sub">${esc(starterMeta.subtitle)}</span>`
+                      : ''
+                  }</div>`
+                : ''
+            }
+            ${starterMeta.summary ? `<p class="starter-board-summary">${esc(starterMeta.summary)}</p>` : ''}
+            <div class="starter-board-cols">
+              <div class="starter-board-sec foundation">
+                <div class="starter-sec-title">✔ 土台に組んである既習部分（${starterMeta.foundationWireCount}本）</div>
+                <ul class="starter-sec-list">
+                  ${(starterMeta.foundationPoints || []).map((pt) => `<li>${esc(pt)}</li>`).join('')}
+                </ul>
+              </div>
+              <div class="starter-board-sec core">
+                <div class="starter-sec-title">⚡ あなたが仕上げる核心配線（残り ${starterMeta.coreWireCount}本）</div>
+                <ul class="starter-sec-list">
+                  ${(starterMeta.coreGoalPoints || []).map((pt) => `<li>${esc(pt)}</li>`).join('')}
+                </ul>
+              </div>
+            </div>
+            <div class="starter-board-note">※ 全${starterMeta.totalWireCount}本のうち既習の土台部分のみ盤面にセットします（左上の「↶ 戻す」で元の盤面へ戻せます）。</div>
+            <div class="starter-board-actions">
+              <button type="button" class="btn btn-amber starter-btn" id="btn-hint-load-starter">🛠 スターター基板を盤面にセット</button>
+              ${
+                count >= hints.length
+                  ? `<button type="button" class="btn btn-emerald starter-btn" id="btn-hint-starter-guide">🛠 土台セット ＋ 🧭 ピンガイド開始</button>`
+                  : ''
+              }
+            </div>
+          </div>
+        `
+        : '';
+
       this.open({
         title: `段階ヒント · STAGE ${stage.code}`,
         bodyHtml: `
           <p class="spec-note">いきなり答えを見ずに、まずは「考え方」から少しずつひらめきを探そう！</p>
           <div class="hint-list">${items}</div>
+          ${starterCardHtml}
         `,
         footerHtml: `
           ${
@@ -527,9 +588,32 @@ export class ModalManager {
         `,
       });
 
+      this.bodyEl.querySelector('#btn-hint-pin-guide')?.addEventListener('click', () => {
+        const nextEnable = !guideActive;
+        guideActive = nextEnable;
+        sound.playSwitch(nextEnable);
+        if (nextEnable) {
+          this.close();
+          options?.onTogglePinGuide?.(true);
+        } else {
+          options?.onTogglePinGuide?.(false);
+          renderBody(count);
+        }
+      });
+
+      this.bodyEl.querySelector('#btn-hint-load-starter')?.addEventListener('click', () => {
+        this.close();
+        options?.onLoadStarterBoard?.(false);
+      });
+
+      this.bodyEl.querySelector('#btn-hint-starter-guide')?.addEventListener('click', () => {
+        this.close();
+        options?.onLoadStarterBoard?.(true);
+      });
+
       this.footerEl.querySelector('#btn-reveal-hint')?.addEventListener('click', () => {
         const next = Math.min(hints.length, count + 1);
-        onRevealMore(next);
+        onRevealMore?.(next);
         renderBody(next);
       });
       this.footerEl.querySelector('[data-close-modal]')?.addEventListener('click', () => this.close());

@@ -65,6 +65,7 @@ export class WorkbenchCanvas {
     this.hoverPin = null;         // desktop hover halo pin
     this.selectedNodeId = null;
     this.selectedWireId = null;
+    this.pinGuide = null;
     this.highlightTestPulse = 0;
     this.particles = [];
 
@@ -87,6 +88,10 @@ export class WorkbenchCanvas {
 
     if (this.stage) {
       this.boardH = Math.max(this.boardH, this._getMinBoardH());
+    }
+
+    if (stageChanged) {
+      this.pinGuide = null;
     }
 
     if (stageChanged || fit) {
@@ -129,6 +134,10 @@ export class WorkbenchCanvas {
     this.pendingPin = null;
     this.wireDragPos = null;
     this._notifySelection();
+  }
+
+  setPinGuide(step) {
+    this.pinGuide = step && step.supported ? step : null;
   }
 
   triggerTestFlash() {
@@ -214,6 +223,23 @@ export class WorkbenchCanvas {
     const maxX = Math.max(minX, this.boardW - NODE_MIN_X - dim.w);
     const minY = this.boardH >= 640 ? 96 : this.boardH >= 440 ? 64 : 52;
     const maxY = Math.max(minY, this.boardH - dim.h - 40);
+
+    // If Pin Guide is prompting to place this chip at a ghost position, snap cleanly into it when free!
+    if (
+      this.pinGuide?.supported &&
+      this.pinGuide.kind === 'place_node' &&
+      this.pinGuide.chipType === chipType &&
+      this.pinGuide.ghostPos
+    ) {
+      const gx = snap(clamp(this.pinGuide.ghostPos.x, minX, maxX));
+      const gy = snap(clamp(this.pinGuide.ghostPos.y, minY, maxY));
+      const overlapsGhost = (this.circuit?.nodes || []).some((n) => {
+        const nd = this.getChipDimensions(n.type);
+        return Math.abs(n.x - gx) < (dim.w + nd.w) * 0.45 && Math.abs(n.y - gy) < (dim.h + nd.h) * 0.45;
+      });
+      if (!overlapsGhost) return { x: gx, y: gy };
+    }
+
     const cols = [midX - 150, midX - 50, midX + 50, midX + 150, midX - 100, midX, midX + 100];
     const rows = [
       this.boardH * 0.34,
@@ -1014,6 +1040,7 @@ export class WorkbenchCanvas {
     this._drawOutputRail(ctx);
     this._drawNodes(ctx);
     this._drawWiringTargetHighlights(ctx);
+    this._drawPinGuide(ctx);
     this._drawParticles(ctx);
 
     ctx.restore();
@@ -1023,28 +1050,28 @@ export class WorkbenchCanvas {
       const def = getChipDef(this.armedChipType, this.customChips);
       const hintLabel = def?.shortRuleJa || def?.titleJa || '';
       const hint = hintLabel ? `｜${hintLabel}` : '';
-      this._drawCanvasBanner(ctx, w, `＋ [${def?.name || this.armedChipType}] 置く場所をタップ${hint}`, '#ffb347');
+      this._drawCanvasBanner(ctx, w, h, `＋ [${def?.name || this.armedChipType}] 置く場所をタップ${hint}`, '#ffb347');
     } else if (this.gesture?.kind === 'dragNode' && this.gesture.moved) {
-      this._drawCanvasBanner(ctx, w, '✋ モジュールを移動中（指を離すと配置）', '#ffd166');
+      this._drawCanvasBanner(ctx, w, h, '✋ モジュールを移動中（指を離すと配置）', '#ffd166');
     } else if (this.pendingPin) {
       const msg =
         this.pendingPin.role === 'src'
           ? '⚡ 接続先の「入力ピン（丸印）」をタップ'
           : '⚡ 接続元の「出力ピン（丸印）」をタップ';
-      this._drawCanvasBanner(ctx, w, msg, '#52e3b6');
+      this._drawCanvasBanner(ctx, w, h, msg, '#52e3b6');
     } else if (this.simulator?.unstable) {
-      this._drawCanvasBanner(ctx, w, '⚠ 信号が無限ループ（発振）しています！', '#ff6b6b');
+      this._drawCanvasBanner(ctx, w, h, '⚠ 信号が無限ループ（発振）しています！', '#ff6b6b');
     }
 
     ctx.restore();
   }
 
-  _drawCanvasBanner(ctx, w, text, accent) {
+  _drawCanvasBanner(ctx, w, h, text, accent) {
     ctx.save();
     ctx.font = 'bold 11.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
     const tw = Math.min(w - 20, ctx.measureText(text).width + 24);
     const x = (w - tw) / 2;
-    const y = 46;
+    const y = this.pinGuide ? (h < 320 ? 74 : 92) : 46;
     ctx.fillStyle = 'rgba(12, 18, 25, 0.94)';
     this._roundRect(ctx, x, y, tw, 26, 13);
     ctx.fill();
@@ -1156,7 +1183,11 @@ export class WorkbenchCanvas {
     ctx.stroke();
 
     // Empty workbench hint for complete beginners
-    if (this.circuit.nodes.length === 0 && !this.armedChipType) {
+    if (
+      this.circuit.nodes.length === 0 &&
+      !this.armedChipType &&
+      !(this.pinGuide?.supported && this.pinGuide.kind === 'place_node')
+    ) {
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1699,6 +1730,186 @@ export class WorkbenchCanvas {
       ctx.lineWidth = 2;
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  _drawPinGuide(ctx) {
+    const g = this.pinGuide;
+    if (!g || !g.supported) return;
+
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 6.0);
+
+    if (g.kind === 'place_node' && g.ghostPos) {
+      const dim = this.getChipDimensions(g.chipType);
+      const minX = NODE_MIN_X;
+      const maxX = Math.max(minX, this.boardW - NODE_MIN_X - dim.w);
+      const minY = 28;
+      const maxY = Math.max(minY, this.boardH - dim.h - 18);
+      const gx = clamp(g.ghostPos.x, minX, maxX);
+      const gy = clamp(g.ghostPos.y, minY, maxY);
+      const label = `+ ${g.chipLabel || g.chipType || ''}`;
+
+      ctx.save();
+      // Soft outer pulsing aura
+      ctx.fillStyle = `rgba(82, 227, 182, ${0.1 + pulse * 0.1})`;
+      this._roundRect(ctx, gx - 3, gy - 3, dim.w + 6, dim.h + 6, 11);
+      ctx.fill();
+
+      // Dashed marching-ants landing frame
+      ctx.setLineDash([7, 5]);
+      ctx.lineDashOffset = -(this.time * 24);
+      ctx.strokeStyle = pulse > 0.5 ? '#5ef0c2' : '#ffd166';
+      ctx.lineWidth = 2.4;
+      ctx.shadowColor = 'rgba(82, 227, 182, 0.55)';
+      ctx.shadowBlur = 10;
+      this._roundRect(ctx, gx, gy, dim.w, dim.h, 9);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.setLineDash([]);
+
+      // Ghost chip title & placement prompt
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 12px monospace';
+      ctx.fillStyle = '#e8fff7';
+      const hasSub = dim.h >= 46;
+      ctx.fillText(label, gx + dim.w / 2, gy + dim.h / 2 - (hasSub ? 7 : 0), dim.w - 10);
+      if (hasSub) {
+        ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+        ctx.fillStyle = '#ffd166';
+        ctx.fillText('ここに配置', gx + dim.w / 2, gy + dim.h / 2 + 10, dim.w - 10);
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (g.kind === 'wire' && g.from && g.to) {
+      const curve = this._getWireCurve({ from: g.from, to: g.to });
+      if (!curve) return;
+
+      const { p0, p1, p2, p3 } = curve;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // 1. Soft glowing guide corridor
+      const glowGrad = ctx.createLinearGradient(p0.x, p0.y, p3.x, p3.y);
+      glowGrad.addColorStop(0, 'rgba(255, 209, 102, 0.32)');
+      glowGrad.addColorStop(0.5, 'rgba(86, 204, 242, 0.28)');
+      glowGrad.addColorStop(1, 'rgba(82, 227, 182, 0.34)');
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
+      ctx.strokeStyle = glowGrad;
+      ctx.lineWidth = 9.5;
+      ctx.stroke();
+
+      // 2. Dark contrast backing dashes (stays readable over bright live wires)
+      ctx.setLineDash([10, 7]);
+      ctx.lineDashOffset = -(this.time * 42);
+      ctx.strokeStyle = 'rgba(7, 13, 19, 0.78)';
+      ctx.lineWidth = 5.4;
+      ctx.stroke();
+
+      // 3. Marching-ants glowing dashed Bezier guide curve (amber -> cyan -> emerald)
+      const lineGrad = ctx.createLinearGradient(p0.x, p0.y, p3.x, p3.y);
+      lineGrad.addColorStop(0, '#ffd166');
+      lineGrad.addColorStop(0.5, '#56ccf2');
+      lineGrad.addColorStop(1, '#52e3b6');
+      ctx.shadowColor = 'rgba(86, 204, 242, 0.65)';
+      ctx.shadowBlur = 9;
+      ctx.strokeStyle = lineGrad;
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.setLineDash([]);
+
+      // 4. Moving directional chevron / arrow dots flowing from -> to
+      for (let k = 0; k < 2; k++) {
+        const t = (this.time * 0.5 + k * 0.5) % 1;
+        const pos = evalCubic(p0, p1, p2, p3, t);
+        const ahead = evalCubic(p0, p1, p2, p3, Math.min(1, t + 0.025));
+        const behind = evalCubic(p0, p1, p2, p3, Math.max(0, t - 0.025));
+        const ang = Math.atan2(ahead.y - behind.y, ahead.x - behind.x);
+
+        ctx.save();
+        ctx.translate(pos.x, pos.y);
+        ctx.rotate(ang);
+        ctx.shadowColor = 'rgba(255, 255, 255, 0.8)';
+        ctx.shadowBlur = 6;
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#0b141e';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(6.5, 0);
+        ctx.lineTo(-4.5, -4.8);
+        ctx.lineTo(-2.2, 0);
+        ctx.lineTo(-4.5, 4.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 5. Pulsing halo rings & ripples around from (amber/cyan) and to (emerald) pins
+      const ripple = (this.time * 0.85) % 1;
+      const drawPinHalo = (pt, ringColor, fillColor, rippleRgb) => {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 10 + ripple * 16, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(${rippleRgb}, ${(1 - ripple) * 0.72})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 11.5 + pulse * 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+        ctx.shadowColor = ringColor;
+        ctx.shadowBlur = 10;
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      };
+
+      drawPinHalo(p0, '#ffd166', 'rgba(255, 209, 102, 0.22)', '255, 209, 102');
+      drawPinHalo(p3, '#52e3b6', 'rgba(82, 227, 182, 0.22)', '82, 227, 182');
+
+      // 6. Crisp non-overlapping tags: ① ここから / ② ここへ
+      const fromAbove = p0.y >= 42;
+      let toAbove = p3.y >= 42;
+      if (Math.abs(p0.x - p3.x) < 116 && Math.abs(p0.y - p3.y) < 42) {
+        toAbove = !fromAbove;
+      }
+      const fromTagY = fromAbove ? p0.y - 25 : p0.y + 25;
+      const toTagY = toAbove ? p3.y - 25 : p3.y + 25;
+      this._drawGuideTag(ctx, p0.x, fromTagY, '① ここから', '#ffd166', '#fff2c6');
+      this._drawGuideTag(ctx, p3.x, toTagY, '② ここへ', '#52e3b6', '#d8fff1');
+
+      ctx.restore();
+    }
+  }
+
+  _drawGuideTag(ctx, cx, cy, text, borderColor, textColor) {
+    ctx.save();
+    ctx.font = 'bold 10.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    const padX = 7;
+    const h = 19;
+    const w = ctx.measureText(text).width + padX * 2;
+    const x = clamp(cx - w / 2, 6, Math.max(6, this.boardW - w - 6));
+    const y = clamp(cy - h / 2, 6, Math.max(6, this.boardH - h - 6));
+
+    ctx.fillStyle = 'rgba(9, 15, 22, 0.94)';
+    this._roundRect(ctx, x, y, w, h, 6);
+    ctx.fill();
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.fillStyle = textColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + w / 2, y + h / 2 + 0.5);
     ctx.restore();
   }
 

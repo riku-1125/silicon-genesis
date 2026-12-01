@@ -46,7 +46,14 @@ import {
 import { createEmptyCircuit, cloneCircuit, connectWire, computeCircuitMetrics } from '../src/engine/circuit.js';
 import { compileCircuit } from '../src/engine/simulator.js';
 import { evaluateStage, reproduceDiagnosticState } from '../src/engine/evaluator.js';
-import { provisionStandardChips, buildBlueprintCircuit } from '../src/engine/blueprints.js';
+import {
+  provisionStandardChips,
+  buildBlueprintCircuit,
+  hasStarterBoard,
+  getStarterBoardMeta,
+  buildStarterCircuit,
+} from '../src/engine/blueprints.js';
+import { hasPinGuide, computePinGuideStep } from '../src/engine/pinGuide.js';
 import {
   ARK4_OPCODES,
   runRomProgram,
@@ -1974,7 +1981,7 @@ test('v39 Chapter 3 6-Chapter Continuity: zero stale 16-bit CPU/RAM rebuild text
   for (const relPath of ['index.html', 'sw.js', 'src/main.js', 'src/ui/modals.js', 'src/ui/ark8Ide.js']) {
     const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
     assert.equal(/\?v=38|silicon-genesis-v38/.test(src), false, `Leftover v38 cache string in ${relPath}`);
-    assert.equal(/\?v=(?:39|40|41|42|43|44)|silicon-genesis-v(?:39|40|41|42|43|44)/.test(src), true, `Missing v39+ cache string in ${relPath}`);
+    assert.equal(/\?v=(?:39|40|41|42|43|44|45)|silicon-genesis-v(?:39|40|41|42|43|44|45)/.test(src), true, `Missing v39+ cache string in ${relPath}`);
   }
 });
 
@@ -2276,8 +2283,8 @@ test('v40 Chapter 4: OS-Ready PC Hardware (ARK8_OS_HW 12,588 MOSFETs), ARK5_CRT,
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.match(swSrc, /portrait_ren\.jpg/);
   assert.match(swSrc, /scene_ark5_station\.jpg/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:40|41|42|43|44)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:40|41|42|43|44)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:40|41|42|43|44|45)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:40|41|42|43|44|45)/);
   for (const relPath of [
     'index.html',
     'sw.js',
@@ -2291,7 +2298,7 @@ test('v40 Chapter 4: OS-Ready PC Hardware (ARK8_OS_HW 12,588 MOSFETs), ARK5_CRT,
   ]) {
     const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
     assert.equal(/\?v=39|silicon-genesis-v39/.test(src), false, `Leftover v39 cache string in ${relPath}`);
-    assert.equal(/\?v=(?:40|41|42|43|44)|silicon-genesis-v(?:40|41|42|43|44)/.test(src), true, `Missing v40+ cache string in ${relPath}`);
+    assert.equal(/\?v=(?:40|41|42|43|44|45)|silicon-genesis-v(?:40|41|42|43|44|45)/.test(src), true, `Missing v40+ cache string in ${relPath}`);
   }
 });
 
@@ -2596,17 +2603,17 @@ test('v41 Chapter 5: OS Kernel Core (Stages 55–62) — Live 18,880-MOSFET Exec
 
   // 6. index.html, sw.js (silicon-genesis-v41/42, scene_storm_core.jpg, chapter5Stages.js) & ZERO leftover v=40 across codebase
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:41|42|43|44)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:41|42|43|44)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:41|42|43|44|45)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:41|42|43|44|45)/);
   assert.match(indexHtml, /id="btn-title-chapter5"/);
   assert.match(indexHtml, /id="btn-title-end5"/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:41|42|43|44)/);
+  assert.match(swSrc, /silicon-genesis-v(?:41|42|43|44|45)/);
   assert.match(swSrc, /scene_storm_core\.jpg/);
   assert.match(swSrc, /chapter5Stages\.js/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:41|42|43|44)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:41|42|43|44)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:41|42|43|44|45)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:41|42|43|44|45)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -2811,13 +2818,13 @@ test('v42 Chapter 5 Complete: STACK_ABI, MALLOC_STRDUP & RAM Write-Blame Observa
   assert.match(ideSrc, /os-dual-gutter/);
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:43|44)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:43|44)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:43|44|45)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:43|44|45)/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:43|44)/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:43|44)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:43|44)/);
+  assert.match(swSrc, /silicon-genesis-v(?:43|44|45)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:43|44|45)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:43|44|45)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -3309,18 +3316,18 @@ test('v44 Chapter 6 Grand Finale: UNIX Environment ARK-OS — RAM_BANK, fork, wa
   assert.match(bpCh6.verilog, /19,446 MOSFET/);
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=44/);
-  assert.match(indexHtml, /src\/main\.js\?v=44/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:44|45)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:44|45)/);
   assert.match(indexHtml, /id="btn-title-chapter6"/);
   assert.match(indexHtml, /id="btn-title-end6"/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v44/);
+  assert.match(swSrc, /silicon-genesis-v(?:44|45)/);
   assert.match(swSrc, /chapter6Stages\.js/);
   assert.match(swSrc, /scene_ark_network\.jpg/);
   assert.match(swSrc, /scene_ending_arkos\.jpg/);
-  assert.match(swSrc, /osHwRunner\.js\?v=44/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=44/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:44|45)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:44|45)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -3346,6 +3353,274 @@ test('v44 Chapter 6 Grand Finale: UNIX Environment ARK-OS — RAM_BANK, fork, wa
       /\?v=43\b|silicon-genesis-v43\b/.test(src),
       false,
       `Leftover v43 cache string found in ${relPath}`
+    );
+  }
+});
+
+test('v45 Universal Pin Navigation (48 Circuit Stages) & Stage 50-52 Starter Boards', () => {
+  const customChips = {};
+  provisionStandardChips(customChips, { includeChapter4Hardware: true, provisioned: false });
+
+  const assertNoRawMarkdown = (val, label) => {
+    if (typeof val === 'string') {
+      assert.equal(
+        val.includes('**') || val.includes('`'),
+        false,
+        `Raw Markdown found in ${label}: ${val.slice(0, 120)}`
+      );
+    } else if (Array.isArray(val)) {
+      val.forEach((item, i) => assertNoRawMarkdown(item, `${label}[${i}]`));
+    } else if (val && typeof val === 'object') {
+      for (const [k, v] of Object.entries(val)) {
+        assertNoRawMarkdown(v, `${label}.${k}`);
+      }
+    }
+  };
+
+  // 1. All 3 Starter Boards (stage_50, stage_51, stage_52)
+  const expectedStarterCoreCounts = [
+    ['stage_50', 18],
+    ['stage_51', 20],
+    ['stage_52', 20],
+  ];
+  for (const nonStarterId of ['stage_00', 'stage_49', 'stage_53']) {
+    assert.equal(hasStarterBoard(nonStarterId), false, `${nonStarterId} must not have a starter board`);
+    assert.equal(getStarterBoardMeta(nonStarterId), null, `${nonStarterId} meta must be null`);
+    assert.equal(buildStarterCircuit(nonStarterId), null, `${nonStarterId} starter circuit must be null`);
+  }
+
+  for (const [stageId, expectedCoreWires] of expectedStarterCoreCounts) {
+    const st = getStageById(stageId);
+    assert.ok(st, `Missing stage ${stageId}`);
+    assert.equal(hasStarterBoard(stageId), true, `${stageId} must expose a starter board`);
+
+    const meta = getStarterBoardMeta(stageId);
+    assert.ok(meta, `Missing starter board meta for ${stageId}`);
+    assert.equal(typeof meta.summary, 'string');
+    assert.ok(meta.summary.length > 0 && /[\u3040-\u30ff\u4e00-\u9faf]/.test(meta.summary), `${stageId} summary must be non-empty Japanese`);
+    assert.ok(Array.isArray(meta.foundationPoints) && meta.foundationPoints.length > 0, `${stageId} must have foundationPoints`);
+    assert.ok(Array.isArray(meta.coreGoalPoints) && meta.coreGoalPoints.length > 0, `${stageId} must have coreGoalPoints`);
+    assert.equal(meta.coreWireCount, expectedCoreWires, `${stageId} expected coreWireCount=${expectedCoreWires}`);
+    assert.equal(meta.foundationWireCount + meta.coreWireCount, meta.totalWireCount);
+    assertNoRawMarkdown(meta, `starterMeta.${stageId}`);
+
+    // Starter board alone MUST fail evaluateStage (players still build the core wires!)
+    let c = buildStarterCircuit(stageId);
+    assert.ok(c, `buildStarterCircuit(${stageId}) returned null`);
+    const initialEval = evaluateStage(st, c, customChips);
+    assert.equal(initialEval.passed, false, `${stageId} starter board must FAIL evaluateStage before core wiring`);
+
+    // Following computePinGuideStep completes in EXACT coreWireCount wire steps & passes evaluateStage 100%!
+    let wireSteps = 0;
+    let wid = 1000;
+    for (let guard = 0; guard <= expectedCoreWires + 2; guard++) {
+      const step = computePinGuideStep(st, c, customChips);
+      assert.equal(step.supported, true, `${stageId} step ${guard} must be supported`);
+      assertNoRawMarkdown(step.messageJa, `${stageId}.starterStep[${guard}].messageJa`);
+      assertNoRawMarkdown(step.detailJa, `${stageId}.starterStep[${guard}].detailJa`);
+      if (step.kind === 'complete') {
+        assert.equal(step.remainingWires, 0, `${stageId} complete must have remainingWires=0`);
+        assert.equal(step.doneWires, meta.totalWireCount, `${stageId} complete must match totalWireCount`);
+        break;
+      }
+      assert.equal(step.kind, 'wire', `${stageId} starter board step ${guard} must be wire, got ${step.kind}`);
+      assert.equal(step.replacesExistingWire, false, `${stageId} starter step ${guard} should not replace wires`);
+      c = connectWire(c, step.from, step.to, () => `sw_${stageId}_${wid++}`);
+      wireSteps += 1;
+    }
+    assert.equal(wireSteps, expectedCoreWires, `${stageId} must finish in exact ${expectedCoreWires} wire steps`);
+
+    const finalStep = computePinGuideStep(st, c, customChips);
+    assert.equal(finalStep.kind, 'complete');
+    assert.equal(finalStep.remainingWires, 0);
+
+    const finalEval = evaluateStage(st, c, customChips);
+    assert.equal(finalEval.passed, true, `${stageId} starter + pin guide failed evaluateStage: ${JSON.stringify(finalEval.results)}`);
+  }
+
+  // 2. Universal Pin Navigation across ALL 48/48 circuit stages (stage_00..stage_52)
+  const circuitStages = STAGES.filter((s) => s.mode !== 'physics');
+  assert.equal(circuitStages.length, 48, `Expected exactly 48 circuit stages, got ${circuitStages.length}`);
+  assert.equal(circuitStages[0].id, 'stage_00');
+  assert.equal(circuitStages[circuitStages.length - 1].id, 'stage_52');
+
+  // Non-circuit stages (including stage_53 assembly/OS) report hasPinGuide === false
+  assert.equal(hasPinGuide('stage_53'), false, 'stage_53 (assembly/OS) must not have circuit pin guide');
+  assert.equal(computePinGuideStep(getStageById('stage_53'), null, customChips).supported, false);
+  for (const nonCircuit of STAGES.filter((s) => s.mode === 'physics')) {
+    assert.equal(hasPinGuide(nonCircuit.id), false, `Non-circuit stage ${nonCircuit.id} must have hasPinGuide === false`);
+  }
+
+  for (const st of circuitStages) {
+    assert.equal(hasPinGuide(st.id), true, `Circuit stage ${st.id} must have hasPinGuide === true`);
+
+    let c = createEmptyCircuit(st.inputs, st.outputs, { busMode: Boolean(st.busMode) });
+    let nodeCounter = 0;
+    let wireCounter = 0;
+    let reachedComplete = false;
+
+    for (let iter = 0; iter < 500; iter++) {
+      const step = computePinGuideStep(st, c, customChips);
+      assert.equal(step.supported, true, `${st.id} step ${iter} must be supported`);
+      assertNoRawMarkdown(step.messageJa, `${st.id}[${iter}].messageJa`);
+      assertNoRawMarkdown(step.detailJa, `${st.id}[${iter}].detailJa`);
+
+      if (step.kind === 'complete') {
+        assert.equal(step.remainingWires, 0, `${st.id} complete must report remainingWires=0`);
+        assert.equal(step.doneWires, step.totalWires, `${st.id} complete must report doneWires=totalWires`);
+        assert.equal(step.placedNodes, step.totalNodes, `${st.id} complete must report placedNodes=totalNodes`);
+        reachedComplete = true;
+        break;
+      }
+      if (step.kind === 'place_node') {
+        c.nodes.push({
+          id: `p_${st.id}_${nodeCounter++}`,
+          type: step.chipType,
+          x: step.ghostPos.x,
+          y: step.ghostPos.y,
+        });
+      } else if (step.kind === 'wire') {
+        c = connectWire(c, step.from, step.to, () => `pw_${st.id}_${wireCounter++}`);
+      } else {
+        assert.fail(`Unexpected pin guide step kind '${step.kind}' on ${st.id}`);
+      }
+    }
+
+    assert.equal(reachedComplete, true, `${st.id} did not reach kind==='complete' within step budget`);
+    const evalRes = evaluateStage(st, c, customChips);
+    assert.equal(evalRes.passed, true, `${st.id} empty->pinGuide circuit failed evaluateStage: ${JSON.stringify(evalRes.results)}`);
+  }
+
+  // Also verify stage_11 converges cleanly starting from its default initialCircuit
+  {
+    const st11 = getStageById('stage_11');
+    let c11 = cloneCircuit(st11.initialCircuit);
+    let wid11 = 0;
+    let nid11 = 0;
+    for (let iter = 0; iter < 50; iter++) {
+      const step = computePinGuideStep(st11, c11, customChips);
+      if (step.kind === 'complete') break;
+      if (step.kind === 'place_node') {
+        c11.nodes.push({ id: `p11_${nid11++}`, type: step.chipType, x: step.ghostPos.x, y: step.ghostPos.y });
+      } else {
+        c11 = connectWire(c11, step.from, step.to, () => `w11_${wid11++}`);
+      }
+    }
+    assert.equal(computePinGuideStep(st11, c11, customChips).kind, 'complete');
+    assert.equal(evaluateStage(st11, c11, customChips).passed, true);
+  }
+
+  // 3. Commutative pin-swap tolerance (stage_02 NAND & stage_12 AND gates) + wrong-wire replacement check
+  {
+    // Stage 02: swap A/B on NAND -> reports complete with 0 nag!
+    const st02 = getStageById('stage_02');
+    const c02Swapped = buildBlueprintCircuit('stage_02');
+    for (const w of c02Swapped.wires) {
+      if (w.to.kind === 'node' && w.to.nodeId === 'n1') {
+        w.to.pin = 1 - w.to.pin;
+      }
+    }
+    const g02 = computePinGuideStep(st02, c02Swapped, customChips);
+    assert.equal(g02.kind, 'complete', 'stage_02 with swapped NAND A/B inputs must report complete');
+    assert.equal(g02.remainingWires, 0);
+    assertNoRawMarkdown(g02.messageJa, 'stage_02.swapped.messageJa');
+    assertNoRawMarkdown(g02.detailJa, 'stage_02.swapped.detailJa');
+
+    // Stage 02 partial swap: wiring A -> NAND.pin1 should ask for B -> NAND.pin0 without replacing
+    const c02Partial = buildCircuit(
+      st02,
+      [
+        { id: 'n1', type: 'NAND' },
+        { id: 'i1', type: 'NOT' },
+      ],
+      [[inp(0), np('n1', 1)]]
+    );
+    const g02Part = computePinGuideStep(st02, c02Partial, customChips);
+    assert.equal(g02Part.kind, 'wire');
+    assert.equal(g02Part.replacesExistingWire, false);
+    assert.deepEqual(g02Part.from, { kind: 'input', pin: 1 });
+    assert.deepEqual(g02Part.to, { kind: 'node', nodeId: 'n1', pin: 0 });
+
+    // Stage 02 wrong wire replacement check (replacesExistingWire === true & zero raw Markdown)
+    const c02Wrong = buildCircuit(
+      st02,
+      [
+        { id: 'n1', type: 'NAND' },
+        { id: 'i1', type: 'NOT' },
+      ],
+      [
+        [inp(0), np('n1', 0)],
+        [inp(1), np('n1', 1)],
+        [np('n1', 0), np('i1', 0)],
+        [inp(0), out(0)], // wrong wire to OUT
+      ]
+    );
+    const g02Wrong = computePinGuideStep(st02, c02Wrong, customChips);
+    assert.equal(g02Wrong.kind, 'wire');
+    assert.equal(g02Wrong.replacesExistingWire, true);
+    assertNoRawMarkdown(g02Wrong.messageJa, 'stage_02.replace.messageJa');
+    assertNoRawMarkdown(g02Wrong.detailJa, 'stage_02.replace.detailJa');
+
+    // Stage 12: swap A/B on BOTH AND gates (as & ar) -> reports complete with 0 nag!
+    const st12 = getStageById('stage_12');
+    const c12Swapped = buildBlueprintCircuit('stage_12');
+    for (const w of c12Swapped.wires) {
+      if (w.to.kind === 'node' && (w.to.nodeId === 'as' || w.to.nodeId === 'ar')) {
+        w.to.pin = 1 - w.to.pin;
+      }
+    }
+    const g12 = computePinGuideStep(st12, c12Swapped, customChips);
+    assert.equal(g12.kind, 'complete', 'stage_12 with swapped AND A/B inputs must report complete');
+    assert.equal(g12.remainingWires, 0);
+  }
+
+  // 4. UI hooks, sw.js v45 assets & ZERO leftover v=44 / silicon-genesis-v44 across codebase
+  const modalsSrc = readFileSync(new URL('../src/ui/modals.js', import.meta.url), 'utf8');
+  assert.match(modalsSrc, /btn-hint-pin-guide/);
+  assert.match(modalsSrc, /btn-hint-load-starter/);
+  assert.match(modalsSrc, /btn-hint-starter-guide/);
+  assert.match(modalsSrc, /\bhasPinGuide\b/);
+  assert.match(modalsSrc, /\bhasStarterBoard\b/);
+  assert.match(modalsSrc, /\bgetStarterBoardMeta\b/);
+
+  const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(indexHtml, /id="pin-guide-bar"/);
+  assert.match(indexHtml, /styles\/main\.css\?v=45/);
+  assert.match(indexHtml, /src\/main\.js\?v=45/);
+
+  const canvasSrc = readFileSync(new URL('../src/ui/workbenchCanvas.js', import.meta.url), 'utf8');
+  assert.match(canvasSrc, /\bsetPinGuide\s*\(/);
+
+  const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.match(swSrc, /silicon-genesis-v45/);
+  assert.match(swSrc, /pinGuide\.js/);
+  assert.match(swSrc, /pinGuide\.js\?v=45/);
+  assert.match(swSrc, /blueprints\.js\?v=45/);
+
+  const collectFiles = (dirUrl, prefix) => {
+    const out = [];
+    for (const ent of readdirSync(dirUrl, { withFileTypes: true })) {
+      const rel = `${prefix}/${ent.name}`;
+      if (ent.isDirectory()) {
+        out.push(...collectFiles(new URL(`${ent.name}/`, dirUrl), rel));
+      } else if (ent.name.endsWith('.js') || ent.name.endsWith('.css')) {
+        out.push(rel);
+      }
+    }
+    return out;
+  };
+  const checkedPaths = [
+    'index.html',
+    'sw.js',
+    ...collectFiles(new URL('../src/', import.meta.url), 'src'),
+    ...collectFiles(new URL('../styles/', import.meta.url), 'styles'),
+  ];
+  for (const relPath of checkedPaths) {
+    const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
+    assert.equal(
+      /\?v=44\b|silicon-genesis-v44\b/.test(src),
+      false,
+      `Leftover v44 cache string found in ${relPath}`
     );
   }
 });
