@@ -4,8 +4,8 @@
  * Campaign Map, CS History Codex, and Custom Chip Internal Schematic Inspector.
  */
 
-import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=45';
-import { CODEX_ENTRIES } from '../data/codex.js?v=45';
+import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=46';
+import { CODEX_ENTRIES } from '../data/codex.js?v=46';
 import {
   ARK4_ISA_TABLE,
   ARK8_ISA_TABLE,
@@ -14,7 +14,7 @@ import {
   stageUsesIsaTable,
   stageUsesArk8IsaTable,
   stageUsesArk8OsIsaTable,
-} from '../data/symbolReference.js?v=45';
+} from '../data/symbolReference.js?v=46';
 import {
   GLOSSARY_TERMS,
   MODULE_ENCYCLOPEDIA_IDS,
@@ -23,11 +23,11 @@ import {
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=45';
+} from '../data/glossary.js?v=46';
 import { PRIMITIVE_CHIPS, getChipDef, computeCircuitMetrics, parsePinSpec } from '../engine/circuit.js';
-import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=45';
-import { hasPinGuide } from '../engine/pinGuide.js?v=45';
-import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=45';
+import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=46';
+import { hasPinGuide } from '../engine/pinGuide.js?v=46';
+import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=46';
 import {
   isStageUnlocked,
   isChapter1Cleared,
@@ -41,11 +41,11 @@ import {
   isChapter5Cleared,
   isChapter6Unlocked,
   isChapter6Cleared,
-} from '../state/storage.js?v=45';
-import { sound } from '../audio/sound.js?v=45';
-import { StoryDiagramGroup } from './storyDiagram.js?v=45';
-import { glossaryPopover } from './glossaryPopover.js?v=45';
-import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=45';
+} from '../state/storage.js?v=46';
+import { sound } from '../audio/sound.js?v=46';
+import { StoryDiagramGroup } from './storyDiagram.js?v=46';
+import { glossaryPopover } from './glossaryPopover.js?v=46';
+import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=46';
 
 function resolveSiliconStats(defOrMetrics, circuit = null, customChips = {}) {
   const calc = circuit ? computeCircuitMetrics(circuit, customChips) : null;
@@ -160,6 +160,7 @@ export class ModalManager {
     this.diagramGroup.unmountAll();
     this.titleEl.textContent = title;
     this.bodyEl.innerHTML = bodyHtml;
+    this.bodyEl.scrollTop = 0;
     this.footerEl.innerHTML = footerHtml;
     this.backdrop.classList.remove('hidden');
   }
@@ -1041,7 +1042,7 @@ export class ModalManager {
   }
 
   // ===========================================================================
-  // 5. CAMPAIGN STAGE MAP & SAVE MANAGEMENT MODAL
+  // 5. CAMPAIGN STAGE MAP & SAVE MANAGEMENT MODAL (CHAPTER-FILTERED DIRECTORY)
   // ===========================================================================
   openMap(
     save,
@@ -1059,102 +1060,35 @@ export class ModalManager {
       onResetSave,
     }
   ) {
-    const ch2Open = isChapter2Unlocked(save);
-    const ch3Open = isChapter3Unlocked(save);
-    const ch4Open = isChapter4Unlocked(save);
-    const ch5Open = isChapter5Unlocked(save);
-    const ch6Open = isChapter6Unlocked(save);
-    const actsHtml = ACTS.map((act) => {
-      const stagesInAct = STAGES.filter((s) => s.act === act.id);
-      const chapterBannerHtml =
-        act.id === 6
-          ? `<div id="map-ch2-anchor" class="map-chapter-banner ${ch2Open ? '' : 'locked'}">
-              <span>${ch2Open ? '☀' : '🔒'} 第二章：青空への帰還（ノイマン型計算機＆アセンブリ編）</span>
-              <span class="mono" style="font-size:11px;opacity:0.9;">${ch2Open ? 'STAGE 18〜26' : '第一章クリアで解放'}</span>
-            </div>`
-          : act.id === 8
-            ? `<div id="map-ch3-anchor" class="map-chapter-banner ch3 ${ch3Open ? '' : 'locked'}">
-                <span>${ch3Open ? '📡' : '🔒'} 第三章：記憶の大地（SRAM・8ビット汎用計算機編）</span>
-                <span class="mono" style="font-size:11px;opacity:0.9;">${ch3Open ? 'STAGE 27〜42' : '第二章クリアで解放'}</span>
-              </div>`
-            : act.id === 10
-              ? `<div id="map-ch4-anchor" class="map-chapter-banner ch4 ${ch4Open ? '' : 'locked'}">
-                  <span>${ch4Open ? '🖥️' : '🔒'} 第四章：OS対応PCハード完結（統一RAM・MMIO・MMU・特権保護編）</span>
-                  <span class="mono" style="font-size:11px;opacity:0.9;">${ch4Open ? 'STAGE 43〜54' : '第三章クリアで解放'}</span>
-                </div>`
-              : act.id === 12
-                ? `<div id="map-ch5-anchor" class="map-chapter-banner ch5 ${ch5Open ? '' : 'locked'}">
-                    <span>${ch5Open ? '⚡' : '🔒'} 第五章：OSカーネル中核（ACT XII 起動とメモリ管理 ／ ACT XIII マルチタスク＆隔離編）</span>
-                    <span class="mono" style="font-size:11px;opacity:0.9;">${ch5Open ? 'STAGE 55〜62' : '第四章クリアで解放'}</span>
-                  </div>`
-                : act.id === 14
-                  ? `<div id="map-ch6-anchor" class="map-chapter-banner ch6 ${ch6Open ? '' : 'locked'}">
-                      <span>${ch6Open ? '🐚' : '🔒'} 第六章：UNIX環境 ARK-OS（最終章・ACT XIV プロセスモデル ／ ACT XV FS＆arksh）</span>
-                      <span class="mono" style="font-size:11px;opacity:0.9;">${ch6Open ? 'STAGE 63〜68' : '第五章クリアで解放'}</span>
-                    </div>`
-                  : '';
-      const cards = stagesInAct
-        .map((st) => {
-          const unlocked = isStageUnlocked(save, st.id);
-          const cleared = save.clearedStages.includes(st.id);
-          const active = st.id === currentStageId;
-          const nandBest = save.bestNandCounts[st.id];
-          const chipObj = st.rewardChip?.id ? save.customChips?.[st.rewardChip.id] : null;
-          const isProvisioned = Boolean(!cleared && chipObj?.provisioned);
-          return `
-            <button
-              class="map-stage-btn ${cleared ? 'cleared' : isProvisioned ? 'provisioned' : ''} ${active ? 'active' : ''} ${!unlocked ? 'locked' : ''}"
-              data-stage-id="${st.id}"
-              ${!unlocked ? 'disabled' : ''}
-            >
-              <span class="map-code">${st.code}</span>
-              <span class="map-info">
-                <span class="map-name">${esc(cleared ? st.revealedTitle : st.title)}</span>
-                <span class="map-sub">
-                  ${
-                    cleared
-                      ? st.id === 'stage_00a'
-                        ? `✔ 自作クリア済 [じゃぐち / MOSFET]`
-                        : st.id === 'stage_00b'
-                          ? `✔ 自作クリア済 [はいすい / プルアップ抵抗]`
-                          : st.id === 'stage_00'
-                            ? `✔ 自作原板登録済 [NAND] · 物理スイッチ`
-                            : st.kind === 'ark8_os_program'
-                              ? st.chapter === 6
-                                ? `✔ UNIX環境稼働済 [${st.rewardChip?.name || 'ARK-OS'}] · 2バンク実機`
-                                : st.chapter === 5
-                                  ? `✔ カーネル中核稼働済 [${st.rewardChip?.name || 'KERNEL'}] · ARK8_OS_HW実機`
-                                  : `✔ OS対応16命令稼働済 [${st.rewardChip?.name || 'ARK8_OS'}] · CRT/MMU実機`
-                              : st.kind === 'ark8_program'
-                                ? `✔ 16bitプログラム稼働済 [${st.rewardChip?.name || 'ARK8'}] · SRAM実機`
-                                : st.kind === 'assembly_program'
-                                  ? `✔ プログラム稼働済 [${st.rewardChip?.name || 'ASM'}] · ROM制御`
-                                  : `✔ 自作チップ登録済 [${st.rewardChip?.name || st.code}] · ${(nandBest ?? chipObj?.nandCount ?? '?').toLocaleString()} NAND`
-                      : isProvisioned
-                        ? `📦 支給品 [${st.rewardChip?.name}] で稼働中 · 利用可能（自作に挑戦できます）`
-                        : unlocked
-                          ? '▶ 利用可能（挑戦可能）'
-                          : '🔒 前のステージをクリアで解放'
-                  }
-                </span>
-              </span>
-            </button>
-          `;
-        })
-        .join('');
+    const chOpenMap = {
+      1: true,
+      2: isChapter2Unlocked(save),
+      3: isChapter3Unlocked(save),
+      4: isChapter4Unlocked(save),
+      5: isChapter5Unlocked(save),
+      6: isChapter6Unlocked(save),
+    };
+    const clearedSet = new Set(save.clearedStages || []);
 
-      return `
-        ${chapterBannerHtml}
-        <div class="map-act-group">
-          <div class="map-act-header" style="border-left-color:${act.color}">
-            <span class="map-act-roman" style="color:${act.color}">${act.roman}</span>
-            <span class="map-act-title">${esc(act.title)}</span>
-            <span class="map-act-sub">${esc(act.subtitle)}</span>
-          </div>
-          <div class="map-stage-list">${cards}</div>
-        </div>
-      `;
-    }).join('');
+    const mapChapters = [
+      { id: 1, short: '第1章', range: '00〜17', title: '第一章：地下シェルターと論理回路', color: '#ffbe6b', actIds: [0, 1, 2, 3, 4, 5], btnId: 'btn-map-jump-ch1', cls: '' },
+      { id: 2, short: '第2章', range: '18〜26', title: '第二章：青空への帰還（ノイマン型＆ASM）', color: '#56ccf2', actIds: [6, 7], btnId: 'btn-map-jump-ch2', cls: 'ch2' },
+      { id: 3, short: '第3章', range: '27〜42', title: '第三章：記憶の大地（SRAM・8bit汎用機）', color: '#52e3b6', actIds: [8, 9], btnId: 'btn-map-jump-ch3', cls: 'ch3' },
+      { id: 4, short: '第4章', range: '43〜54', title: '第四章：OS対応PCハード完結', color: '#ff8cb0', actIds: [10, 11], btnId: 'btn-map-jump-ch4', cls: 'ch4' },
+      { id: 5, short: '第5章', range: '55〜62', title: '第五章：OSカーネル中核', color: '#ff9f5a', actIds: [12, 13], btnId: 'btn-map-jump-ch5', cls: 'ch5' },
+      { id: 6, short: '第6章', range: '63〜68', title: '第六章：UNIX環境 ARK-OS（最終章）', color: '#ffd166', actIds: [14, 15], btnId: 'btn-map-jump-ch6', cls: 'ch6' },
+    ];
+
+    const getStageChapter = (st) => {
+      if (!st) return 1;
+      if (st.chapter) return st.chapter;
+      const found = mapChapters.find((c) => c.actIds.includes(st.act));
+      return found ? found.id : 1;
+    };
+
+    const currentStageObj = STAGES.find((s) => s.id === currentStageId) || null;
+    const currentChapter = currentStageObj ? getStageChapter(currentStageObj) : 'all';
+    let selectedChapter = currentChapter;
 
     const sandboxUnlocked = isStageUnlocked(save, 'sandbox');
     const ch1Ended = isChapter1Cleared(save);
@@ -1166,8 +1100,40 @@ export class ModalManager {
     const clearedTotal = save.clearedStages.length;
     const progressPct = Math.round((clearedTotal / Math.max(1, STAGES.length)) * 100);
 
+    const endingsHtml = [
+      ch1Ended ? `<button type="button" class="map-ed-pill ed1" id="btn-map-end1">🎬 第1章ED</button>` : '',
+      ch2Ended ? `<button type="button" class="map-ed-pill ed2" id="btn-map-end2">☀ 第2章ED</button>` : '',
+      ch3Ended ? `<button type="button" class="map-ed-pill ed3" id="btn-map-end3">📡 第3章ED</button>` : '',
+      ch4Ended ? `<button type="button" class="map-ed-pill ed4" id="btn-map-end4">🖥 第4章ED</button>` : '',
+      ch5Ended ? `<button type="button" class="map-ed-pill ed5" id="btn-map-end5">⚡ 第5章ED</button>` : '',
+      ch6Ended ? `<button type="button" class="map-ed-pill ed6" id="btn-map-end6">🏆 最終章ED</button>` : '',
+    ]
+      .filter(Boolean)
+      .join('');
+
+    const chapterPillsHtml = mapChapters
+      .map((ch) => {
+        const chStages = STAGES.filter((s) => ch.actIds.includes(s.act));
+        const chCleared = chStages.filter((s) => clearedSet.has(s.id)).length;
+        const unlocked = chOpenMap[ch.id];
+        return `
+          <button
+            type="button"
+            class="cdx-ch-pill map-ch-filter-btn ${ch.cls} ${selectedChapter === ch.id ? 'active' : ''} ${!unlocked ? 'is-locked' : ''}"
+            id="${ch.btnId}"
+            data-map-ch="${ch.id}"
+            style="--ch-accent:${ch.color}"
+          >
+            <span class="cdx-ch-dot"></span>
+            <span>${ch.short}</span>
+            <span class="cdx-ch-cnt">${chCleared}/${chStages.length}</span>
+          </button>
+        `;
+      })
+      .join('');
+
     this.open({
-      title: `ミッションマップ（進捗 ${clearedTotal} / ${STAGES.length}）`,
+      title: `ミッションマップ（${clearedTotal} / ${STAGES.length}）`,
       bodyHtml: `
         <div class="map-progress-wrap">
           <div class="map-progress-meta">
@@ -1177,32 +1143,40 @@ export class ModalManager {
           <div class="map-progress-track"><div class="map-progress-fill" style="width:${progressPct}%"></div></div>
         </div>
 
-        <div class="map-quick-grid">
+        <div class="map-quick-row">
           <button type="button" class="map-quick-btn" id="btn-map-home">🏠 タイトル</button>
           <button type="button" class="map-quick-btn" id="btn-map-prologue">🎬 プロローグ</button>
           <button type="button" class="map-quick-btn lab ${currentStageId === 'sandbox' ? 'active' : ''} ${!sandboxUnlocked ? 'locked' : ''}" data-stage-id="sandbox" ${!sandboxUnlocked ? 'disabled' : ''}>
-            ${sandboxUnlocked ? '🧪 自由実験室' : '🔒 自由実験室 (01後)'}
+            ${sandboxUnlocked ? '🧪 自由実験室' : '🔒 自由実験室'}
           </button>
-          ${ch1Ended ? `<button type="button" class="map-quick-btn ed1" id="btn-map-end1">🎬 第一章ED</button>` : ''}
-          ${ch2Ended ? `<button type="button" class="map-quick-btn ed2" id="btn-map-end2">☀ 第二章ED</button>` : ''}
-          ${ch3Ended ? `<button type="button" class="map-quick-btn ed3" id="btn-map-end3">📡 第三章ED</button>` : ''}
-          ${ch4Ended ? `<button type="button" class="map-quick-btn ed4" id="btn-map-end4">🖥️ 第四章ED</button>` : ''}
-          ${ch5Ended ? `<button type="button" class="map-quick-btn ed5" id="btn-map-end5">⚡ 第五章ED</button>` : ''}
-          ${ch6Ended ? `<button type="button" class="map-quick-btn ed6" id="btn-map-end6">🏆 最終章ED</button>` : ''}
         </div>
 
-        <div class="map-jump-strip">
-          <button type="button" class="map-jump-pill" id="btn-map-jump-cur">📍 現在</button>
-          <button type="button" class="map-jump-pill" id="btn-map-jump-ch1">第一章 (00〜17)</button>
-          <button type="button" class="map-jump-pill ch2" id="btn-map-jump-ch2">☀ 第二章 (18〜26)</button>
-          <button type="button" class="map-jump-pill ch3" id="btn-map-jump-ch3">📡 第三章 (27〜42)</button>
-          <button type="button" class="map-jump-pill ch4" id="btn-map-jump-ch4">🖥️ 第四章 (43〜54)</button>
-          <button type="button" class="map-jump-pill ch5" id="btn-map-jump-ch5">⚡ 第五章 (55〜62)</button>
-          <button type="button" class="map-jump-pill ch6" id="btn-map-jump-ch6">🐚 第六章 (63〜68)</button>
+        ${
+          endingsHtml
+            ? `
+              <div class="map-ed-strip" aria-label="エンディング回想">
+                <span class="map-ed-label">回想</span>
+                ${endingsHtml}
+              </div>
+            `
+            : ''
+        }
+
+        <div class="cdx-chapter-rail map-chapter-rail" role="tablist" aria-label="章フィルタ">
+          ${
+            currentStageObj
+              ? `<button type="button" class="cdx-ch-pill map-cur-pill" id="btn-map-jump-cur">📍 現在</button>`
+              : ''
+          }
+          <button type="button" class="cdx-ch-pill map-ch-filter-btn ${selectedChapter === 'all' ? 'active' : ''}" data-map-ch="all">
+            <span>すべて</span>
+            <span class="cdx-ch-cnt">${clearedTotal}/${STAGES.length}</span>
+          </button>
+          ${chapterPillsHtml}
         </div>
 
-        <div id="map-ch1-anchor"></div>
-        ${actsHtml}
+        <div id="map-stages-host" class="map-stages-host"></div>
+
         <div class="danger-zone">
           <button class="btn btn-danger-outline" id="btn-reset-save">セーブデータを初期化</button>
         </div>
@@ -1210,42 +1184,166 @@ export class ModalManager {
       footerHtml: `<button class="btn btn-ghost" data-close-modal>閉じる</button>`,
     });
 
-    this.bodyEl.querySelector('#btn-map-jump-cur')?.addEventListener('click', () => {
-      sound.playSwitch(true);
-      this.bodyEl.querySelector('.map-stage-btn.active')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
-    this.bodyEl.querySelector('#btn-map-jump-ch1')?.addEventListener('click', () => {
-      sound.playSwitch(true);
-      this.bodyEl.querySelector('#map-ch1-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-    this.bodyEl.querySelector('#btn-map-jump-ch2')?.addEventListener('click', () => {
-      sound.playSwitch(true);
-      this.bodyEl.querySelector('#map-ch2-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-    this.bodyEl.querySelector('#btn-map-jump-ch3')?.addEventListener('click', () => {
-      sound.playSwitch(true);
-      this.bodyEl.querySelector('#map-ch3-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-    this.bodyEl.querySelector('#btn-map-jump-ch4')?.addEventListener('click', () => {
-      sound.playSwitch(true);
-      this.bodyEl.querySelector('#map-ch4-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-    this.bodyEl.querySelector('#btn-map-jump-ch5')?.addEventListener('click', () => {
-      sound.playSwitch(true);
-      this.bodyEl.querySelector('#map-ch5-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-    this.bodyEl.querySelector('#btn-map-jump-ch6')?.addEventListener('click', () => {
-      sound.playSwitch(true);
-      this.bodyEl.querySelector('#map-ch6-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const stagesHost = this.bodyEl.querySelector('#map-stages-host');
+
+    const renderMapStages = ({ scrollToActive = false } = {}) => {
+      const visibleChapters =
+        selectedChapter === 'all' ? mapChapters : mapChapters.filter((c) => c.id === selectedChapter);
+
+      const html = visibleChapters
+        .map((ch) => {
+          const chOpen = chOpenMap[ch.id];
+          const chStages = STAGES.filter((s) => ch.actIds.includes(s.act));
+          const chCleared = chStages.filter((s) => clearedSet.has(s.id)).length;
+          const bannerHtml = `
+            <div id="map-ch${ch.id}-anchor" class="map-dir-ch-banner ${chOpen ? '' : 'locked'}" style="--ch-accent:${ch.color}">
+              <span class="map-dir-ch-title">${chOpen ? '' : '🔒 '}${esc(ch.title)}</span>
+              <span class="cdx-metric-pill">${chCleared}/${chStages.length}</span>
+            </div>
+          `;
+
+          const actsHtml = ch.actIds
+            .map((actId) => {
+              const act = ACTS.find((a) => a.id === actId);
+              if (!act) return '';
+              const stagesInAct = STAGES.filter((s) => s.act === act.id);
+              const cards = stagesInAct
+                .map((st) => {
+                  const unlocked = isStageUnlocked(save, st.id);
+                  const cleared = clearedSet.has(st.id);
+                  const active = st.id === currentStageId;
+                  const nandBest = save.bestNandCounts[st.id];
+                  const chipObj = st.rewardChip?.id ? save.customChips?.[st.rewardChip.id] : null;
+                  const isProvisioned = Boolean(!cleared && chipObj?.provisioned);
+
+                  const rightMetric = cleared
+                    ? st.id === 'stage_00a' || st.id === 'stage_00b' || st.id === 'stage_00'
+                      ? '物理'
+                      : st.kind === 'ark8_os_program' || st.kind === 'ark8_program' || st.kind === 'assembly_program'
+                        ? '稼働済'
+                        : `${(nandBest ?? chipObj?.nandCount ?? '?').toLocaleString()} N`
+                    : isProvisioned
+                      ? '支給品'
+                      : unlocked
+                        ? '挑戦可'
+                        : '🔒';
+
+                  const subText = cleared
+                    ? st.id === 'stage_00a'
+                      ? '自作クリア済 · じゃぐち / MOSFET'
+                      : st.id === 'stage_00b'
+                        ? '自作クリア済 · はいすい / プルアップ抵抗'
+                        : st.id === 'stage_00'
+                          ? '自作原板登録済 · NAND 物理スイッチ'
+                          : st.kind === 'ark8_os_program'
+                            ? st.chapter === 6
+                              ? `UNIX環境稼働済 · ${st.rewardChip?.name || 'ARK-OS'}`
+                              : st.chapter === 5
+                                ? `カーネル稼働済 · ${st.rewardChip?.name || 'KERNEL'}`
+                                : `OS対応16命令稼働済 · ${st.rewardChip?.name || 'ARK8_OS'}`
+                            : st.kind === 'ark8_program'
+                              ? `16bitプログラム稼働済 · ${st.rewardChip?.name || 'ARK8'}`
+                              : st.kind === 'assembly_program'
+                                ? `ROMプログラム稼働済 · ${st.rewardChip?.name || 'ASM'}`
+                                : `自作チップ登録済 · ${st.rewardChip?.name || st.code}`
+                    : isProvisioned
+                      ? `支給品 [${st.rewardChip?.name}] で稼働中（自作可）`
+                      : unlocked
+                        ? 'タップして挑戦'
+                        : '前のステージをクリアで解放';
+
+                  return `
+                    <button
+                      type="button"
+                      class="map-stage-btn ${cleared ? 'cleared' : isProvisioned ? 'provisioned' : ''} ${active ? 'active' : ''} ${!unlocked ? 'locked' : ''}"
+                      data-stage-id="${st.id}"
+                      ${!unlocked ? 'disabled' : ''}
+                    >
+                      <span class="map-code">${st.code}</span>
+                      <span class="map-info">
+                        <span class="map-name">${esc(cleared ? st.revealedTitle : st.title)}</span>
+                        <span class="map-sub">${esc(subText)}</span>
+                      </span>
+                      <span class="map-row-right">
+                        <span class="cdx-metric-pill ${cleared ? 'is-ok' : isProvisioned ? 'is-prov' : ''}">${esc(rightMetric)}</span>
+                        ${unlocked ? '<span class="cdx-chevron">›</span>' : ''}
+                      </span>
+                    </button>
+                  `;
+                })
+                .join('');
+
+              return `
+                <div class="map-act-group">
+                  <div class="map-act-header" style="border-left-color:${act.color}">
+                    <span class="map-act-roman" style="color:${act.color}">${act.roman}</span>
+                    <span class="map-act-title">${esc(act.title)}</span>
+                    <span class="map-act-sub">${esc(act.subtitle)}</span>
+                  </div>
+                  <div class="map-stage-list">${cards}</div>
+                </div>
+              `;
+            })
+            .join('');
+
+          return `${bannerHtml}${actsHtml}`;
+        })
+        .join('');
+
+      stagesHost.innerHTML = html;
+
+      // Update active pill highlight
+      this.bodyEl.querySelectorAll('.map-ch-filter-btn').forEach((btn) => {
+        const val = btn.dataset.mapCh === 'all' ? 'all' : Number(btn.dataset.mapCh);
+        btn.classList.toggle('active', val === selectedChapter);
+      });
+
+      // Bind stage buttons inside host
+      stagesHost.querySelectorAll('[data-stage-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sid = btn.dataset.stageId;
+          this.close();
+          onSelectStage(sid);
+        });
+      });
+
+      if (scrollToActive) {
+        requestAnimationFrame(() => {
+          stagesHost.querySelector('.map-stage-btn.active')?.scrollIntoView({ behavior: 'auto', block: 'center' });
+        });
+      }
+    };
+
+    renderMapStages({ scrollToActive: true });
+
+    // Bind Chapter filter pills
+    this.bodyEl.querySelectorAll('.map-ch-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const raw = btn.dataset.mapCh;
+        const next = raw === 'all' ? 'all' : Number(raw);
+        if (next === selectedChapter) return;
+        sound.playSwitch(true);
+        selectedChapter = next;
+        renderMapStages({ scrollToActive: false });
+      });
     });
 
-    // Auto-scroll to current active stage when player is deeper in the campaign!
-    const activeStageIdx = STAGES.findIndex((s) => s.id === currentStageId);
-    if (activeStageIdx >= 4) {
+    this.bodyEl.querySelector('#btn-map-jump-cur')?.addEventListener('click', () => {
+      sound.playSwitch(true);
+      if (currentStageObj) {
+        selectedChapter = getStageChapter(currentStageObj);
+        renderMapStages({ scrollToActive: false });
+      }
       requestAnimationFrame(() => {
-        this.bodyEl.querySelector('.map-stage-btn.active')?.scrollIntoView({ behavior: 'auto', block: 'center' });
+        stagesHost.querySelector('.map-stage-btn.active')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       });
-    }
+    });
+
+    // Bind Sandbox button in quick row
+    this.bodyEl.querySelector('.map-quick-row [data-stage-id="sandbox"]')?.addEventListener('click', () => {
+      this.close();
+      onSelectStage('sandbox');
+    });
 
     this.bodyEl.querySelector('#btn-map-home')?.addEventListener('click', () => {
       this.close();
@@ -1261,38 +1359,25 @@ export class ModalManager {
       this.close();
       onReplayEnding1?.();
     });
-
     this.bodyEl.querySelector('#btn-map-end2')?.addEventListener('click', () => {
       this.close();
       onReplayEnding2?.();
     });
-
     this.bodyEl.querySelector('#btn-map-end3')?.addEventListener('click', () => {
       this.close();
       onReplayEnding3?.();
     });
-
     this.bodyEl.querySelector('#btn-map-end4')?.addEventListener('click', () => {
       this.close();
       onReplayEnding4?.();
     });
-
     this.bodyEl.querySelector('#btn-map-end5')?.addEventListener('click', () => {
       this.close();
       onReplayEnding5?.();
     });
-
     this.bodyEl.querySelector('#btn-map-end6')?.addEventListener('click', () => {
       this.close();
       onReplayEnding6?.();
-    });
-
-    this.bodyEl.querySelectorAll('[data-stage-id]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const sid = btn.dataset.stageId;
-        this.close();
-        onSelectStage(sid);
-      });
     });
 
     this.bodyEl.querySelector('#btn-reset-save')?.addEventListener('click', () => {
@@ -1311,7 +1396,7 @@ export class ModalManager {
   }
 
   // ===========================================================================
-  // 6. 2-TAB ENCYCLOPEDIA: HIERARCHICAL MODULE PULL-DOWNS & CS HISTORY CODEX
+  // 6. ARCHIVE & ENCYCLOPEDIA: DIRECTORY LIST + FOCUSED DETAIL READER
   // ===========================================================================
   openCodex(
     saveOrUnlockedIds = [],
@@ -1350,598 +1435,873 @@ export class ModalManager {
     const unlockedModules = moduleEntries.filter((m) => isModuleUnlocked(m));
     const unlockedModuleCount = unlockedModules.length;
 
+    const ARCHIVE_CHAPTERS = [
+      {
+        id: 1,
+        short: '第1章',
+        title: '第一章：物理〜4bit CPU',
+        color: '#ffbe6b',
+        actIds: [0, 1, 2, 3, 4, 5],
+        actLabels: ['PROLOGUE', 'ACT 0', 'ACT I', 'ACT II', 'ACT III', 'ACT IV', 'ACT V'],
+      },
+      {
+        id: 2,
+        short: '第2章',
+        title: '第二章：青空とASM',
+        color: '#56ccf2',
+        actIds: [6, 7],
+        actLabels: ['ACT VI', 'ACT VII'],
+      },
+      {
+        id: 3,
+        short: '第3章',
+        title: '第三章：SRAM・8bit汎用機',
+        color: '#52e3b6',
+        actIds: [8, 9],
+        actLabels: ['ACT VIII', 'ACT IX'],
+      },
+      {
+        id: 4,
+        short: '第4章',
+        title: '第四章：OS対応PCハード',
+        color: '#ff8cb0',
+        actIds: [10, 11],
+        actLabels: ['ACT X', 'ACT XI'],
+      },
+      {
+        id: 5,
+        short: '第5章',
+        title: '第五章：OSカーネル中核',
+        color: '#ff9f5a',
+        actIds: [12, 13],
+        actLabels: ['ACT XII', 'ACT XIII'],
+      },
+      {
+        id: 6,
+        short: '第6章',
+        title: '第六章：UNIX / ARK-OS',
+        color: '#ffd166',
+        actIds: [14, 15],
+        actLabels: ['ACT XIV', 'ACT XV'],
+      },
+    ];
+
+    const getChapterForActId = (actId) =>
+      ARCHIVE_CHAPTERS.find((c) => c.actIds.includes(actId ?? 0)) || ARCHIVE_CHAPTERS[0];
+    const getChapterForHistoryAct = (actLabel) =>
+      ARCHIVE_CHAPTERS.find((c) => c.actLabels.includes(actLabel)) || ARCHIVE_CHAPTERS[0];
+    const getActObj = (actId) => ACTS.find((a) => a.id === (actId ?? 0)) || ACTS[0];
+
+    const canExportSilicon = Boolean(
+      isChapter1Cleared(save) ||
+        isChapter4Cleared(save) ||
+        clearedSet.has('stage_21') ||
+        clearedSet.has('stage_40') ||
+        clearedSet.has('stage_52') ||
+        clearedSet.has('stage_62') ||
+        clearedSet.has('stage_68') ||
+        customChips?.ARK4_CORE ||
+        customChips?.ARK4_SYS ||
+        customChips?.ARK8_SYS ||
+        customChips?.ARK8_OS_HW
+    );
+
+    // Determine initial tab & whether to launch directly into Detail Reader
     let activeTab = initialTab || (highlightIds.length > 0 || initialCodexId ? 'history' : 'modules');
-
-    // Unified cross-tab navigation history stack: Array<{ tab: 'modules'|'history', id: string, label: string }>
-    const navHistory = [];
-
-    // Hierarchical pull-down expansion state for Module Encyclopedia (Level 1: Acts, Level 2: Modules)
-    const expandedActs = new Set();
-    const expandedModules = new Set();
+    let view = 'list';
+    let selectedId = null;
+    let selectedChapter = 'all';
+    let searchQuery = '';
+    let unlockedOnly = false;
+    let savedListScrollTop = 0;
 
     if (initialModuleId) {
       const initMod = getGlossaryTerm(initialModuleId);
       if (initMod && isModuleUnlocked(initMod)) {
-        expandedActs.add(initMod.act ?? 0);
-        expandedModules.add(initMod.id);
+        activeTab = 'modules';
+        view = 'detail';
+        selectedId = initMod.id;
+      }
+    } else if (initialCodexId && unlockedSet.has(initialCodexId)) {
+      activeTab = 'history';
+      view = 'detail';
+      selectedId = initialCodexId;
+    } else if (highlightIds.length > 0) {
+      const firstHit = highlightIds.find((hid) => unlockedSet.has(hid));
+      if (firstHit) {
+        activeTab = 'history';
+        view = 'detail';
+        selectedId = firstHit;
       }
     }
-    if (expandedActs.size === 0) {
-      if (unlockedModules.length > 0) {
-        const latestMod = unlockedModules[unlockedModules.length - 1];
-        expandedActs.add(latestMod.act ?? 0);
-        expandedModules.add(latestMod.id);
-      } else {
-        expandedActs.add(0);
+
+    // Unified cross-tab navigation history stack: Array<{ tab: 'modules'|'history', id: string, label: string }>
+    const navHistory = [];
+
+    const normalizeQuery = (q) => String(q || '').trim().toLowerCase();
+
+    const matchesModule = (term, q) => {
+      if (!q) return true;
+      const act = getActObj(term.act);
+      const hay = [
+        term.id,
+        term.title,
+        term.reading,
+        term.category,
+        term.chipId,
+        term.summary,
+        term.analogy,
+        act?.roman,
+        act?.title,
+        act?.subtitle,
+        ...(term.pins?.inputs || []),
+        ...(term.pins?.outputs || []),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    };
+
+    const matchesHistory = (entry, q) => {
+      if (!q) return true;
+      const hay = [entry.id, entry.term, entry.subtitle, entry.year, entry.act, ...(entry.body || [])]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    };
+
+    const getCompactMetric = (term) => {
+      const cleared = term.stageId ? clearedSet.has(term.stageId) : true;
+      const forged = term.chipId ? customChips[term.chipId] : null;
+      const isProvisionedOnly = Boolean(!cleared && forged?.provisioned);
+      if (isProvisionedOnly) return { text: '支給品', cls: 'is-prov' };
+      if (forged) {
+        const stats = resolveSiliconStats(forged, forged.circuit || null, customChips);
+        if (term.chipId === 'NAND') return { text: `${stats.swCount} FET`, cls: 'is-ok' };
+        if (stats.nandCount > 0) return { text: `${stats.nandCount.toLocaleString()} N`, cls: 'is-ok' };
+        return { text: '自作済', cls: 'is-ok' };
       }
-    }
+      if (cleared) return { text: '習得済', cls: 'is-ok' };
+      return { text: '図解', cls: '' };
+    };
 
-    // Pull-down expansion state for CS History Codex
-    const expandedCodexIds = new Set();
-    if (initialCodexId && unlockedSet.has(initialCodexId)) {
-      expandedCodexIds.add(initialCodexId);
-    }
-    for (const hid of highlightIds) {
-      if (unlockedSet.has(hid)) expandedCodexIds.add(hid);
-    }
-    if (expandedCodexIds.size === 0 && unlockedHistoryEntries.length > 0) {
-      expandedCodexIds.add(unlockedHistoryEntries[unlockedHistoryEntries.length - 1].id);
-    }
+    const footerHtml = onNextStage
+      ? `
+        <button class="btn btn-emerald" id="btn-codex-next">${esc(nextStageLabel)}</button>
+        ${onBackToVictory ? `<button class="btn btn-ghost" id="btn-codex-back">クリア画面へ戻る</button>` : ''}
+        <button class="btn btn-ghost" data-close-modal>閉じる</button>
+      `
+      : `<button class="btn btn-primary" data-close-modal>閉じる</button>`;
 
-    const renderModalContent = (scrollTargetId = null, { preserveScroll = false } = {}) => {
-      const prevScrollTop = preserveScroll ? this.bodyEl.scrollTop : 0;
-      // -----------------------------------------------------------------------
-      // 1. Build Hierarchical Module Encyclopedia HTML (Act Pull-Down -> Module Pull-Down)
-      // -----------------------------------------------------------------------
-      const moduleActGroupsHtml = ACTS.map((act) => {
-        const modsInAct = moduleEntries.filter((m) => (m.act ?? 0) === act.id);
-        if (modsInAct.length === 0) return '';
-        const unlockedInAct = modsInAct.filter((m) => isModuleUnlocked(m));
-        const isActOpen = expandedActs.has(act.id);
+    // Render static shell ONCE so search input NEVER loses focus or breaks Japanese IME!
+    const shellHtml = `
+      <div id="codex-list-view" class="cdx-list-view ${view === 'list' ? '' : 'hidden'}">
+        <div class="cdx-top-bar">
+          <div class="cdx-seg" role="tablist" aria-label="図鑑カテゴリ">
+            <button type="button" class="cdx-seg-btn ${activeTab === 'modules' ? 'active' : ''}" data-codex-tab="modules" role="tab" aria-selected="${activeTab === 'modules' ? 'true' : 'false'}">
+              ⚡ モジュール <span class="cdx-seg-cnt">${unlockedModuleCount}/${moduleEntries.length}</span>
+            </button>
+            <button type="button" class="cdx-seg-btn ${activeTab === 'history' ? 'active' : ''}" data-codex-tab="history" role="tab" aria-selected="${activeTab === 'history' ? 'true' : 'false'}">
+              📜 CS歴史 <span class="cdx-seg-cnt">${unlockedHistoryCount}/${allHistoryEntries.length}</span>
+            </button>
+          </div>
+          ${
+            canExportSilicon
+              ? `<button type="button" id="btn-codex-export-silicon" class="cdx-verilog-btn" title="Verilog HDL 実ネットリストを出力">💾 Verilog</button>`
+              : ''
+          }
+        </div>
 
-        const modItemsHtml = modsInAct
-          .map((term) => {
-            const unlocked = isModuleUnlocked(term);
-            const cleared = term.stageId ? clearedSet.has(term.stageId) : unlocked;
-            const forged = term.chipId ? customChips[term.chipId] : null;
+        <div class="cdx-search-wrap">
+          <span class="cdx-search-ico" aria-hidden="true">🔍</span>
+          <input
+            type="search"
+            id="codex-search-input"
+            class="cdx-search-input"
+            placeholder="検索（MMU, NAND, fork, 1969...）"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" id="btn-codex-search-clear" class="cdx-search-clear hidden" aria-label="検索をクリア">✕</button>
+        </div>
 
-            if (!unlocked) {
-              return `
-                <div class="codex-item-locked-row" data-module-id="${esc(term.id)}">
-                  <span class="codex-locked-icon">🔒</span>
-                  <span class="codex-locked-text">未取得モジュール（${esc(term.unlockLabel || 'クリアで解放')}）</span>
-                </div>
-              `;
-            }
+        <div id="codex-chapter-rail" class="cdx-chapter-rail" role="tablist" aria-label="章フィルタ"></div>
 
-            const isModOpen = expandedModules.has(term.id);
-            const isProvisionedOnly = Boolean(!cleared && forged?.provisioned);
-            const shortBadge = isProvisionedOnly
-              ? `<span class="mod-status-badge provisioned">📦 支給品</span>`
-              : forged
-                ? `<span class="mod-status-badge forged">✔ 自作済</span>`
-                : cleared
-                  ? `<span class="mod-status-badge cleared">✔ 習得済</span>`
-                  : `<span class="mod-status-badge">📖 図解</span>`;
+        <div class="cdx-meta-bar">
+          <span id="codex-meta-count" class="cdx-meta-count"></span>
+          <button type="button" id="btn-codex-unlocked-only" class="cdx-filter-toggle" aria-pressed="false">
+            <span class="cdx-toggle-dot"></span>取得済のみ
+          </button>
+        </div>
 
-            if (!isModOpen) {
-              return `
-                <div class="codex-item-accordion collapsed" data-module-id="${esc(term.id)}">
-                  <button type="button" class="codex-item-pull-btn" data-toggle-module="${esc(term.id)}" aria-expanded="false">
-                    <span class="codex-item-pull-left">
-                      <span class="codex-item-icon">⚡</span>
-                      <span class="codex-item-title">${esc(term.title)}</span>
-                    </span>
-                    <span class="codex-item-pull-right">
-                      ${shortBadge}
-                      <span class="codex-pull-caret">▸</span>
-                    </span>
-                  </button>
-                </div>
-              `;
-            }
+        <div id="codex-list-host" class="cdx-list-host"></div>
+      </div>
 
-            const forgedSilicon = forged
-              ? resolveSiliconStats(forged, forged.circuit || null, customChips)
-              : null;
-            const siliconBadgeStr = forgedSilicon
-              ? term.chipId === 'NAND'
-                ? `MOSFET ${forgedSilicon.swCount}個＋抵抗 ${forgedSilicon.pullCount}本`
-                : `実効 ${forgedSilicon.nandCount} NAND（MOSFET ${forgedSilicon.swCount}個＋抵抗 ${forgedSilicon.pullCount}本）`
-              : '';
-            const detailBadge = isProvisionedOnly
-              ? `<span class="mod-status-badge provisioned">📦 標準支給品（未自作）${siliconBadgeStr ? ` · ${siliconBadgeStr}` : ''}</span>`
-              : forged
-                ? `<span class="mod-status-badge forged">✔ 自作チップ登録済 · ${siliconBadgeStr}</span>`
-                : cleared
-                  ? `<span class="mod-status-badge cleared">✔ クリア・習得済</span>`
-                  : `<span class="mod-status-badge">📖 動的図解</span>`;
+      <div id="codex-detail-view" class="cdx-detail-view ${view === 'detail' ? '' : 'hidden'}">
+        <div id="codex-reader-nav" class="cdx-reader-nav"></div>
+        <div id="codex-detail-host" class="cdx-detail-host"></div>
+      </div>
+    `;
 
-            const pinsHtml = term.pins
-              ? `
-                <div class="gp-pins-wrap">
-                  <span class="gp-pin-pill in">入力: <b>${esc((term.pins.inputs || []).join(', '))}</b></span>
-                  <span class="gp-pin-pill out">出力: <b>${esc((term.pins.outputs || []).join(', '))}</b></span>
-                </div>
-              `
-              : '';
+    this.open({
+      title: `📖 アーク7 技術・歴史図鑑`,
+      bodyHtml: shellHtml,
+      footerHtml,
+    });
 
-            const diagramHtml = term.anim
-              ? `
-                <div class="vc-live-wrap codex-diagram-wrap">
-                  <canvas class="vc-live-canvas codex-live-canvas" data-anim="${esc(term.anim)}" aria-label="${esc(term.title)} 動く図解"></canvas>
-                </div>
-              `
-              : '';
+    const listViewEl = this.bodyEl.querySelector('#codex-list-view');
+    const detailViewEl = this.bodyEl.querySelector('#codex-detail-view');
+    const chapterRailEl = this.bodyEl.querySelector('#codex-chapter-rail');
+    const metaCountEl = this.bodyEl.querySelector('#codex-meta-count');
+    const listHostEl = this.bodyEl.querySelector('#codex-list-host');
+    const readerNavEl = this.bodyEl.querySelector('#codex-reader-nav');
+    const detailHostEl = this.bodyEl.querySelector('#codex-detail-host');
+    const searchInputEl = this.bodyEl.querySelector('#codex-search-input');
+    const searchClearBtn = this.bodyEl.querySelector('#btn-codex-search-clear');
+    const unlockedToggleBtn = this.bodyEl.querySelector('#btn-codex-unlocked-only');
 
-            // Cross-links to CS History Codex
-            const linkedCodexEntries = (term.codexIds || [])
-              .map((cid) => CODEX_ENTRIES[cid])
-              .filter(Boolean);
-
-            const codexCrossLinkHtml =
-              linkedCodexEntries.length > 0
-                ? `
-                  <div class="codex-crosslink-box">
-                    <div class="codex-crosslink-lbl">📜 CS歴史図鑑（歴史・物理アーカイブ）：</div>
-                    <div class="codex-crosslink-list">
-                      ${linkedCodexEntries
-                        .map((entry) => {
-                          const isHistoryOpen = unlockedSet.has(entry.id);
-                          if (!isHistoryOpen) {
-                            return `<span class="gp-related-chip locked">🔒 CS歴史：未解読アーカイブ</span>`;
-                          }
-                          return `
-                            <button
-                              type="button"
-                              class="codex-crosslink-btn to-history"
-                              data-jump-codex="${esc(entry.id)}"
-                              data-from-module="${esc(term.id)}"
-                            >
-                              📜 ${esc(entry.term)} (${esc(entry.year)}) を読む ▶
-                            </button>
-                          `;
-                        })
-                        .join('')}
-                    </div>
-                  </div>
-                `
-                : '';
-
-            const relatedTerms = (term.related || [])
-              .map((rid) => getGlossaryTerm(rid))
-              .filter(Boolean);
-
-            const relatedHtml =
-              relatedTerms.length > 0
-                ? `
-                  <div class="codex-related-row">
-                    <span class="codex-related-lbl">関連解説：</span>
-                    ${relatedTerms
-                      .map((rel) => {
-                        const isMod = MODULE_ENCYCLOPEDIA_IDS.includes(rel.id);
-                        const relOpen = isMod
-                          ? isModuleUnlocked(rel)
-                          : isGlossaryTermUnlocked(rel.id, isSaveObj ? save : null);
-                        if (!relOpen) {
-                          return `<span class="gp-related-chip locked">🔒 未取得（${esc(rel.unlockLabel || '進行で解放')}）</span>`;
-                        }
-                        return `
-                          <button type="button" class="gp-related-chip" data-jump-term="${esc(rel.id)}" data-from-module="${esc(term.id)}">
-                            ${isMod ? '⚡ ' : '📖 '}${esc(rel.title.split('（')[0])}
-                          </button>
-                        `;
-                      })
-                      .join('')}
-                  </div>
-                `
-                : '';
-
-            const inspectBtnHtml =
-              forged && term.chipId
-                ? `
-                  <div class="codex-inspect-row">
-                    <button type="button" class="mini-inspect-btn" data-inspect-chip="${esc(term.chipId)}" data-from-module="${esc(term.id)}">
-                      🔍 あなたが設計した [${esc(forged.name || term.chipId)}] の内部回路を見る ▶
-                    </button>
-                  </div>
-                `
-                : '';
-
-            return `
-              <div class="codex-item-accordion expanded module-codex-card" data-module-id="${esc(term.id)}">
-                <button type="button" class="codex-item-pull-btn active" data-toggle-module="${esc(term.id)}" aria-expanded="true">
-                  <span class="codex-item-pull-left">
-                    <span class="codex-item-icon">⚡</span>
-                    <span class="codex-item-title">${esc(term.title)}</span>
-                  </span>
-                  <span class="codex-item-pull-right">
-                    ${shortBadge}
-                    <span class="codex-pull-caret">▾</span>
-                  </span>
-                </button>
-                <div class="codex-item-body">
-                  <div class="codex-entry-head">
-                    <span class="codex-act">${esc(term.category)}${term.reading ? ` · ${esc(term.reading)}` : ''}</span>
-                    ${detailBadge}
-                  </div>
-                  ${pinsHtml}
-                  ${diagramHtml}
-                  <p>${esc(term.summary)}</p>
-                  ${
-                    term.analogy
-                      ? `<div class="gp-analogy-wrap" style="margin-top:8px;">
-                          <div class="gp-analogy-lbl">💡 たとえるなら</div>
-                          <div class="gp-analogy">${esc(term.analogy)}</div>
-                        </div>`
-                      : ''
-                  }
-                  ${inspectBtnHtml}
-                  ${codexCrossLinkHtml}
-                  ${relatedHtml}
-                </div>
-              </div>
-            `;
+    const getOrderedUnlockedIdsForTab = (tab) => {
+      const q = normalizeQuery(searchQuery);
+      if (tab === 'modules') {
+        return moduleEntries
+          .filter((term) => {
+            if (!isModuleUnlocked(term)) return false;
+            if (selectedChapter !== 'all' && getChapterForActId(term.act).id !== selectedChapter) return false;
+            return matchesModule(term, q);
           })
-          .join('');
+          .map((m) => m.id);
+      }
+      return allHistoryEntries
+        .filter((entry) => {
+          if (!unlockedSet.has(entry.id)) return false;
+          if (selectedChapter !== 'all' && getChapterForHistoryAct(entry.act).id !== selectedChapter) return false;
+          return matchesHistory(entry, q);
+        })
+        .map((e) => e.id);
+    };
 
-        const chapterDividerHtml =
-          act.id === 14
-            ? `<div class="codex-chapter-divider ch6">🐚 第六章：UNIX環境 ARK-OS（最終章・ACT XIV プロセスモデル ／ ACT XV ファイルシステム＆arksh）</div>`
-            : act.id === 12
-              ? `<div class="codex-chapter-divider ch5">⚡ 第五章：OSカーネル中核（ACT XII 起動とメモリ管理 ／ ACT XIII マルチタスク＆隔離）</div>`
-              : act.id === 10
-                ? `<div class="codex-chapter-divider ch4">🖥️ 第四章：OS対応PCハード完結（ACT X〜XI）</div>`
-                : act.id === 8
-                  ? `<div class="codex-chapter-divider ch3">📡 第三章：記憶の大地（ACT VIII〜IX）</div>`
-                  : act.id === 6
-                    ? `<div class="codex-chapter-divider ch2">☀ 第二章：青空への帰還（ACT VI〜VII）</div>`
-                    : '';
+    const renderChapterRail = () => {
+      const isModTab = activeTab === 'modules';
+      const totalUnlocked = isModTab ? unlockedModuleCount : unlockedHistoryCount;
+      const totalAll = isModTab ? moduleEntries.length : allHistoryEntries.length;
 
-        return `
-          ${chapterDividerHtml}
-          <div class="codex-act-group ${isActOpen ? 'open' : 'collapsed'}" data-act-group="${act.id}">
+      const pillsHtml = [
+        `
+          <button type="button" class="cdx-ch-pill ${selectedChapter === 'all' ? 'active' : ''}" data-cdx-ch="all">
+            <span>すべて</span>
+            <span class="cdx-ch-cnt">${totalUnlocked}/${totalAll}</span>
+          </button>
+        `,
+        ...ARCHIVE_CHAPTERS.map((ch) => {
+          const items = isModTab
+            ? moduleEntries.filter((m) => ch.actIds.includes(m.act ?? 0))
+            : allHistoryEntries.filter((e) => ch.actLabels.includes(e.act));
+          const uCnt = isModTab
+            ? items.filter((m) => isModuleUnlocked(m)).length
+            : items.filter((e) => unlockedSet.has(e.id)).length;
+          return `
             <button
               type="button"
-              class="codex-act-pull-btn"
-              data-toggle-act="${act.id}"
-              aria-expanded="${isActOpen ? 'true' : 'false'}"
-              style="--act-color:${esc(act.color)}"
+              class="cdx-ch-pill ${selectedChapter === ch.id ? 'active' : ''} ${uCnt === 0 ? 'is-locked' : ''}"
+              data-cdx-ch="${ch.id}"
+              style="--ch-accent:${ch.color}"
             >
-              <span class="codex-act-pull-left">
-                <span class="codex-act-roman" style="color:${esc(act.color)}">${esc(act.roman)}</span>
-                <span class="codex-act-name">${esc(act.title)} <span class="codex-act-sub">（${esc(act.subtitle)}）</span></span>
-              </span>
-              <span class="codex-act-pull-right">
-                <span class="codex-act-count ${unlockedInAct.length > 0 ? 'has-unlocked' : ''}">${unlockedInAct.length} / ${modsInAct.length}</span>
-                <span class="codex-pull-caret">${isActOpen ? '▾' : '▸'}</span>
-              </span>
+              <span class="cdx-ch-dot"></span>
+              <span>${ch.short}</span>
+              <span class="cdx-ch-cnt">${uCnt}/${items.length}</span>
             </button>
-            ${isActOpen ? `<div class="codex-act-items">${modItemsHtml}</div>` : ''}
-          </div>
-        `;
-      }).join('');
+          `;
+        }),
+      ].join('');
 
-      // -----------------------------------------------------------------------
-      // 2. Build Pull-Down CS History Archive HTML with Cross-Links to Modules
-      // -----------------------------------------------------------------------
-      const historyListHtml = allHistoryEntries
-        .map((entry) => {
-          const open = unlockedSet.has(entry.id);
-          const isNew = highlightSet.has(entry.id);
-          if (!open) {
-            return `
-              <div class="codex-item-locked-row">
-                <span class="codex-locked-icon">🔒</span>
-                <span class="codex-locked-text">[${esc(entry.act)}] 未解読アーカイブ（対応回路のクリアで解放）</span>
-              </div>
-            `;
-          }
+      chapterRailEl.innerHTML = pillsHtml;
+      chapterRailEl.querySelectorAll('[data-cdx-ch]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const raw = btn.dataset.cdxCh;
+          const next = raw === 'all' ? 'all' : Number(raw);
+          if (next === selectedChapter) return;
+          sound.playSwitch(true);
+          selectedChapter = next;
+          renderChapterRail();
+          renderListHost();
+        });
+      });
+    };
 
-          const isEntryExpanded = expandedCodexIds.has(entry.id);
-          const linkedModules = getModulesForCodexId(entry.id);
+    const renderListHost = () => {
+      const q = normalizeQuery(searchQuery);
+      searchClearBtn.classList.toggle('hidden', q.length === 0);
+      unlockedToggleBtn.classList.toggle('active', unlockedOnly);
+      unlockedToggleBtn.setAttribute('aria-pressed', unlockedOnly ? 'true' : 'false');
 
-          if (!isEntryExpanded) {
-            return `
-              <div class="codex-item-accordion collapsed ${isNew ? 'codex-new' : ''}" data-codex-id="${esc(entry.id)}">
-                <button type="button" class="codex-item-pull-btn" data-toggle-codex="${esc(entry.id)}" aria-expanded="false">
-                  <span class="codex-item-pull-left">
-                    <span class="codex-item-icon">📜</span>
-                    <span class="codex-item-title">${esc(entry.term)}${isNew ? ' <span class="codex-new-badge">NEW!</span>' : ''}</span>
-                  </span>
-                  <span class="codex-item-pull-right">
-                    <span class="codex-year-pill">${esc(entry.act)} · ${esc(entry.year)}</span>
-                    <span class="codex-pull-caret">▸</span>
-                  </span>
-                </button>
-              </div>
-            `;
-          }
+      // Update segmented tab active state
+      this.bodyEl.querySelectorAll('[data-codex-tab]').forEach((btn) => {
+        const isAct = btn.dataset.codexTab === activeTab;
+        btn.classList.toggle('active', isAct);
+        btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+      });
 
-          const moduleCrossLinkHtml =
-            linkedModules.length > 0
+      if (activeTab === 'modules') {
+        let shownUnlocked = 0;
+        let shownLocked = 0;
+        const visibleActs = ACTS.filter((act) => {
+          if (selectedChapter !== 'all' && getChapterForActId(act.id).id !== selectedChapter) return false;
+          return moduleEntries.some((m) => (m.act ?? 0) === act.id);
+        });
+
+        const sectionsHtml = visibleActs
+          .map((act) => {
+            const actMods = moduleEntries.filter((m) => (m.act ?? 0) === act.id);
+            const unlockedInAct = actMods.filter((m) => isModuleUnlocked(m));
+            const lockedInAct = actMods.filter((m) => !isModuleUnlocked(m));
+
+            const matchedUnlocked = unlockedInAct.filter((m) => matchesModule(m, q));
+            const includeLocked = !unlockedOnly && !q && lockedInAct.length > 0;
+
+            if (matchedUnlocked.length === 0 && !includeLocked) return '';
+
+            shownUnlocked += matchedUnlocked.length;
+            if (includeLocked) shownLocked += lockedInAct.length;
+
+            const rowsHtml = matchedUnlocked
+              .map((term) => {
+                const metric = getCompactMetric(term);
+                const cleanCat = String(term.category || '').replace(/^ACT\s+[0-9IVX]+\s*·\s*/i, '');
+                const subLine = [cleanCat, term.reading].filter(Boolean).join(' · ');
+                return `
+                  <button
+                    type="button"
+                    class="cdx-row"
+                    data-open-module="${esc(term.id)}"
+                    data-module-id="${esc(term.id)}"
+                    style="--row-accent:${esc(act.color)}"
+                  >
+                    <span class="cdx-row-bar"></span>
+                    <span class="cdx-row-main">
+                      <span class="cdx-row-title">${esc(term.title)}</span>
+                      <span class="cdx-row-sub">${esc(subLine || term.summary)}</span>
+                    </span>
+                    <span class="cdx-row-right">
+                      <span class="cdx-metric-pill ${metric.cls}">${esc(metric.text)}</span>
+                      <span class="cdx-chevron">›</span>
+                    </span>
+                  </button>
+                `;
+              })
+              .join('');
+
+            const lockedSummaryHtml = includeLocked
               ? `
-                <div class="codex-crosslink-box">
-                  <div class="codex-crosslink-lbl">⚡ 対応モジュール（動く図解・回路仕様）：</div>
-                  <div class="codex-crosslink-list">
-                    ${linkedModules
-                      .map((mod) => {
-                        const modOpen = isModuleUnlocked(mod);
-                        if (!modOpen) {
-                          return `<span class="gp-related-chip locked">🔒 ${esc(mod.unlockLabel || '未取得モジュール')}</span>`;
-                        }
-                        return `
-                          <button
-                            type="button"
-                            class="codex-crosslink-btn to-module"
-                            data-jump-module="${esc(mod.id)}"
-                            data-from-codex="${esc(entry.id)}"
-                          >
-                            ⚡ ${esc(mod.title)}（動的図解を見る）▶
-                          </button>
-                        `;
-                      })
-                      .join('')}
-                  </div>
+                <div class="cdx-locked-summary">
+                  <span class="cdx-locked-ico">🔒</span>
+                  <span class="cdx-locked-msg">
+                    ${
+                      unlockedInAct.length === 0
+                        ? `未解放モジュール ${lockedInAct.length}件（${esc(lockedInAct[0]?.unlockLabel || '進行で解放')}）`
+                        : `未解放モジュール あと${lockedInAct.length}件（進行で解放）`
+                    }
+                  </span>
                 </div>
               `
               : '';
 
-          return `
-            <div class="codex-item-accordion expanded ${isNew ? 'codex-new' : ''}" data-codex-id="${esc(entry.id)}">
-              <button type="button" class="codex-item-pull-btn active" data-toggle-codex="${esc(entry.id)}" aria-expanded="true">
-                <span class="codex-item-pull-left">
-                  <span class="codex-item-icon">📜</span>
-                  <span class="codex-item-title">${esc(entry.term)}${isNew ? ' <span class="codex-new-badge">NEW!</span>' : ''}</span>
-                </span>
-                <span class="codex-item-pull-right">
-                  <span class="codex-year-pill">${esc(entry.act)} · ${esc(entry.year)}</span>
-                  <span class="codex-pull-caret">▾</span>
-                </span>
-              </button>
-              <div class="codex-item-body">
-                <div class="codex-subtitle">${esc(entry.subtitle)}</div>
-                ${entry.body.map((p) => `<p>${esc(p)}</p>`).join('')}
-                ${moduleCrossLinkHtml}
-              </div>
+            return `
+              <section class="cdx-group" data-act-group="${act.id}">
+                <div class="cdx-group-head">
+                  <span class="cdx-group-roman" style="color:${esc(act.color)}">${esc(act.roman)}</span>
+                  <span class="cdx-group-title">${esc(act.title)}</span>
+                  <span class="cdx-group-cnt ${unlockedInAct.length > 0 ? 'has-unlocked' : ''}">${unlockedInAct.length}/${actMods.length}</span>
+                </div>
+                <div class="cdx-group-rows">
+                  ${rowsHtml}
+                  ${lockedSummaryHtml}
+                </div>
+              </section>
+            `;
+          })
+          .filter(Boolean)
+          .join('');
+
+        metaCountEl.textContent = q
+          ? `「${searchQuery.trim()}」の検索結果：${shownUnlocked}件`
+          : selectedChapter === 'all'
+            ? `モジュール ${unlockedModuleCount}/${moduleEntries.length} 取得済${unlockedOnly ? '（取得済のみ）' : ''}`
+            : `${ARCHIVE_CHAPTERS.find((c) => c.id === selectedChapter)?.short || ''} · ${shownUnlocked}件取得済${shownLocked > 0 ? ` / 未解放${shownLocked}件` : ''}`;
+
+        listHostEl.innerHTML =
+          sectionsHtml ||
+          `
+            <div class="cdx-empty">
+              <div class="cdx-empty-title">${q ? `「${esc(searchQuery.trim())}」に一致するモジュールがありません` : '該当する取得済モジュールがありません'}</div>
+              <button type="button" class="cdx-empty-reset" id="btn-cdx-reset-filter">フィルタをリセット</button>
             </div>
           `;
-        })
-        .join('');
+      } else {
+        // CS History Directory grouped by Chapter
+        let shownUnlocked = 0;
+        let shownLocked = 0;
+        const visibleChapters =
+          selectedChapter === 'all' ? ARCHIVE_CHAPTERS : ARCHIVE_CHAPTERS.filter((c) => c.id === selectedChapter);
+
+        const sectionsHtml = visibleChapters
+          .map((ch) => {
+            const entriesInCh = allHistoryEntries.filter((e) => ch.actLabels.includes(e.act));
+            const unlockedInCh = entriesInCh.filter((e) => unlockedSet.has(e.id));
+            const lockedInCh = entriesInCh.filter((e) => !unlockedSet.has(e.id));
+
+            const matchedUnlocked = unlockedInCh.filter((e) => matchesHistory(e, q));
+            const includeLocked = !unlockedOnly && !q && lockedInCh.length > 0;
+
+            if (matchedUnlocked.length === 0 && !includeLocked) return '';
+
+            shownUnlocked += matchedUnlocked.length;
+            if (includeLocked) shownLocked += lockedInCh.length;
+
+            const rowsHtml = matchedUnlocked
+              .map((entry) => {
+                const isNew = highlightSet.has(entry.id);
+                return `
+                  <button
+                    type="button"
+                    class="cdx-row ${isNew ? 'is-new' : ''}"
+                    data-open-codex="${esc(entry.id)}"
+                    data-codex-id="${esc(entry.id)}"
+                    style="--row-accent:${esc(ch.color)}"
+                  >
+                    <span class="cdx-row-bar"></span>
+                    <span class="cdx-row-main">
+                      <span class="cdx-row-title">${esc(entry.term)}${isNew ? ' <span class="codex-new-badge">NEW!</span>' : ''}</span>
+                      <span class="cdx-row-sub">${esc(entry.act)} · ${esc(entry.subtitle)}</span>
+                    </span>
+                    <span class="cdx-row-right">
+                      <span class="cdx-metric-pill is-year">${esc(entry.year)}</span>
+                      <span class="cdx-chevron">›</span>
+                    </span>
+                  </button>
+                `;
+              })
+              .join('');
+
+            const lockedSummaryHtml = includeLocked
+              ? `
+                <div class="cdx-locked-summary">
+                  <span class="cdx-locked-ico">🔒</span>
+                  <span class="cdx-locked-msg">
+                    ${
+                      unlockedInCh.length === 0
+                        ? `未解読アーカイブ ${lockedInCh.length}件（対応回路のクリアで解放）`
+                        : `未解読アーカイブ あと${lockedInCh.length}件（対応回路のクリアで解放）`
+                    }
+                  </span>
+                </div>
+              `
+              : '';
+
+            return `
+              <section class="cdx-group" data-ch-group="${ch.id}">
+                <div class="cdx-group-head">
+                  <span class="cdx-group-roman" style="color:${esc(ch.color)}">${esc(ch.short)}</span>
+                  <span class="cdx-group-title">${esc(ch.title.replace(/^第.+章：/, ''))}</span>
+                  <span class="cdx-group-cnt ${unlockedInCh.length > 0 ? 'has-unlocked' : ''}">${unlockedInCh.length}/${entriesInCh.length}</span>
+                </div>
+                <div class="cdx-group-rows">
+                  ${rowsHtml}
+                  ${lockedSummaryHtml}
+                </div>
+              </section>
+            `;
+          })
+          .filter(Boolean)
+          .join('');
+
+        metaCountEl.textContent = q
+          ? `「${searchQuery.trim()}」の検索結果：${shownUnlocked}件`
+          : selectedChapter === 'all'
+            ? `CS歴史アーカイブ ${unlockedHistoryCount}/${allHistoryEntries.length} 解読済${unlockedOnly ? '（解読済のみ）' : ''}`
+            : `${ARCHIVE_CHAPTERS.find((c) => c.id === selectedChapter)?.short || ''} · ${shownUnlocked}件解読済${shownLocked > 0 ? ` / 未解読${shownLocked}件` : ''}`;
+
+        listHostEl.innerHTML =
+          sectionsHtml ||
+          `
+            <div class="cdx-empty">
+              <div class="cdx-empty-title">${q ? `「${esc(searchQuery.trim())}」に一致するアーカイブがありません` : '該当する解読済アーカイブがありません'}</div>
+              <button type="button" class="cdx-empty-reset" id="btn-cdx-reset-filter">フィルタをリセット</button>
+            </div>
+          `;
+      }
+
+      // Bind row clicks inside list host
+      listHostEl.querySelectorAll('[data-open-module]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.openModule;
+          if (!id) return;
+          sound.playSwitch(true);
+          savedListScrollTop = this.bodyEl.scrollTop;
+          navHistory.length = 0;
+          activeTab = 'modules';
+          selectedId = id;
+          openDetailView();
+        });
+      });
+
+      listHostEl.querySelectorAll('[data-open-codex]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.openCodex;
+          if (!id) return;
+          sound.playSwitch(true);
+          savedListScrollTop = this.bodyEl.scrollTop;
+          navHistory.length = 0;
+          activeTab = 'history';
+          selectedId = id;
+          openDetailView();
+        });
+      });
+
+      listHostEl.querySelector('#btn-cdx-reset-filter')?.addEventListener('click', () => {
+        sound.playSwitch(false);
+        searchQuery = '';
+        searchInputEl.value = '';
+        selectedChapter = 'all';
+        unlockedOnly = false;
+        renderChapterRail();
+        renderListHost();
+      });
+    };
+
+    const openListView = ({ restoreScroll = true } = {}) => {
+      this.diagramGroup.unmountAll();
+      view = 'list';
+      detailViewEl.classList.add('hidden');
+      listViewEl.classList.remove('hidden');
+      renderChapterRail();
+      renderListHost();
+      if (restoreScroll) {
+        requestAnimationFrame(() => {
+          this.bodyEl.scrollTop = savedListScrollTop;
+        });
+      }
+    };
+
+    const openDetailView = () => {
+      this.diagramGroup.unmountAll();
+      view = 'detail';
+      listViewEl.classList.add('hidden');
+      detailViewEl.classList.remove('hidden');
 
       const prevNav = navHistory.length > 0 ? navHistory[navHistory.length - 1] : null;
-      const allModsExpanded =
-        unlockedModules.length > 0 && unlockedModules.every((m) => expandedModules.has(m.id));
-      const allHistoryExpanded =
-        unlockedHistoryEntries.length > 0 && unlockedHistoryEntries.every((e) => expandedCodexIds.has(e.id));
-
-      const canExportSilicon = Boolean(
-        isChapter1Cleared(save) ||
-          isChapter4Cleared(save) ||
-          clearedSet.has('stage_21') ||
-          clearedSet.has('stage_40') ||
-          clearedSet.has('stage_52') ||
-          clearedSet.has('stage_62') ||
-          clearedSet.has('stage_68') ||
-          customChips?.ARK4_CORE ||
-          customChips?.ARK4_SYS ||
-          customChips?.ARK8_SYS ||
-          customChips?.ARK8_OS_HW
-      );
-      const siliconHeaderBarHtml = canExportSilicon
-        ? `
-          <div class="codex-silicon-bar">
-            <div class="codex-silicon-info">
-              <span class="codex-silicon-title">🔬 シリコン設計図・実ネットリスト</span>
-              <span class="codex-silicon-sub">自作チップをそのまま Verilog HDL (.v) で出力</span>
-            </div>
-            <button type="button" id="btn-codex-export-silicon" class="btn-silicon-pill">💾 設計図(Verilog)</button>
-          </div>
-        `
-        : '';
-
-      const bodyHtml = `
-        <div class="codex-tabs-bar">
-          <button type="button" class="codex-tab-btn ${activeTab === 'modules' ? 'active' : ''}" data-codex-tab="modules">
-            ⚡ モジュール図鑑 (${unlockedModuleCount}/${moduleEntries.length})
-          </button>
-          <button type="button" class="codex-tab-btn ${activeTab === 'history' ? 'active' : ''}" data-codex-tab="history">
-            📜 CS歴史図鑑 (${unlockedHistoryCount}/${allHistoryEntries.length})
-          </button>
-        </div>
-
-        ${siliconHeaderBarHtml}
-
-        <div id="codex-back-bar" class="codex-back-bar ${prevNav ? '' : 'hidden'}">
-          <button type="button" id="btn-codex-history-back" class="btn btn-amber codex-history-back-btn">
-            ◀ ひとつ前の解説へ戻る（${esc(prevNav ? prevNav.label : '')}）
-          </button>
-        </div>
-
+      readerNavEl.innerHTML = `
+        <button type="button" id="btn-codex-to-list" class="cdx-nav-btn">◀ 一覧へ</button>
         ${
-          activeTab === 'modules'
-            ? `
-              <div class="codex-module-toolbar">
-                <span class="codex-toolbar-note">▾ 章とモジュールをタップで開閉（図解は自動で動きます）</span>
-                ${
-                  unlockedModules.length > 1
-                    ? `<button type="button" id="btn-codex-toggle-all-mods" class="codex-fold-all-btn">
-                        ${allModsExpanded ? '▲ すべて折りたたむ' : '▼ 取得済みをすべて開く'}
-                      </button>`
-                    : ''
-                }
-              </div>
-              <div class="codex-hierarchy-list">${moduleActGroupsHtml}</div>
-            `
-            : `
-              <div class="codex-module-toolbar">
-                <span class="codex-toolbar-note">▾ 項目をタップで開閉（対応モジュール図解へジャンプ可）</span>
-                ${
-                  unlockedHistoryEntries.length > 1
-                    ? `<button type="button" id="btn-codex-toggle-all-hist" class="codex-fold-all-btn">
-                        ${allHistoryExpanded ? '▲ すべて折りたたむ' : '▼ 解読済みをすべて開く'}
-                      </button>`
-                    : ''
-                }
-              </div>
-              <div class="codex-hierarchy-list">${historyListHtml}</div>
-            `
+          prevNav
+            ? `<button type="button" id="btn-codex-history-back" class="cdx-nav-btn is-prev">↩ ${esc(prevNav.label)}</button>`
+            : `<span class="cdx-nav-crumb">${activeTab === 'modules' ? '⚡ モジュール図鑑' : '📜 CS歴史アーカイブ'}</span>`
         }
       `;
 
-      const footerHtml = onNextStage
-        ? `
-          <button class="btn btn-emerald" id="btn-codex-next">${esc(nextStageLabel)}</button>
-          ${onBackToVictory ? `<button class="btn btn-ghost" id="btn-codex-back">クリア画面へ戻る</button>` : ''}
-          <button class="btn btn-ghost" data-close-modal>閉じる</button>
-        `
-        : `<button class="btn btn-primary" data-close-modal>閉じる</button>`;
+      // Compute neighbor stepper list (filtered first, fallback to full unlocked list)
+      let orderedIds = getOrderedUnlockedIdsForTab(activeTab);
+      if (!orderedIds.includes(selectedId)) {
+        orderedIds =
+          activeTab === 'modules' ? unlockedModules.map((m) => m.id) : unlockedHistoryEntries.map((e) => e.id);
+      }
+      const curIdx = orderedIds.indexOf(selectedId);
+      const prevNeighborId = curIdx > 0 ? orderedIds[curIdx - 1] : null;
+      const nextNeighborId = curIdx >= 0 && curIdx < orderedIds.length - 1 ? orderedIds[curIdx + 1] : null;
 
-      this.open({
-        title: `📖 アーク7 技術・歴史図鑑`,
-        bodyHtml,
-        footerHtml,
-      });
+      const getShortLabel = (tab, id) => {
+        if (!id) return '';
+        if (tab === 'modules') {
+          const t = getGlossaryTerm(id);
+          return t ? t.title.split('（')[0] : id;
+        }
+        const e = CODEX_ENTRIES[id];
+        return e ? e.term.split('（')[0] : id;
+      };
 
-      // Mount live interactive canvases for currently expanded modules!
+      const pagerHtml =
+        prevNeighborId || nextNeighborId
+          ? `
+            <div class="cdx-detail-pager">
+              ${
+                prevNeighborId
+                  ? `<button type="button" class="cdx-pager-btn" data-step-id="${esc(prevNeighborId)}">
+                      <span class="cdx-pager-dir">◀ 前へ</span>
+                      <span class="cdx-pager-lbl">${esc(getShortLabel(activeTab, prevNeighborId))}</span>
+                    </button>`
+                  : `<span class="cdx-pager-spacer"></span>`
+              }
+              ${
+                nextNeighborId
+                  ? `<button type="button" class="cdx-pager-btn is-next" data-step-id="${esc(nextNeighborId)}">
+                      <span class="cdx-pager-dir">次へ ▶</span>
+                      <span class="cdx-pager-lbl">${esc(getShortLabel(activeTab, nextNeighborId))}</span>
+                    </button>`
+                  : `<span class="cdx-pager-spacer"></span>`
+              }
+            </div>
+          `
+          : '';
+
       if (activeTab === 'modules') {
-        this.diagramGroup.mountAll(this.bodyEl);
+        const term = getGlossaryTerm(selectedId);
+        if (!term || !isModuleUnlocked(term)) {
+          openListView({ restoreScroll: false });
+          return;
+        }
+        const act = getActObj(term.act);
+        const cleared = term.stageId ? clearedSet.has(term.stageId) : true;
+        const forged = term.chipId ? customChips[term.chipId] : null;
+        const isProvisionedOnly = Boolean(!cleared && forged?.provisioned);
+        const forgedSilicon = forged ? resolveSiliconStats(forged, forged.circuit || null, customChips) : null;
+
+        const detailBadge = isProvisionedOnly
+          ? `<span class="mod-status-badge provisioned">📦 標準支給品（未自作）</span>`
+          : forged
+            ? `<span class="mod-status-badge forged">✔ 自作チップ登録済</span>`
+            : cleared
+              ? `<span class="mod-status-badge cleared">✔ クリア・習得済</span>`
+              : `<span class="mod-status-badge">📖 動的図解</span>`;
+
+        const siliconSpecsHtml = forgedSilicon
+          ? `
+            <div class="cdx-bom-grid">
+              ${
+                term.chipId !== 'NAND'
+                  ? `<div class="cdx-bom-cell"><span class="cdx-bom-k">実効ゲート</span><span class="cdx-bom-v">${forgedSilicon.nandCount.toLocaleString()} <small>NAND</small></span></div>`
+                  : ''
+              }
+              <div class="cdx-bom-cell"><span class="cdx-bom-k">MOSFET</span><span class="cdx-bom-v is-em">${forgedSilicon.swCount.toLocaleString()} <small>個</small></span></div>
+              <div class="cdx-bom-cell"><span class="cdx-bom-k">プルアップ抵抗</span><span class="cdx-bom-v">${forgedSilicon.pullCount.toLocaleString()} <small>本</small></span></div>
+            </div>
+          `
+          : '';
+
+        const pinsHtml = term.pins
+          ? `
+            <div class="gp-pins-wrap cdx-detail-pins">
+              <span class="gp-pin-pill in">入力: <b>${esc((term.pins.inputs || []).join(', '))}</b></span>
+              <span class="gp-pin-pill out">出力: <b>${esc((term.pins.outputs || []).join(', '))}</b></span>
+            </div>
+          `
+          : '';
+
+        const diagramHtml = term.anim
+          ? `
+            <div class="cdx-detail-section">
+              <div class="cdx-sec-lbl">⚡ 動作アニメーション図解</div>
+              <div class="vc-live-wrap codex-diagram-wrap">
+                <canvas class="vc-live-canvas codex-live-canvas" data-anim="${esc(term.anim)}" aria-label="${esc(term.title)} 動く図解"></canvas>
+              </div>
+            </div>
+          `
+          : '';
+
+        const inspectBtnHtml =
+          forged && term.chipId
+            ? `
+              <div class="codex-inspect-row">
+                <button type="button" class="mini-inspect-btn" data-inspect-chip="${esc(term.chipId)}" data-from-module="${esc(term.id)}">
+                  🔍 あなたが設計した [${esc(forged.name || term.chipId)}] の内部回路を見る ▶
+                </button>
+              </div>
+            `
+            : '';
+
+        const linkedCodexEntries = (term.codexIds || []).map((cid) => CODEX_ENTRIES[cid]).filter(Boolean);
+        const codexCrossLinkHtml =
+          linkedCodexEntries.length > 0
+            ? `
+              <div class="codex-crosslink-box">
+                <div class="codex-crosslink-lbl">📜 CS歴史図鑑（歴史・物理アーカイブ）</div>
+                <div class="codex-crosslink-list">
+                  ${linkedCodexEntries
+                    .map((entry) => {
+                      const isHistoryOpen = unlockedSet.has(entry.id);
+                      if (!isHistoryOpen) {
+                        return `<div class="cdx-locked-summary"><span class="cdx-locked-ico">🔒</span><span class="cdx-locked-msg">[${esc(entry.act)}] 未解読アーカイブ（対応回路クリアで解放）</span></div>`;
+                      }
+                      return `
+                        <button
+                          type="button"
+                          class="codex-crosslink-btn to-history"
+                          data-jump-codex="${esc(entry.id)}"
+                          data-from-module="${esc(term.id)}"
+                        >
+                          📜 ${esc(entry.term)} (${esc(entry.year)}) を読む ▶
+                        </button>
+                      `;
+                    })
+                    .join('')}
+                </div>
+              </div>
+            `
+            : '';
+
+        const relatedTerms = (term.related || []).map((rid) => getGlossaryTerm(rid)).filter(Boolean);
+        const relatedHtml =
+          relatedTerms.length > 0
+            ? `
+              <div class="codex-related-row">
+                <span class="codex-related-lbl">関連解説：</span>
+                ${relatedTerms
+                  .map((rel) => {
+                    const isMod = MODULE_ENCYCLOPEDIA_IDS.includes(rel.id);
+                    const relOpen = isMod
+                      ? isModuleUnlocked(rel)
+                      : isGlossaryTermUnlocked(rel.id, isSaveObj ? save : null);
+                    if (!relOpen) {
+                      return `<span class="gp-related-chip locked">🔒 未取得（${esc(rel.unlockLabel || '進行で解放')}）</span>`;
+                    }
+                    return `
+                      <button type="button" class="gp-related-chip" data-jump-term="${esc(rel.id)}" data-from-module="${esc(term.id)}">
+                        ${isMod ? '⚡ ' : '📖 '}${esc(rel.title.split('（')[0])}
+                      </button>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            `
+            : '';
+
+        const cleanDetailCat = String(term.category || '').replace(/^ACT\s+[0-9IVX]+\s*·\s*/i, '');
+        detailHostEl.innerHTML = `
+          <article class="cdx-article" data-module-id="${esc(term.id)}" style="--art-accent:${esc(act.color)}">
+            <header class="cdx-art-head">
+              <div class="cdx-art-kicker">
+                <span class="cdx-art-act" style="color:${esc(act.color)}">${esc(act.roman)}</span>
+                ${cleanDetailCat ? `<span class="cdx-art-cat">${esc(cleanDetailCat)}</span>` : ''}
+                ${detailBadge}
+              </div>
+              <h3 class="cdx-art-title">${esc(term.title)}</h3>
+              ${term.reading ? `<div class="cdx-art-reading">${esc(term.reading)}</div>` : ''}
+            </header>
+
+            ${siliconSpecsHtml}
+            ${pinsHtml}
+            ${diagramHtml}
+
+            <div class="cdx-art-prose">
+              <p>${esc(term.summary)}</p>
+            </div>
+
+            ${
+              term.analogy
+                ? `
+                  <div class="gp-analogy-wrap cdx-art-analogy">
+                    <div class="gp-analogy-lbl">💡 たとえるなら</div>
+                    <div class="gp-analogy">${esc(term.analogy)}</div>
+                  </div>
+                `
+                : ''
+            }
+
+            ${inspectBtnHtml}
+            ${codexCrossLinkHtml}
+            ${relatedHtml}
+            ${pagerHtml}
+          </article>
+        `;
+
+        // Mount ONLY this single article's live interactive canvas!
+        this.diagramGroup.mountAll(detailHostEl);
+      } else {
+        // CS History Detail Reader
+        const entry = CODEX_ENTRIES[selectedId];
+        if (!entry || !unlockedSet.has(entry.id)) {
+          openListView({ restoreScroll: false });
+          return;
+        }
+        const ch = getChapterForHistoryAct(entry.act);
+        const isNew = highlightSet.has(entry.id);
+        const linkedModules = getModulesForCodexId(entry.id);
+
+        const moduleCrossLinkHtml =
+          linkedModules.length > 0
+            ? `
+              <div class="codex-crosslink-box">
+                <div class="codex-crosslink-lbl">⚡ 対応モジュール（動く図解・回路仕様）</div>
+                <div class="codex-crosslink-list">
+                  ${linkedModules
+                    .map((mod) => {
+                      const modOpen = isModuleUnlocked(mod);
+                      if (!modOpen) {
+                        return `<span class="gp-related-chip locked">🔒 ${esc(mod.unlockLabel || '未取得モジュール')}</span>`;
+                      }
+                      return `
+                        <button
+                          type="button"
+                          class="codex-crosslink-btn to-module"
+                          data-jump-module="${esc(mod.id)}"
+                          data-from-codex="${esc(entry.id)}"
+                        >
+                          ⚡ ${esc(mod.title)}（動的図解を見る）▶
+                        </button>
+                      `;
+                    })
+                    .join('')}
+                </div>
+              </div>
+            `
+            : '';
+
+        detailHostEl.innerHTML = `
+          <article class="cdx-article is-history" data-codex-id="${esc(entry.id)}" style="--art-accent:${esc(ch.color)}">
+            <header class="cdx-art-head">
+              <div class="cdx-art-kicker">
+                <span class="cdx-art-act" style="color:${esc(ch.color)}">${esc(entry.act)}</span>
+                <span class="cdx-metric-pill is-year">${esc(entry.year)}</span>
+                ${isNew ? '<span class="codex-new-badge">NEW!</span>' : ''}
+              </div>
+              <h3 class="cdx-art-title">${esc(entry.term)}</h3>
+              ${entry.subtitle ? `<div class="cdx-art-subtitle">${esc(entry.subtitle)}</div>` : ''}
+            </header>
+
+            <div class="cdx-art-prose">
+              ${entry.body.map((p) => `<p>${esc(p)}</p>`).join('')}
+            </div>
+
+            ${moduleCrossLinkHtml}
+            ${pagerHtml}
+          </article>
+        `;
       }
 
-      // Bind Silicon Blueprint Verilog export button in Codex header
-      this.bodyEl.querySelector('#btn-codex-export-silicon')?.addEventListener('click', () => {
-        sound.playSwitch(true);
-        if (onExportSilicon) {
-          onExportSilicon();
-        } else {
-          this.openSiliconExport(customChips, {
-            onToast,
-            backLabel: '◀ 図鑑へ戻る',
-            onBack: () => {
-              this.openCodex(saveOrUnlockedIds, {
-                highlightIds,
-                initialTab: activeTab,
-                onNextStage,
-                nextStageLabel,
-                onBackToVictory,
-                onExportSilicon,
-                onToast,
-              });
-            },
-          });
-        }
+      // Bind Reader Nav buttons
+      readerNavEl.querySelector('#btn-codex-to-list')?.addEventListener('click', () => {
+        sound.playSwitch(false);
+        navHistory.length = 0;
+        openListView({ restoreScroll: true });
       });
 
-      // Bind tab switching
-      this.bodyEl.querySelectorAll('[data-codex-tab]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const nextTab = btn.dataset.codexTab;
-          if (!nextTab || nextTab === activeTab) return;
-          sound.playSwitch(true);
-          activeTab = nextTab;
-          renderModalContent();
-        });
-      });
-
-      // Bind Level 1 Act pull-down headers
-      this.bodyEl.querySelectorAll('[data-toggle-act]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const actId = Number(btn.dataset.toggleAct);
-          if (Number.isNaN(actId)) return;
-          sound.playSwitch(!expandedActs.has(actId));
-          if (expandedActs.has(actId)) {
-            expandedActs.delete(actId);
-          } else {
-            expandedActs.add(actId);
-          }
-          renderModalContent(null, { preserveScroll: true });
-        });
-      });
-
-      // Bind Level 2 Module pull-down headers
-      this.bodyEl.querySelectorAll('[data-toggle-module]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const modId = btn.dataset.toggleModule;
-          if (!modId) return;
-          const willOpen = !expandedModules.has(modId);
-          sound.playSwitch(willOpen);
-          if (willOpen) {
-            expandedModules.add(modId);
-          } else {
-            expandedModules.delete(modId);
-          }
-          renderModalContent(willOpen ? modId : null, { preserveScroll: !willOpen });
-        });
-      });
-
-      // Bind CS History pull-down headers
-      this.bodyEl.querySelectorAll('[data-toggle-codex]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const codexId = btn.dataset.toggleCodex;
-          if (!codexId) return;
-          const willOpen = !expandedCodexIds.has(codexId);
-          sound.playSwitch(willOpen);
-          if (willOpen) {
-            expandedCodexIds.add(codexId);
-          } else {
-            expandedCodexIds.delete(codexId);
-          }
-          renderModalContent(willOpen ? codexId : null, { preserveScroll: !willOpen });
-        });
-      });
-
-      // Bind Expand/Collapse All buttons
-      this.bodyEl.querySelector('#btn-codex-toggle-all-mods')?.addEventListener('click', () => {
-        sound.playSwitch(!allModsExpanded);
-        if (allModsExpanded) {
-          expandedModules.clear();
-        } else {
-          for (const m of unlockedModules) {
-            expandedActs.add(m.act ?? 0);
-            expandedModules.add(m.id);
-          }
-        }
-        renderModalContent(null, { preserveScroll: true });
-      });
-
-      this.bodyEl.querySelector('#btn-codex-toggle-all-hist')?.addEventListener('click', () => {
-        sound.playSwitch(!allHistoryExpanded);
-        if (allHistoryExpanded) {
-          expandedCodexIds.clear();
-        } else {
-          for (const e of unlockedHistoryEntries) {
-            expandedCodexIds.add(e.id);
-          }
-        }
-        renderModalContent(null, { preserveScroll: true });
-      });
-
-      // Bind Unified Cross-Tab "◀ ひとつ前の解説へ戻る" button
-      this.bodyEl.querySelector('#btn-codex-history-back')?.addEventListener('click', () => {
+      readerNavEl.querySelector('#btn-codex-history-back')?.addEventListener('click', () => {
         if (navHistory.length === 0) return;
         sound.playSwitch(false);
         const prev = navHistory.pop();
         activeTab = prev.tab;
-        if (prev.tab === 'modules') {
-          const prevTerm = getGlossaryTerm(prev.id);
-          if (prevTerm) {
-            expandedActs.add(prevTerm.act ?? 0);
-            expandedModules.add(prevTerm.id);
-          }
-        } else {
-          expandedCodexIds.add(prev.id);
-        }
-        renderModalContent(prev.id);
+        selectedId = prev.id;
+        openDetailView();
+      });
+
+      // Bind Prev/Next Article Stepper
+      detailHostEl.querySelectorAll('[data-step-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextId = btn.dataset.stepId;
+          if (!nextId) return;
+          sound.playSwitch(true);
+          selectedId = nextId;
+          openDetailView();
+        });
       });
 
       // Bind Cross-Link: Module -> CS History Codex ([data-jump-codex])
-      this.bodyEl.querySelectorAll('[data-jump-codex]').forEach((btn) => {
+      detailHostEl.querySelectorAll('[data-jump-codex]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const targetCodexId = btn.dataset.jumpCodex;
           const fromModuleId = btn.dataset.fromModule;
           if (!targetCodexId || !unlockedSet.has(targetCodexId)) return;
           sound.playSwitch(true);
-
           if (fromModuleId) {
             const fromTerm = getGlossaryTerm(fromModuleId);
             navHistory.push({
@@ -1951,20 +2311,19 @@ export class ModalManager {
             });
           }
           activeTab = 'history';
-          expandedCodexIds.add(targetCodexId);
-          renderModalContent(targetCodexId);
+          selectedId = targetCodexId;
+          openDetailView();
         });
       });
 
       // Bind Cross-Link: CS History Codex -> Module ([data-jump-module])
-      this.bodyEl.querySelectorAll('[data-jump-module]').forEach((btn) => {
+      detailHostEl.querySelectorAll('[data-jump-module]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const targetModuleId = btn.dataset.jumpModule;
           const fromCodexId = btn.dataset.fromCodex;
           const targetTerm = getGlossaryTerm(targetModuleId);
           if (!targetTerm || !isModuleUnlocked(targetTerm)) return;
           sound.playSwitch(true);
-
           if (fromCodexId) {
             const fromEntry = CODEX_ENTRIES[fromCodexId];
             navHistory.push({
@@ -1974,20 +2333,18 @@ export class ModalManager {
             });
           }
           activeTab = 'modules';
-          expandedActs.add(targetTerm.act ?? 0);
-          expandedModules.add(targetTerm.id);
-          renderModalContent(targetModuleId);
+          selectedId = targetModuleId;
+          openDetailView();
         });
       });
 
       // Bind Related Module / Glossary Term jump chips ([data-jump-term])
-      this.bodyEl.querySelectorAll('[data-jump-term]').forEach((btn) => {
+      detailHostEl.querySelectorAll('[data-jump-term]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const targetId = btn.dataset.jumpTerm;
           const fromId = btn.dataset.fromModule;
           if (!targetId) return;
           sound.playSwitch(true);
-
           if (MODULE_ENCYCLOPEDIA_IDS.includes(targetId)) {
             const targetTerm = getGlossaryTerm(targetId);
             if (!targetTerm || !isModuleUnlocked(targetTerm)) return;
@@ -2000,9 +2357,8 @@ export class ModalManager {
               });
             }
             activeTab = 'modules';
-            expandedActs.add(targetTerm.act ?? 0);
-            expandedModules.add(targetTerm.id);
-            renderModalContent(targetId);
+            selectedId = targetId;
+            openDetailView();
           } else {
             if (!isGlossaryTermUnlocked(targetId, isSaveObj ? save : null)) return;
             glossaryPopover.open(targetId);
@@ -2010,8 +2366,8 @@ export class ModalManager {
         });
       });
 
-      // Bind "自分の設計回路を見る" buttons
-      this.bodyEl.querySelectorAll('[data-inspect-chip]').forEach((btn) => {
+      // Bind "自分の設計回路を見る" button
+      detailHostEl.querySelectorAll('[data-inspect-chip]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const chipId = btn.dataset.inspectChip;
           const fromModuleId = btn.dataset.fromModule;
@@ -2034,35 +2390,81 @@ export class ModalManager {
         });
       });
 
-      // Scroll to target module or CS history card (with golden highlight flash), or preserve scroll!
-      if (preserveScroll && !scrollTargetId) {
-        this.bodyEl.scrollTop = prevScrollTop;
-      } else if (activeTab === 'modules' && scrollTargetId) {
-        const card = this.bodyEl.querySelector(`[data-module-id="${scrollTargetId}"]`);
-        if (card) {
-          card.classList.add('codex-jump-highlight');
-          requestAnimationFrame(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-        }
-      } else if (activeTab === 'history' && (scrollTargetId || highlightIds.length > 0)) {
-        const targetId = scrollTargetId || highlightIds[0];
-        const target = this.bodyEl.querySelector(`[data-codex-id="${targetId}"]`);
-        if (target) {
-          target.classList.add('codex-jump-highlight');
-          requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-        }
-      }
-
-      this.footerEl.querySelector('#btn-codex-next')?.addEventListener('click', () => {
-        this.close();
-        onNextStage?.();
-      });
-      this.footerEl.querySelector('#btn-codex-back')?.addEventListener('click', () => {
-        onBackToVictory?.();
-      });
-      this.footerEl.querySelector('[data-close-modal]')?.addEventListener('click', () => this.close());
+      this.bodyEl.scrollTop = 0;
     };
 
-    renderModalContent();
+    // Bind static shell events ONCE
+    this.bodyEl.querySelector('#btn-codex-export-silicon')?.addEventListener('click', () => {
+      sound.playSwitch(true);
+      if (onExportSilicon) {
+        onExportSilicon();
+      } else {
+        this.openSiliconExport(customChips, {
+          onToast,
+          backLabel: '◀ 図鑑へ戻る',
+          onBack: () => {
+            this.openCodex(saveOrUnlockedIds, {
+              highlightIds,
+              initialTab: activeTab,
+              initialModuleId: view === 'detail' && activeTab === 'modules' ? selectedId : null,
+              initialCodexId: view === 'detail' && activeTab === 'history' ? selectedId : null,
+              onNextStage,
+              nextStageLabel,
+              onBackToVictory,
+              onExportSilicon,
+              onToast,
+            });
+          },
+        });
+      }
+    });
+
+    this.bodyEl.querySelectorAll('[data-codex-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextTab = btn.dataset.codexTab;
+        if (!nextTab || nextTab === activeTab) return;
+        sound.playSwitch(true);
+        activeTab = nextTab;
+        savedListScrollTop = 0;
+        renderChapterRail();
+        renderListHost();
+      });
+    });
+
+    searchInputEl?.addEventListener('input', () => {
+      searchQuery = searchInputEl.value;
+      renderListHost();
+    });
+
+    searchClearBtn?.addEventListener('click', () => {
+      sound.playSwitch(false);
+      searchQuery = '';
+      searchInputEl.value = '';
+      renderListHost();
+      searchInputEl.focus();
+    });
+
+    unlockedToggleBtn?.addEventListener('click', () => {
+      sound.playSwitch(!unlockedOnly);
+      unlockedOnly = !unlockedOnly;
+      renderListHost();
+    });
+
+    this.footerEl.querySelector('#btn-codex-next')?.addEventListener('click', () => {
+      this.close();
+      onNextStage?.();
+    });
+    this.footerEl.querySelector('#btn-codex-back')?.addEventListener('click', () => {
+      onBackToVictory?.();
+    });
+    this.footerEl.querySelector('[data-close-modal]')?.addEventListener('click', () => this.close());
+
+    // Initial render
+    if (view === 'detail' && selectedId) {
+      openDetailView();
+    } else {
+      openListView({ restoreScroll: false });
+    }
   }
 
   // ===========================================================================
