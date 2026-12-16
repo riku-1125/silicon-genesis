@@ -2,7 +2,7 @@
  * SILICON GENESIS — Main Application Orchestrator
  */
 
-import { STAGES, ACTS, getStageById } from './data/stages.js?v=46';
+import { STAGES, ACTS, getStageById } from './data/stages.js?v=47';
 import {
   buildChapter1EndingSteps,
   buildChapter2EndingSteps,
@@ -10,7 +10,7 @@ import {
   buildChapter4EndingSteps,
   buildChapter5EndingSteps,
   buildChapter6EndingSteps,
-} from './data/endings.js?v=46';
+} from './data/endings.js?v=47';
 import {
   PRIMITIVE_CHIPS,
   getChipDef,
@@ -31,29 +31,31 @@ import {
   provisionStandardChips,
   hasStarterBoard,
   buildStarterCircuit,
-} from './engine/blueprints.js?v=46';
-import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=46';
+} from './engine/blueprints.js?v=47';
+import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=47';
 import {
   loadSaveData,
   persistSaveData,
   resetSaveData,
+  isStageUnlocked,
   isChapter2Unlocked,
   isChapter3Unlocked,
   isChapter4Unlocked,
   isChapter5Unlocked,
   isChapter6Unlocked,
-} from './state/storage.js?v=46';
-import { sound } from './audio/sound.js?v=46';
-import { SceneCanvas } from './ui/sceneCanvas.js?v=46';
-import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=46';
-import { PhysicsLabCanvas } from './ui/physicsLab.js?v=46';
-import { AssemblyIdePanel } from './ui/assemblyIde.js?v=46';
-import { Ark8IdePanel } from './ui/ark8Ide.js?v=46';
-import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=46';
-import { DialogueController } from './ui/dialogue.js?v=46';
-import { ModalManager } from './ui/modals.js?v=46';
-import { PrologueOverlay } from './ui/prologue.js?v=46';
-import { glossaryPopover } from './ui/glossaryPopover.js?v=46';
+} from './state/storage.js?v=47';
+import { sound } from './audio/sound.js?v=47';
+import { SceneCanvas } from './ui/sceneCanvas.js?v=47';
+import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=47';
+import { PhysicsLabCanvas } from './ui/physicsLab.js?v=47';
+import { AssemblyIdePanel } from './ui/assemblyIde.js?v=47';
+import { Ark8IdePanel } from './ui/ark8Ide.js?v=47';
+import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=47';
+import { DialogueController } from './ui/dialogue.js?v=47';
+import { ModalManager } from './ui/modals.js?v=47';
+import { PrologueOverlay } from './ui/prologue.js?v=47';
+import { glossaryPopover } from './ui/glossaryPopover.js?v=47';
+import { LiquidGlassMenu } from './ui/glassMenu.js?v=47';
 
 class SiliconGenesisApp {
   constructor() {
@@ -84,6 +86,7 @@ class SiliconGenesisApp {
     this.sceneCanvas = new SceneCanvas(this.dom.sceneCanvas);
     this.dialogue = new DialogueController(this.dom.dialogueBox, this.dom.storyTheater);
     this.modals = new ModalManager(this.dom.modalBackdrop);
+    this.glassMenu = new LiquidGlassMenu();
     this.prologue = new PrologueOverlay(this.dom.prologueOverlay, {
       onFinish: () => {
         this.save.seenPrologue = true;
@@ -523,8 +526,184 @@ class SiliconGenesisApp {
       });
     };
 
-    this.dom.btnSettings.addEventListener('click', () => openSettingsHandler(false));
-    this.dom.btnTitleSettings.addEventListener('click', () => openSettingsHandler(true));
+    const openGlassSettingsMenu = (triggerEl, fromTitle = false) => {
+      sound.unlock();
+      sound.playSwitch(true);
+
+      const clearedSet = new Set(this.save.clearedStages || []);
+      const customChips = this.save.customChips || {};
+      const canExportSilicon = Boolean(
+        clearedSet.has('stage_17') ||
+          clearedSet.has('stage_21') ||
+          clearedSet.has('stage_40') ||
+          clearedSet.has('stage_52') ||
+          clearedSet.has('stage_62') ||
+          clearedSet.has('stage_68') ||
+          customChips?.ARK4_CORE ||
+          customChips?.ARK4_SYS ||
+          customChips?.ARK8_SYS ||
+          customChips?.ARK8_OS_HW
+      );
+      const sandboxUnlocked = isStageUnlocked(this.save, 'sandbox');
+
+      const navSubItems = [];
+      if (!fromTitle) {
+        navSubItems.push({
+          type: 'action',
+          id: 'lg-menu-home',
+          icon: '🏠',
+          label: 'タイトル画面へ戻る',
+          onSelect: () => {
+            this._saveDraft();
+            this.dialogue.close();
+            sound.playSwitch(false);
+            this.prologue.showTitle(this.save);
+          },
+        });
+      }
+      navSubItems.push({
+        type: 'action',
+        id: 'lg-menu-prologue',
+        icon: '🎬',
+        label: 'プロローグを観る',
+        onSelect: () => {
+          this.dialogue.close();
+          sound.playPowerUp();
+          this.prologue.startStory();
+        },
+      });
+      if (!fromTitle && sandboxUnlocked) {
+        navSubItems.push({
+          type: 'action',
+          id: 'lg-menu-sandbox',
+          icon: '🧪',
+          label: '自由実験室ひらく',
+          onSelect: () => {
+            sound.playSwitch(true);
+            this.loadStage('sandbox');
+          },
+        });
+      }
+
+      const items = [
+        { type: 'label', text: 'サウンド' },
+        {
+          type: 'toggle',
+          id: 'lg-menu-bgm',
+          icon: '🎵',
+          label: 'BGM（シンセ音楽）',
+          sub: sound.getCurrentTrackName() || '待機中',
+          getSub: () => sound.getCurrentTrackName() || '待機中',
+          checked: this.save.bgmEnabled !== false,
+          onToggle: (enabled) => {
+            this.save.bgmEnabled = enabled;
+            sound.setBgmEnabled(enabled);
+            this._syncQuickAudioButtons();
+            persistSaveData(this.save);
+            return enabled;
+          },
+        },
+        {
+          type: 'toggle',
+          id: 'lg-menu-se',
+          icon: '🔊',
+          label: '効果音（SE）',
+          checked: Boolean(this.save.soundEnabled),
+          onToggle: (enabled) => {
+            this.save.soundEnabled = enabled;
+            sound.setEnabled(enabled);
+            if (enabled) sound.playSwitch(true);
+            this._syncQuickAudioButtons();
+            persistSaveData(this.save);
+            return enabled;
+          },
+        },
+        {
+          type: 'action',
+          id: 'lg-menu-full-settings',
+          icon: '🎛',
+          label: '音量スライダー・詳細設定',
+          hasArrow: true,
+          onSelect: () => openSettingsHandler(fromTitle),
+        },
+        { type: 'divider' },
+        ...(!fromTitle
+          ? [
+              {
+                type: 'action',
+                id: 'lg-menu-codex',
+                icon: '📖',
+                label: '技術・歴史図鑑',
+                hasArrow: true,
+                onSelect: () => {
+                  sound.playSwitch(true);
+                  this._openCodexModal();
+                },
+              },
+            ]
+          : []),
+        ...(canExportSilicon && !fromTitle
+          ? [
+              {
+                type: 'action',
+                id: 'lg-menu-verilog',
+                icon: '💾',
+                label: 'シリコン設計図 (Verilog)',
+                accent: true,
+                onSelect: () => {
+                  sound.playSwitch(true);
+                  this._openSiliconExportModal();
+                },
+              },
+            ]
+          : []),
+        {
+          type: 'submenu',
+          id: 'lg-menu-nav-sub',
+          icon: '🧭',
+          label: '移動・回想',
+          items: navSubItems,
+          onToggleExpand: (open) => sound.playSwitch(open),
+        },
+        { type: 'divider' },
+        {
+          type: 'action',
+          id: 'lg-menu-reset',
+          icon: '🗑',
+          label: 'セーブデータを初期化',
+          danger: true,
+          onSelect: () => {
+            sound.playSwitch(false);
+            this.modals.openConfirm({
+              title: '⚠ セーブデータの完全初期化',
+              message: 'セーブデータと自作チップをすべて消去して、最初から（プロローグから）やり直しますか？',
+              subMessage: 'この操作は取り消せません。',
+              confirmLabel: '🗑 消去して最初から',
+              cancelLabel: 'キャンセル',
+              danger: true,
+              onConfirm: () => {
+                this.dialogue.close();
+                this.save = resetSaveData();
+                sound.setEnabled(this.save.soundEnabled);
+                sound.setVolume(this.save.soundVolume);
+                sound.setBgmEnabled(this.save.bgmEnabled);
+                sound.setBgmVolume(this.save.bgmVolume);
+                sound.setDroneEnabled(this.save.droneEnabled);
+                this._syncQuickAudioButtons();
+                this.loadStage('stage_00a', { autoIntro: false });
+                this.prologue.showTitle(this.save);
+                this.showToast('セーブデータを消去しました。最初から始められます！');
+              },
+            });
+          },
+        },
+      ];
+
+      this.glassMenu.open(triggerEl, { items });
+    };
+
+    this.dom.btnSettings.addEventListener('click', () => openGlassSettingsMenu(this.dom.btnSettings, false));
+    this.dom.btnTitleSettings.addEventListener('click', () => openGlassSettingsMenu(this.dom.btnTitleSettings, true));
 
     this.dom.btnToggleScene.addEventListener('click', () => {
       this.save.sceneCollapsed = !this.save.sceneCollapsed;
@@ -2412,7 +2591,7 @@ class SiliconGenesisApp {
         }
       });
       navigator.serviceWorker
-        .register('./sw.js?v=46', { updateViaCache: 'none' })
+        .register('./sw.js?v=47', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     }

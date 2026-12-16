@@ -3,9 +3,9 @@
  */
 
 import { CHARACTERS } from '../data/characters.js';
-import { PROLOGUE_STEPS } from '../data/prologue.js?v=46';
-import { STAGES } from '../data/stages.js?v=46';
-import { collectTermIdsFromTexts } from '../data/glossary.js?v=46';
+import { PROLOGUE_STEPS } from '../data/prologue.js?v=47';
+import { STAGES } from '../data/stages.js?v=47';
+import { collectTermIdsFromTexts } from '../data/glossary.js?v=47';
 import {
   isChapter1Cleared,
   isChapter2Unlocked,
@@ -18,15 +18,15 @@ import {
   isChapter5Cleared,
   isChapter6Unlocked,
   isChapter6Cleared,
-} from '../state/storage.js?v=46';
-import { sound } from '../audio/sound.js?v=46';
+} from '../state/storage.js?v=47';
+import { sound } from '../audio/sound.js?v=47';
 import {
   mountRichText,
   updateRichTextProgress,
   bindGlossaryDelegation,
   glossaryPopover,
-} from './glossaryPopover.js?v=46';
-import { EndingSceneCanvas } from './endingCanvas.js?v=46';
+} from './glossaryPopover.js?v=47';
+import { EndingSceneCanvas } from './endingCanvas.js?v=47';
 
 export class PrologueOverlay {
   constructor(
@@ -66,6 +66,7 @@ export class PrologueOverlay {
     this.storyScreen = rootEl.querySelector('#prologue-story');
     this.btnStartNew = rootEl.querySelector('#btn-title-start');
     this.btnContinue = rootEl.querySelector('#btn-title-continue');
+    this.chaptersWrap = rootEl.querySelector('#title-chapters-wrap');
     this.btnChapter2 = rootEl.querySelector('#btn-title-chapter2');
     this.btnChapter3 = rootEl.querySelector('#btn-title-chapter3');
     this.btnChapter4 = rootEl.querySelector('#btn-title-chapter4');
@@ -271,7 +272,6 @@ export class PrologueOverlay {
     if (hasProgress) {
       this.btnStartNew.classList.add('hidden');
       this.btnContinue.classList.remove('hidden');
-      this.btnReplayPrologue.classList.remove('hidden');
       this.btnContinue.textContent = `▶ つづきから（STAGE ${curStage.code}）`;
       this.titleProgressMeta.textContent =
         provisionedCount > 0
@@ -281,113 +281,74 @@ export class PrologueOverlay {
     } else {
       this.btnStartNew.classList.remove('hidden');
       this.btnContinue.classList.add('hidden');
-      this.btnReplayPrologue.classList.add('hidden');
       this.titleProgressMeta.classList.add('hidden');
     }
 
-    if (this.btnChapter2) {
-      const ch2Open = isChapter2Unlocked(save);
-      const ch2Stages = STAGES.filter((s) => s.chapter === 2);
-      const clearedSet = new Set(save.clearedStages || []);
-      const anyCh2Cleared = ch2Stages.some((s) => clearedSet.has(s.id));
-      const nextCh2 = ch2Stages.find((s) => !clearedSet.has(s.id)) || ch2Stages[ch2Stages.length - 1];
-      this.btnChapter2.classList.toggle('locked', !ch2Open);
-      this.btnChapter2.setAttribute('aria-disabled', ch2Open ? 'false' : 'true');
-      if (!ch2Open) {
-        this.btnChapter2.textContent = '🔒 第二章：青空への帰還（第一章クリアで解放）';
-      } else {
-        this.btnChapter2.textContent =
-          anyCh2Cleared && nextCh2
-            ? `☀ 第二章：青空への帰還（STAGE ${nextCh2.code}〜）`
-            : '☀ 第二章：青空への帰還（STAGE 18〜）';
+    // Keep Home screen clean: Prologue & Ending replays live in Mission Map / Glass Menu
+    this.btnReplayPrologue?.classList.add('hidden');
+    this.endingReplaysWrap?.classList.add('hidden');
+
+    // Only reveal Chapter 2..6 jump buttons once each chapter is unlocked!
+    const clearedSet = new Set(save.clearedStages || []);
+    const chapterSpecs = [
+      {
+        btn: this.btnChapter2,
+        open: isChapter2Unlocked(save),
+        chapter: 2,
+        icon: '☀',
+        name: '第二章：青空への帰還',
+        firstCode: '18',
+      },
+      {
+        btn: this.btnChapter3,
+        open: isChapter3Unlocked(save),
+        chapter: 3,
+        icon: '📡',
+        name: '第三章：記憶の大地',
+        firstCode: '27',
+      },
+      {
+        btn: this.btnChapter4,
+        open: isChapter4Unlocked(save),
+        chapter: 4,
+        icon: '🖥️',
+        name: '第四章：OS対応PCハード',
+        firstCode: '43',
+      },
+      {
+        btn: this.btnChapter5,
+        open: isChapter5Unlocked(save),
+        chapter: 5,
+        icon: '⚡',
+        name: '第五章：OSカーネル中核',
+        firstCode: '55',
+      },
+      {
+        btn: this.btnChapter6,
+        open: isChapter6Unlocked(save),
+        chapter: 6,
+        icon: '🐚',
+        name: '第六章：UNIX / ARK-OS',
+        firstCode: '63',
+      },
+    ];
+
+    let anyChapterBtnVisible = false;
+    for (const spec of chapterSpecs) {
+      if (!spec.btn) continue;
+      spec.btn.classList.toggle('hidden', !spec.open);
+      spec.btn.classList.toggle('locked', !spec.open);
+      spec.btn.setAttribute('aria-disabled', spec.open ? 'false' : 'true');
+      if (spec.open) {
+        anyChapterBtnVisible = true;
+        const chStages = STAGES.filter((s) => s.chapter === spec.chapter);
+        const anyCleared = chStages.some((s) => clearedSet.has(s.id));
+        const nextSt = chStages.find((s) => !clearedSet.has(s.id)) || chStages[chStages.length - 1];
+        const codeStr = anyCleared && nextSt ? nextSt.code : spec.firstCode;
+        spec.btn.textContent = `${spec.icon} ${spec.name}（${codeStr}〜）`;
       }
     }
-    if (this.btnChapter3) {
-      const ch3Open = isChapter3Unlocked(save);
-      const ch3Stages = STAGES.filter((s) => s.chapter === 3);
-      const clearedSet = new Set(save.clearedStages || []);
-      const anyCh3Cleared = ch3Stages.some((s) => clearedSet.has(s.id));
-      const nextCh3 = ch3Stages.find((s) => !clearedSet.has(s.id)) || ch3Stages[ch3Stages.length - 1];
-      this.btnChapter3.classList.toggle('locked', !ch3Open);
-      this.btnChapter3.setAttribute('aria-disabled', ch3Open ? 'false' : 'true');
-      if (!ch3Open) {
-        this.btnChapter3.textContent = '🔒 第三章：記憶の大地（第二章クリアで解放）';
-      } else {
-        this.btnChapter3.textContent =
-          anyCh3Cleared && nextCh3
-            ? `📡 第三章：記憶の大地（STAGE ${nextCh3.code}〜）`
-            : '📡 第三章：記憶の大地（STAGE 27〜）';
-      }
-    }
-    if (this.btnChapter4) {
-      const ch4Open = isChapter4Unlocked(save);
-      const ch4Stages = STAGES.filter((s) => s.chapter === 4);
-      const clearedSet = new Set(save.clearedStages || []);
-      const anyCh4Cleared = ch4Stages.some((s) => clearedSet.has(s.id));
-      const nextCh4 = ch4Stages.find((s) => !clearedSet.has(s.id)) || ch4Stages[ch4Stages.length - 1];
-      this.btnChapter4.classList.toggle('locked', !ch4Open);
-      this.btnChapter4.setAttribute('aria-disabled', ch4Open ? 'false' : 'true');
-      if (!ch4Open) {
-        this.btnChapter4.textContent = '🔒 第四章：OS対応PCハード完結（第三章クリアで解放）';
-      } else {
-        this.btnChapter4.textContent =
-          anyCh4Cleared && nextCh4
-            ? `🖥️ 第四章：OS対応PCハード完結（STAGE ${nextCh4.code}〜）`
-            : '🖥️ 第四章：OS対応PCハード完結（STAGE 43〜）';
-      }
-    }
-    if (this.btnChapter5) {
-      const ch5Open = isChapter5Unlocked(save);
-      const ch5Stages = STAGES.filter((s) => s.chapter === 5);
-      const clearedSet = new Set(save.clearedStages || []);
-      const anyCh5Cleared = ch5Stages.some((s) => clearedSet.has(s.id));
-      const nextCh5 = ch5Stages.find((s) => !clearedSet.has(s.id)) || ch5Stages[ch5Stages.length - 1];
-      this.btnChapter5.classList.toggle('locked', !ch5Open);
-      this.btnChapter5.setAttribute('aria-disabled', ch5Open ? 'false' : 'true');
-      if (!ch5Open) {
-        this.btnChapter5.textContent = '🔒 第五章：OSカーネル中核（第四章クリアで解放）';
-      } else {
-        this.btnChapter5.textContent =
-          anyCh5Cleared && nextCh5
-            ? `⚡ 第五章：OSカーネル中核（STAGE ${nextCh5.code}〜）`
-            : '⚡ 第五章：OSカーネル中核（STAGE 55〜）';
-      }
-    }
-    if (this.btnChapter6) {
-      const ch6Open = isChapter6Unlocked(save);
-      const ch6Stages = STAGES.filter((s) => s.chapter === 6);
-      const clearedSet = new Set(save.clearedStages || []);
-      const anyCh6Cleared = ch6Stages.some((s) => clearedSet.has(s.id));
-      const nextCh6 = ch6Stages.find((s) => !clearedSet.has(s.id)) || ch6Stages[ch6Stages.length - 1];
-      this.btnChapter6.classList.toggle('locked', !ch6Open);
-      this.btnChapter6.setAttribute('aria-disabled', ch6Open ? 'false' : 'true');
-      if (!ch6Open) {
-        this.btnChapter6.textContent = '🔒 第六章：UNIX環境 ARK-OS（第五章クリアで解放）';
-      } else {
-        this.btnChapter6.textContent =
-          anyCh6Cleared && nextCh6
-            ? `🐚 第六章：UNIX環境 ARK-OS（STAGE ${nextCh6.code}〜）`
-            : '🐚 第六章：UNIX環境 ARK-OS（最終章・STAGE 63〜）';
-      }
-    }
-    if (this.endingReplaysWrap) {
-      const ch1Done = isChapter1Cleared(save);
-      const ch2Done = isChapter2Cleared(save);
-      const ch3Done = isChapter3Cleared(save);
-      const ch4Done = isChapter4Cleared(save);
-      const ch5Done = isChapter5Cleared(save);
-      const ch6Done = isChapter6Cleared(save);
-      this.endingReplaysWrap.classList.toggle(
-        'hidden',
-        !ch1Done && !ch2Done && !ch3Done && !ch4Done && !ch5Done && !ch6Done
-      );
-      this.btnReplayEnd1?.classList.toggle('hidden', !ch1Done);
-      this.btnReplayEnd2?.classList.toggle('hidden', !ch2Done);
-      this.btnReplayEnd3?.classList.toggle('hidden', !ch3Done);
-      this.btnReplayEnd4?.classList.toggle('hidden', !ch4Done);
-      this.btnReplayEnd5?.classList.toggle('hidden', !ch5Done);
-      this.btnReplayEnd6?.classList.toggle('hidden', !ch6Done);
-    }
+    this.chaptersWrap?.classList.toggle('hidden', !anyChapterBtnVisible);
   }
 
   startStory() {
