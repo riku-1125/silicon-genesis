@@ -2,7 +2,7 @@
  * SILICON GENESIS — Main Application Orchestrator
  */
 
-import { STAGES, ACTS, getStageById } from './data/stages.js?v=48';
+import { STAGES, ACTS, getStageById } from './data/stages.js?v=49';
 import {
   buildChapter1EndingSteps,
   buildChapter2EndingSteps,
@@ -10,7 +10,7 @@ import {
   buildChapter4EndingSteps,
   buildChapter5EndingSteps,
   buildChapter6EndingSteps,
-} from './data/endings.js?v=48';
+} from './data/endings.js?v=49';
 import {
   PRIMITIVE_CHIPS,
   getChipDef,
@@ -31,8 +31,8 @@ import {
   provisionStandardChips,
   hasStarterBoard,
   buildStarterCircuit,
-} from './engine/blueprints.js?v=48';
-import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=48';
+} from './engine/blueprints.js?v=49';
+import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=49';
 import {
   loadSaveData,
   persistSaveData,
@@ -43,20 +43,20 @@ import {
   isChapter4Unlocked,
   isChapter5Unlocked,
   isChapter6Unlocked,
-} from './state/storage.js?v=48';
-import { sound } from './audio/sound.js?v=48';
-import { SceneCanvas } from './ui/sceneCanvas.js?v=48';
-import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=48';
-import { PhysicsLabCanvas } from './ui/physicsLab.js?v=48';
-import { AssemblyIdePanel } from './ui/assemblyIde.js?v=48';
-import { Ark8IdePanel } from './ui/ark8Ide.js?v=48';
-import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=48';
-import { DialogueController } from './ui/dialogue.js?v=48';
-import { ModalManager } from './ui/modals.js?v=48';
-import { PrologueOverlay } from './ui/prologue.js?v=48';
-import { glossaryPopover } from './ui/glossaryPopover.js?v=48';
-import { LiquidGlassMenu } from './ui/glassMenu.js?v=48';
-import { svgIcon } from './ui/icons.js?v=48';
+} from './state/storage.js?v=49';
+import { sound } from './audio/sound.js?v=49';
+import { SceneCanvas } from './ui/sceneCanvas.js?v=49';
+import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=49';
+import { PhysicsLabCanvas } from './ui/physicsLab.js?v=49';
+import { AssemblyIdePanel } from './ui/assemblyIde.js?v=49';
+import { Ark8IdePanel } from './ui/ark8Ide.js?v=49';
+import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=49';
+import { DialogueController } from './ui/dialogue.js?v=49';
+import { ModalManager } from './ui/modals.js?v=49';
+import { PrologueOverlay } from './ui/prologue.js?v=49';
+import { glossaryPopover } from './ui/glossaryPopover.js?v=49';
+import { LiquidGlassMenu } from './ui/glassMenu.js?v=49';
+import { svgIcon } from './ui/icons.js?v=49';
 
 class SiliconGenesisApp {
   constructor() {
@@ -2607,7 +2607,7 @@ class SiliconGenesisApp {
         }
       });
       navigator.serviceWorker
-        .register('./sw.js?v=48', { updateViaCache: 'none' })
+        .register('./sw.js?v=49', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     }

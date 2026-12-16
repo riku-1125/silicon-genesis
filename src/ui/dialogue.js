@@ -8,16 +8,16 @@
  */
 
 import { CHARACTERS, SCENES } from '../data/characters.js';
-import { STAGES } from '../data/stages.js?v=48';
-import { collectTermIdsFromTexts } from '../data/glossary.js?v=48';
-import { sound } from '../audio/sound.js?v=48';
+import { STAGES } from '../data/stages.js?v=49';
+import { collectTermIdsFromTexts } from '../data/glossary.js?v=49';
+import { sound } from '../audio/sound.js?v=49';
 import {
   mountRichText,
   updateRichTextProgress,
   bindGlossaryDelegation,
   glossaryPopover,
-} from './glossaryPopover.js?v=48';
-import { StoryDiagramPlayer } from './storyDiagram.js?v=48';
+} from './glossaryPopover.js?v=49';
+import { StoryDiagramPlayer } from './storyDiagram.js?v=49';
 
 export class DialogueController {
   constructor(stripEl, theaterEl) {

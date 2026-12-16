@@ -4,8 +4,8 @@
  * Campaign Map, CS History Codex, and Custom Chip Internal Schematic Inspector.
  */
 
-import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=48';
-import { CODEX_ENTRIES } from '../data/codex.js?v=48';
+import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=49';
+import { CODEX_ENTRIES } from '../data/codex.js?v=49';
 import {
   ARK4_ISA_TABLE,
   ARK8_ISA_TABLE,
@@ -14,7 +14,7 @@ import {
   stageUsesIsaTable,
   stageUsesArk8IsaTable,
   stageUsesArk8OsIsaTable,
-} from '../data/symbolReference.js?v=48';
+} from '../data/symbolReference.js?v=49';
 import {
   GLOSSARY_TERMS,
   MODULE_ENCYCLOPEDIA_IDS,
@@ -23,11 +23,11 @@ import {
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=48';
+} from '../data/glossary.js?v=49';
 import { PRIMITIVE_CHIPS, getChipDef, computeCircuitMetrics, parsePinSpec } from '../engine/circuit.js';
-import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=48';
-import { hasPinGuide } from '../engine/pinGuide.js?v=48';
-import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=48';
+import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=49';
+import { hasPinGuide } from '../engine/pinGuide.js?v=49';
+import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=49';
 import {
   isStageUnlocked,
   isChapter1Cleared,
@@ -41,12 +41,12 @@ import {
   isChapter5Cleared,
   isChapter6Unlocked,
   isChapter6Cleared,
-} from '../state/storage.js?v=48';
-import { sound } from '../audio/sound.js?v=48';
-import { StoryDiagramGroup } from './storyDiagram.js?v=48';
-import { glossaryPopover } from './glossaryPopover.js?v=48';
-import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=48';
-import { svgIcon } from './icons.js?v=48';
+} from '../state/storage.js?v=49';
+import { sound } from '../audio/sound.js?v=49';
+import { StoryDiagramGroup } from './storyDiagram.js?v=49';
+import { glossaryPopover } from './glossaryPopover.js?v=49';
+import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=49';
+import { svgIcon } from './icons.js?v=49';
 
 function resolveSiliconStats(defOrMetrics, circuit = null, customChips = {}) {
   const calc = circuit ? computeCircuitMetrics(circuit, customChips) : null;
@@ -1169,12 +1169,121 @@ export class ModalManager {
     const clearedSet = new Set(save.clearedStages || []);
 
     const mapChapters = [
-      { id: 1, short: '第1章', range: '00〜17', title: '第一章：地下シェルターと論理回路', color: '#ffbe6b', actIds: [0, 1, 2, 3, 4, 5], btnId: 'btn-map-jump-ch1', cls: '' },
-      { id: 2, short: '第2章', range: '18〜26', title: '第二章：青空への帰還（ノイマン型＆ASM）', color: '#56ccf2', actIds: [6, 7], btnId: 'btn-map-jump-ch2', cls: 'ch2' },
-      { id: 3, short: '第3章', range: '27〜42', title: '第三章：記憶の大地（SRAM・8bit汎用機）', color: '#52e3b6', actIds: [8, 9], btnId: 'btn-map-jump-ch3', cls: 'ch3' },
-      { id: 4, short: '第4章', range: '43〜54', title: '第四章：OS対応PCハード完結', color: '#ff8cb0', actIds: [10, 11], btnId: 'btn-map-jump-ch4', cls: 'ch4' },
-      { id: 5, short: '第5章', range: '55〜62', title: '第五章：OSカーネル中核', color: '#ff9f5a', actIds: [12, 13], btnId: 'btn-map-jump-ch5', cls: 'ch5' },
-      { id: 6, short: '第6章', range: '63〜68', title: '第六章：UNIX環境 ARK-OS（最終章）', color: '#ffd166', actIds: [14, 15], btnId: 'btn-map-jump-ch6', cls: 'ch6' },
+      {
+        id: 1,
+        short: '第1章',
+        range: '00〜17',
+        title: '第一章：地下シェルターと論理回路',
+        color: '#ffbe6b',
+        actIds: [0, 1, 2, 3, 4, 5],
+        btnId: 'btn-map-jump-ch1',
+        cls: '',
+        op: {
+          id: 'btn-map-prologue',
+          code: 'OP',
+          title: 'プロローグ「地下400メートルの沈黙」',
+          sub: 'オープニング物語を再生',
+          handler: () => onReplayPrologue?.(),
+        },
+        ed: {
+          id: 'btn-map-end1',
+          code: 'ED 1',
+          title: '第一章エンディング「最初の産声 — "HELLO, WORLD."」',
+          lockedSub: 'STAGE 17 クリアで解放',
+          unlocked: isChapter1Cleared(save),
+          handler: () => onReplayEnding1?.(),
+        },
+      },
+      {
+        id: 2,
+        short: '第2章',
+        range: '18〜26',
+        title: '第二章：青空への帰還（ノイマン型＆ASM）',
+        color: '#56ccf2',
+        actIds: [6, 7],
+        btnId: 'btn-map-jump-ch2',
+        cls: 'ch2',
+        ed: {
+          id: 'btn-map-end2',
+          code: 'ED 2',
+          title: '第二章エンディング「青空への帰還」',
+          lockedSub: 'STAGE 26 クリアで解放',
+          unlocked: isChapter2Cleared(save),
+          handler: () => onReplayEnding2?.(),
+        },
+      },
+      {
+        id: 3,
+        short: '第3章',
+        range: '27〜42',
+        title: '第三章：記憶の大地（SRAM・8bit汎用機）',
+        color: '#52e3b6',
+        actIds: [8, 9],
+        btnId: 'btn-map-jump-ch3',
+        cls: 'ch3',
+        ed: {
+          id: 'btn-map-end3',
+          code: 'ED 3',
+          title: '第三章エンディング「記憶の大地 — 8bit計算機完成」',
+          lockedSub: 'STAGE 42 クリアで解放',
+          unlocked: isChapter3Cleared(save),
+          handler: () => onReplayEnding3?.(),
+        },
+      },
+      {
+        id: 4,
+        short: '第4章',
+        range: '43〜54',
+        title: '第四章：OS対応PCハード完結',
+        color: '#ff8cb0',
+        actIds: [10, 11],
+        btnId: 'btn-map-jump-ch4',
+        cls: 'ch4',
+        ed: {
+          id: 'btn-map-end4',
+          code: 'ED 4',
+          title: '第四章エンディング「鉄壁の箱庭、光の対話」',
+          lockedSub: 'STAGE 54 クリアで解放',
+          unlocked: isChapter4Cleared(save),
+          handler: () => onReplayEnding4?.(),
+        },
+      },
+      {
+        id: 5,
+        short: '第5章',
+        range: '55〜62',
+        title: '第五章：OSカーネル中核',
+        color: '#ff9f5a',
+        actIds: [12, 13],
+        btnId: 'btn-map-jump-ch5',
+        cls: 'ch5',
+        ed: {
+          id: 'btn-map-end5',
+          code: 'ED 5',
+          title: '第五章エンディング「嵐を越えた魂 — OSカーネル中核」',
+          lockedSub: 'STAGE 62 クリアで解放',
+          unlocked: isChapter5Cleared(save),
+          handler: () => onReplayEnding5?.(),
+        },
+      },
+      {
+        id: 6,
+        short: '第6章',
+        range: '63〜68',
+        title: '第六章：UNIX環境 ARK-OS（最終章）',
+        color: '#ffd166',
+        actIds: [14, 15],
+        btnId: 'btn-map-jump-ch6',
+        cls: 'ch6',
+        ed: {
+          id: 'btn-map-end6',
+          code: 'ED 6',
+          title: '最終章グランドエンディング「新生シリコン文明の夜明け」',
+          lockedSub: 'STAGE 68 クリアで解放',
+          unlocked: isChapter6Cleared(save),
+          handler: () => onReplayEnding6?.(),
+        },
+      },
     ];
 
     const getStageChapter = (st) => {
@@ -1189,25 +1298,8 @@ export class ModalManager {
     let selectedChapter = currentChapter;
 
     const sandboxUnlocked = isStageUnlocked(save, 'sandbox');
-    const ch1Ended = isChapter1Cleared(save);
-    const ch2Ended = isChapter2Cleared(save);
-    const ch3Ended = isChapter3Cleared(save);
-    const ch4Ended = isChapter4Cleared(save);
-    const ch5Ended = isChapter5Cleared(save);
-    const ch6Ended = isChapter6Cleared(save);
     const clearedTotal = save.clearedStages.length;
     const progressPct = Math.round((clearedTotal / Math.max(1, STAGES.length)) * 100);
-
-    const endingsHtml = [
-      ch1Ended ? `<button type="button" class="map-ed-pill ed1" id="btn-map-end1">🎬 第1章ED</button>` : '',
-      ch2Ended ? `<button type="button" class="map-ed-pill ed2" id="btn-map-end2">☀ 第2章ED</button>` : '',
-      ch3Ended ? `<button type="button" class="map-ed-pill ed3" id="btn-map-end3">📡 第3章ED</button>` : '',
-      ch4Ended ? `<button type="button" class="map-ed-pill ed4" id="btn-map-end4">🖥 第4章ED</button>` : '',
-      ch5Ended ? `<button type="button" class="map-ed-pill ed5" id="btn-map-end5">⚡ 第5章ED</button>` : '',
-      ch6Ended ? `<button type="button" class="map-ed-pill ed6" id="btn-map-end6">🏆 最終章ED</button>` : '',
-    ]
-      .filter(Boolean)
-      .join('');
 
     const chapterPillsHtml = mapChapters
       .map((ch) => {
@@ -1241,24 +1333,12 @@ export class ModalManager {
           <div class="map-progress-track"><div class="map-progress-fill" style="width:${progressPct}%"></div></div>
         </div>
 
-        <div class="map-quick-row">
+        <div class="map-quick-row map-quick-row-2">
           <button type="button" class="map-quick-btn" id="btn-map-home">${svgIcon('home', 'xs')}<span>タイトル</span></button>
-          <button type="button" class="map-quick-btn" id="btn-map-prologue">${svgIcon('film', 'xs')}<span>プロローグ</span></button>
           <button type="button" class="map-quick-btn lab ${currentStageId === 'sandbox' ? 'active' : ''} ${!sandboxUnlocked ? 'locked' : ''}" data-stage-id="sandbox" ${!sandboxUnlocked ? 'disabled' : ''}>
             ${sandboxUnlocked ? `${svgIcon('flask', 'xs')}<span>自由実験室</span>` : `${svgIcon('lock', 'xs')}<span>自由実験室</span>`}
           </button>
         </div>
-
-        ${
-          endingsHtml
-            ? `
-              <div class="map-ed-strip" aria-label="エンディング回想">
-                <span class="map-ed-label">回想</span>
-                ${endingsHtml}
-              </div>
-            `
-            : ''
-        }
 
         <div class="cdx-chapter-rail map-chapter-rail" role="tablist" aria-label="章フィルタ">
           ${
@@ -1299,6 +1379,28 @@ export class ModalManager {
               <span class="cdx-metric-pill">${chCleared}/${chStages.length}</span>
             </div>
           `;
+
+          const opHtml = ch.op
+            ? `
+              <button
+                type="button"
+                class="map-stage-btn map-story-btn is-op"
+                id="${ch.op.id}"
+                data-map-story="${ch.op.id}"
+                style="--ch-accent:${ch.color}"
+              >
+                <span class="map-code map-story-code">${esc(ch.op.code)}</span>
+                <span class="map-info">
+                  <span class="map-name">${esc(ch.op.title)}</span>
+                  <span class="map-sub">${svgIcon('film', 'xs')}<span>${esc(ch.op.sub)}</span></span>
+                </span>
+                <span class="map-row-right">
+                  <span class="cdx-metric-pill is-story">再生</span>
+                  <span class="cdx-chevron">›</span>
+                </span>
+              </button>
+            `
+            : '';
 
           const actsHtml = ch.actIds
             .map((actId) => {
@@ -1384,7 +1486,34 @@ export class ModalManager {
             })
             .join('');
 
-          return `${bannerHtml}${actsHtml}`;
+          const edHtml = ch.ed
+            ? `
+              <button
+                type="button"
+                class="map-stage-btn map-story-btn is-ed ${ch.ed.unlocked ? '' : 'locked'}"
+                id="${ch.ed.id}"
+                data-map-story="${ch.ed.id}"
+                style="--ch-accent:${ch.color}"
+                ${ch.ed.unlocked ? '' : 'disabled'}
+              >
+                <span class="map-code map-story-code">${esc(ch.ed.code)}</span>
+                <span class="map-info">
+                  <span class="map-name">${esc(ch.ed.unlocked ? ch.ed.title : `${ch.short}エンディング`)}</span>
+                  <span class="map-sub">${
+                    ch.ed.unlocked
+                      ? `${svgIcon('film', 'xs')}<span>エンディング物語を再生</span>`
+                      : `${svgIcon('lock', 'xs')}<span>${esc(ch.ed.lockedSub)}</span>`
+                  }</span>
+                </span>
+                <span class="map-row-right">
+                  <span class="cdx-metric-pill ${ch.ed.unlocked ? 'is-story' : ''}">${ch.ed.unlocked ? '再生' : '🔒'}</span>
+                  ${ch.ed.unlocked ? '<span class="cdx-chevron">›</span>' : ''}
+                </span>
+              </button>
+            `
+            : '';
+
+          return `${bannerHtml}${opHtml}${actsHtml}${edHtml}`;
         })
         .join('');
 
@@ -1402,6 +1531,22 @@ export class ModalManager {
           const sid = btn.dataset.stageId;
           this.close();
           onSelectStage(sid);
+        });
+      });
+
+      // Bind chapter OP / ED cinematic cards inside host
+      const storyHandlers = {};
+      for (const ch of mapChapters) {
+        if (ch.op) storyHandlers[ch.op.id] = ch.op.handler;
+        if (ch.ed) storyHandlers[ch.ed.id] = ch.ed.handler;
+      }
+      stagesHost.querySelectorAll('[data-map-story]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.mapStory;
+          const fn = storyHandlers[id];
+          if (!fn) return;
+          this.close();
+          fn();
         });
       });
 
@@ -1446,36 +1591,6 @@ export class ModalManager {
     this.bodyEl.querySelector('#btn-map-home')?.addEventListener('click', () => {
       this.close();
       onGoHome?.();
-    });
-
-    this.bodyEl.querySelector('#btn-map-prologue')?.addEventListener('click', () => {
-      this.close();
-      onReplayPrologue?.();
-    });
-
-    this.bodyEl.querySelector('#btn-map-end1')?.addEventListener('click', () => {
-      this.close();
-      onReplayEnding1?.();
-    });
-    this.bodyEl.querySelector('#btn-map-end2')?.addEventListener('click', () => {
-      this.close();
-      onReplayEnding2?.();
-    });
-    this.bodyEl.querySelector('#btn-map-end3')?.addEventListener('click', () => {
-      this.close();
-      onReplayEnding3?.();
-    });
-    this.bodyEl.querySelector('#btn-map-end4')?.addEventListener('click', () => {
-      this.close();
-      onReplayEnding4?.();
-    });
-    this.bodyEl.querySelector('#btn-map-end5')?.addEventListener('click', () => {
-      this.close();
-      onReplayEnding5?.();
-    });
-    this.bodyEl.querySelector('#btn-map-end6')?.addEventListener('click', () => {
-      this.close();
-      onReplayEnding6?.();
     });
 
     this.bodyEl.querySelector('#btn-reset-save')?.addEventListener('click', () => {
