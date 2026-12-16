@@ -281,6 +281,7 @@ class SoundEngine {
     window.addEventListener('touchstart', handler, { capture: true, passive: true });
     window.addEventListener('touchend', handler, { capture: true, passive: true });
     window.addEventListener('pointerdown', handler, { capture: true, passive: true });
+    window.addEventListener('pointerup', handler, { capture: true, passive: true });
     window.addEventListener('click', handler, { capture: true, passive: true });
     window.addEventListener('keydown', handler, { capture: true, passive: true });
   }
@@ -323,7 +324,7 @@ class SoundEngine {
 
     window.addEventListener('blur', () => {
       if (document.hidden || isMobileCoarse()) {
-        this.suspendForBackground();
+        this.suspendForBackground({ isBlurOnly: !document.hidden });
       }
     });
 
@@ -334,11 +335,22 @@ class SoundEngine {
     });
   }
 
-  suspendForBackground() {
-    this._pageHidden = true;
+  suspendForBackground({ isBlurOnly = false } = {}) {
+    if (!isBlurOnly) {
+      this._pageHidden = true;
+    }
     this._bgSuspended = true;
     this._stopBgmLoop();
     this.stopDrone();
+
+    // Release exclusive playback session while backgrounded so external music apps work smoothly
+    try {
+      if (navigator.audioSession && navigator.audioSession.type === 'playback') {
+        navigator.audioSession.type = 'ambient';
+      }
+    } catch {
+      // ignore
+    }
 
     if (this.ctx) {
       const now = this.ctx.currentTime;
@@ -367,6 +379,14 @@ class SoundEngine {
 
     if (!this._hasAnyAudioEnabled()) return;
     if (!this.ctx) return;
+
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+        navigator.audioSession.type = 'playback';
+      }
+    } catch {
+      // ignore
+    }
 
     this._syncGains();
     if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
@@ -404,14 +424,19 @@ class SoundEngine {
   }
 
   unlock() {
-    // Never wake audio hardware while backgrounded or when both BGM and SE are muted
-    if (this._pageHidden || (typeof document !== 'undefined' && document.hidden)) return;
+    // Never wake audio hardware while the document is genuinely hidden or muted
+    if (typeof document !== 'undefined' && document.hidden) return;
     if (!this._hasAnyAudioEnabled()) return;
 
-    // Use 'ambient' on iOS 17+ so Spotify / Apple Music / YouTube Music keep playing uninterrupted!
+    // A live foreground user gesture guarantees we are active (recovers from transient iOS blur!)
+    this._pageHidden = false;
+    this._bgSuspended = false;
+
+    // Use 'playback' on iOS 16.4+ when game audio is enabled so iPhone Silent/Manner Mode
+    // does NOT mute game BGM & SE! (When muted or backgrounded, we release back to 'ambient'.)
     try {
-      if (navigator.audioSession && navigator.audioSession.type !== 'ambient') {
-        navigator.audioSession.type = 'ambient';
+      if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+        navigator.audioSession.type = 'playback';
       }
     } catch {
       // ignore
@@ -420,42 +445,38 @@ class SoundEngine {
     const ctx = this._ensureCtx(false);
     if (!ctx) return;
 
-    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
-      ctx
-        .resume()
-        .then(() => {
-          if (this._pageHidden || !this._hasAnyAudioEnabled()) return;
-          this._syncGains();
-          if (this.bgmEnabled && this.currentTrack && !this._bgmTimer) {
-            this._startBgmLoop();
-          }
-          if (this.droneEnabled && this.enabled && !this.droneNodes) {
-            this.startDrone();
-          }
-        })
-        .catch(() => {});
-    }
-
-    if (!this._unlocked) {
-      try {
-        const buf = ctx.createBuffer(1, 1, 22050);
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        src.connect(ctx.destination);
-        src.start(0);
-        this._unlocked = true;
-      } catch {
-        // ignore
+    const finalizeRunning = () => {
+      if (this._pageHidden || (typeof document !== 'undefined' && document.hidden) || !this._hasAnyAudioEnabled()) {
+        return;
       }
-    }
-
-    if (ctx.state === 'running') {
+      this._syncGains();
+      if (!this._unlocked && ctx.state === 'running') {
+        try {
+          const buf = ctx.createBuffer(1, 1, 22050);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(ctx.destination);
+          src.start(0);
+          this._unlocked = true;
+        } catch {
+          // ignore
+        }
+      }
       if (this.bgmEnabled && this.currentTrack && !this._bgmTimer) {
         this._startBgmLoop();
       }
       if (this.droneEnabled && this.enabled && !this.droneNodes) {
         this.startDrone();
       }
+    };
+
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+      ctx
+        .resume()
+        .then(finalizeRunning)
+        .catch(() => {});
+    } else if (ctx.state === 'running') {
+      finalizeRunning();
     }
   }
 
@@ -463,6 +484,13 @@ class SoundEngine {
     if (this._hasAnyAudioEnabled()) return;
     this._stopBgmLoop();
     this.stopDrone();
+    try {
+      if (navigator.audioSession && navigator.audioSession.type === 'playback') {
+        navigator.audioSession.type = 'ambient';
+      }
+    } catch {
+      // ignore
+    }
     if (this.ctx && this.ctx.state === 'running') {
       const now = this.ctx.currentTime;
       try {
@@ -563,7 +591,7 @@ class SoundEngine {
   getStateSummary() {
     if (!this._hasAnyAudioEnabled()) return 'ミュート中（他アプリ音楽と完全共存）';
     if (!this.ctx) return '未初期化（画面タップで有効化）';
-    if (this.ctx.state === 'running') return '稼働中 (他アプリ音楽と同時再生対応)';
+    if (this.ctx.state === 'running') return '稼働中 (iPhone消音モード対応)';
     if (this.ctx.state === 'suspended') return '一時停止（テスト再生をタップ）';
     return this.ctx.state;
   }
@@ -838,17 +866,30 @@ class SoundEngine {
   // SOUND EFFECTS (SE)
   // ===========================================================================
   _withSe(fn) {
-    if (this._pageHidden || (typeof document !== 'undefined' && document.hidden)) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
     if (!this.enabled || this.volume <= 0.001) return;
+    if (this._pageHidden || this._bgSuspended) {
+      this._pageHidden = false;
+      this._bgSuspended = false;
+    }
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+        navigator.audioSession.type = 'playback';
+      }
+    } catch {
+      // ignore
+    }
     const ctx = this._ensureCtx();
     if (!ctx || !this.seGain) return;
     if (ctx.state === 'running') {
+      this._syncGains();
       fn(ctx, this.seGain);
     } else {
       ctx
         .resume()
         .then(() => {
           if (ctx.state === 'running' && this.enabled && !this._pageHidden) {
+            this._syncGains();
             fn(ctx, this.seGain);
           }
         })

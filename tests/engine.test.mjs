@@ -1376,32 +1376,41 @@ test('v29 Mobile Audio Lifecycle: uses ambient audioSession, zero <audio> hijack
     assert.equal(ctxCreatedCount, 0, 'Muted engine must not create AudioContext on tap');
     assert.equal(fakeAudioSession.type, 'auto', 'Muted engine must not touch audioSession');
 
-    // 2. Enabling audio uses 'ambient' (coexists with Spotify/Apple Music) and never uses HTML5 <audio>
+    // 2. Enabling audio uses 'playback' so iPhone Silent/Manner Mode plays game BGM/SE cleanly (zero <audio> hack)
     sound.setEnabled(true);
     sound.setBgmEnabled(true);
     sound.setBgmTrack('workbench');
     sound.unlock();
-    assert.equal(fakeAudioSession.type, 'ambient', 'Must use ambient audioSession, never exclusive playback');
+    assert.equal(fakeAudioSession.type, 'playback', 'Must use playback audioSession when active so iPhone silent switch does not mute game audio');
     assert.equal('_silentAudio' in sound, false, 'Must not instantiate HTML5 <audio> silencer');
     assert.ok(sound._bgmTimer !== null, 'BGM timer should be active while visible and enabled');
 
-    // 3. Backgrounding immediately stops BGM timer and suspends AudioContext
+    // 3. Backgrounding immediately stops BGM timer, suspends AudioContext & releases playback back to ambient
     sound.suspendForBackground();
     assert.equal(sound._bgmTimer, null, 'BGM timer must stop immediately on background');
     assert.equal(sound.ctx.state, 'suspended', 'AudioContext must suspend immediately on background');
+    assert.equal(fakeAudioSession.type, 'ambient', 'Backgrounding must release playback session to ambient');
     assert.ok(suspendedCount >= 1);
 
-    // 4. Returning to foreground resumes cleanly
+    // 4. Returning to foreground resumes cleanly (and live tap unlock also recovers from transient mobile blur!)
     sound.resumeFromForeground();
     await Promise.resolve();
     assert.equal(sound.ctx.state, 'running', 'AudioContext should resume on foreground');
+    assert.equal(fakeAudioSession.type, 'playback');
     assert.ok(resumedCount >= 1);
 
-    // 5. Muting both BGM & SE immediately stops timer and suspends AudioContext so external music plays undisturbed
+    sound.suspendForBackground({ isBlurOnly: true });
+    assert.equal(sound.ctx.state, 'suspended');
+    sound.unlock();
+    await Promise.resolve();
+    assert.equal(sound.ctx.state, 'running', 'Live tap unlock must recover cleanly after transient mobile blur');
+
+    // 5. Muting both BGM & SE immediately stops timer, suspends AudioContext & releases playback to ambient
     sound.setBgmEnabled(false);
     sound.setEnabled(false);
     assert.equal(sound._bgmTimer, null);
     assert.equal(sound.ctx.state, 'suspended');
+    assert.equal(fakeAudioSession.type, 'ambient');
     assert.equal(sound.getAudioMode(), 'muted');
   } finally {
     sound._stopBgmLoop();
@@ -1981,7 +1990,7 @@ test('v39 Chapter 3 6-Chapter Continuity: zero stale 16-bit CPU/RAM rebuild text
   for (const relPath of ['index.html', 'sw.js', 'src/main.js', 'src/ui/modals.js', 'src/ui/ark8Ide.js']) {
     const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
     assert.equal(/\?v=38|silicon-genesis-v38/.test(src), false, `Leftover v38 cache string in ${relPath}`);
-    assert.equal(/\?v=(?:39|40|41|42|43|44|45|46|47)|silicon-genesis-v(?:39|40|41|42|43|44|45|46|47)/.test(src), true, `Missing v39+ cache string in ${relPath}`);
+    assert.equal(/\?v=(?:39|40|41|42|43|44|45|46|47|48)|silicon-genesis-v(?:39|40|41|42|43|44|45|46|47|48)/.test(src), true, `Missing v39+ cache string in ${relPath}`);
   }
 });
 
@@ -2283,8 +2292,8 @@ test('v40 Chapter 4: OS-Ready PC Hardware (ARK8_OS_HW 12,588 MOSFETs), ARK5_CRT,
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.match(swSrc, /portrait_ren\.jpg/);
   assert.match(swSrc, /scene_ark5_station\.jpg/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:40|41|42|43|44|45|46|47)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:40|41|42|43|44|45|46|47)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:40|41|42|43|44|45|46|47|48)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:40|41|42|43|44|45|46|47|48)/);
   for (const relPath of [
     'index.html',
     'sw.js',
@@ -2298,7 +2307,7 @@ test('v40 Chapter 4: OS-Ready PC Hardware (ARK8_OS_HW 12,588 MOSFETs), ARK5_CRT,
   ]) {
     const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
     assert.equal(/\?v=39|silicon-genesis-v39/.test(src), false, `Leftover v39 cache string in ${relPath}`);
-    assert.equal(/\?v=(?:40|41|42|43|44|45|46|47)|silicon-genesis-v(?:40|41|42|43|44|45|46|47)/.test(src), true, `Missing v40+ cache string in ${relPath}`);
+    assert.equal(/\?v=(?:40|41|42|43|44|45|46|47|48)|silicon-genesis-v(?:40|41|42|43|44|45|46|47|48)/.test(src), true, `Missing v40+ cache string in ${relPath}`);
   }
 });
 
@@ -2603,17 +2612,17 @@ test('v41 Chapter 5: OS Kernel Core (Stages 55–62) — Live 18,880-MOSFET Exec
 
   // 6. index.html, sw.js (silicon-genesis-v41/42, scene_storm_core.jpg, chapter5Stages.js) & ZERO leftover v=40 across codebase
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:41|42|43|44|45|46|47)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:41|42|43|44|45|46|47)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:41|42|43|44|45|46|47|48)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:41|42|43|44|45|46|47|48)/);
   assert.match(indexHtml, /id="btn-title-chapter5"/);
   assert.match(indexHtml, /id="btn-title-end5"/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:41|42|43|44|45|46|47)/);
+  assert.match(swSrc, /silicon-genesis-v(?:41|42|43|44|45|46|47|48)/);
   assert.match(swSrc, /scene_storm_core\.jpg/);
   assert.match(swSrc, /chapter5Stages\.js/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:41|42|43|44|45|46|47)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:41|42|43|44|45|46|47)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:41|42|43|44|45|46|47|48)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:41|42|43|44|45|46|47|48)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -2818,13 +2827,13 @@ test('v42 Chapter 5 Complete: STACK_ABI, MALLOC_STRDUP & RAM Write-Blame Observa
   assert.match(ideSrc, /os-dual-gutter/);
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:43|44|45|46|47)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:43|44|45|46|47)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:43|44|45|46|47|48)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:43|44|45|46|47|48)/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:43|44|45|46|47)/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:43|44|45|46|47)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:43|44|45|46|47)/);
+  assert.match(swSrc, /silicon-genesis-v(?:43|44|45|46|47|48)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:43|44|45|46|47|48)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:43|44|45|46|47|48)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -3316,18 +3325,18 @@ test('v44 Chapter 6 Grand Finale: UNIX Environment ARK-OS — RAM_BANK, fork, wa
   assert.match(bpCh6.verilog, /19,446 MOSFET/);
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:44|45|46|47)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:44|45|46|47)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:44|45|46|47|48)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:44|45|46|47|48)/);
   assert.match(indexHtml, /id="btn-title-chapter6"/);
   assert.match(indexHtml, /id="btn-title-end6"/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:44|45|46|47)/);
+  assert.match(swSrc, /silicon-genesis-v(?:44|45|46|47|48)/);
   assert.match(swSrc, /chapter6Stages\.js/);
   assert.match(swSrc, /scene_ark_network\.jpg/);
   assert.match(swSrc, /scene_ending_arkos\.jpg/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:44|45|46|47)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:44|45|46|47)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:44|45|46|47|48)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:44|45|46|47|48)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -3585,18 +3594,19 @@ test('v45 Universal Pin Navigation (48 Circuit Stages) & Stage 50-52 Starter Boa
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(indexHtml, /id="pin-guide-bar"/);
-  assert.match(indexHtml, /styles\/main\.css\?v=47/);
-  assert.match(indexHtml, /src\/main\.js\?v=47/);
+  assert.match(indexHtml, /styles\/main\.css\?v=48/);
+  assert.match(indexHtml, /src\/main\.js\?v=48/);
 
   const canvasSrc = readFileSync(new URL('../src/ui/workbenchCanvas.js', import.meta.url), 'utf8');
   assert.match(canvasSrc, /\bsetPinGuide\s*\(/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v47/);
+  assert.match(swSrc, /silicon-genesis-v48/);
   assert.match(swSrc, /pinGuide\.js/);
-  assert.match(swSrc, /pinGuide\.js\?v=47/);
-  assert.match(swSrc, /blueprints\.js\?v=47/);
-  assert.match(swSrc, /glassMenu\.js\?v=47/);
+  assert.match(swSrc, /pinGuide\.js\?v=48/);
+  assert.match(swSrc, /blueprints\.js\?v=48/);
+  assert.match(swSrc, /glassMenu\.js\?v=48/);
+  assert.match(swSrc, /icons\.js\?v=48/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -3619,9 +3629,9 @@ test('v45 Universal Pin Navigation (48 Circuit Stages) & Stage 50-52 Starter Boa
   for (const relPath of checkedPaths) {
     const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
     assert.equal(
-      /\?v=4[456]\b|silicon-genesis-v4[456]\b/.test(src),
+      /\?v=4[4567]\b|silicon-genesis-v4[4567]\b/.test(src),
       false,
-      `Leftover v44/v45/v46 cache string found in ${relPath}`
+      `Leftover v44..v47 cache string found in ${relPath}`
     );
   }
 });
@@ -3671,5 +3681,26 @@ test('v47 Liquid Glass Morphing Menu, Action Polish & Decluttered Home Screen', 
   assert.match(prologueSrc, /this\.chaptersWrap\?\.classList\.toggle\('hidden', !anyChapterBtnVisible\)/);
   for (const cls of ['.lg-menu-panel', '.lg-glass-switch', '.lg-submenu-body', '.title-chapters-wrap']) {
     assert.ok(cssSrc.includes(cls), `styles/main.css missing v47 selector: ${cls}`);
+  }
+});
+
+test('v48 Crisp SVG Icons, Tabbed Spec Datasheet, iOS 26 Top-Blur Fix & iPhone Silent-Mode Audio', () => {
+  const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const iconsSrc = readFileSync(new URL('../src/ui/icons.js', import.meta.url), 'utf8');
+  const modalsSrc = readFileSync(new URL('../src/ui/modals.js', import.meta.url), 'utf8');
+  const soundSrc = readFileSync(new URL('../src/audio/sound.js', import.meta.url), 'utf8');
+  const cssSrc = readFileSync(new URL('../styles/main.css', import.meta.url), 'utf8');
+
+  assert.match(iconsSrc, /export function svgIcon/);
+  assert.match(indexHtml, /class="ios-top-blur-fix"/);
+  assert.equal(/black-translucent/.test(indexHtml), false, 'index.html must not force black-translucent status bar blur');
+  assert.match(indexHtml, /id="btn-quick-audio" class="icon-btn icon-only/);
+  assert.match(indexHtml, /id="btn-settings" class="icon-btn icon-only"/);
+  assert.match(modalsSrc, /data-spec-tab="/);
+  assert.match(modalsSrc, /spec-io-grid/);
+  assert.match(modalsSrc, /spec-isa-list/);
+  assert.match(soundSrc, /audioSession\.type\s*=\s*'playback'/);
+  for (const cls of ['.sg-ico', '.icon-btn.icon-only', '.spec-hero-card', '.spec-io-grid', '.spec-isa-card', '.ios-top-blur-fix']) {
+    assert.ok(cssSrc.includes(cls), `styles/main.css missing v48 selector: ${cls}`);
   }
 });

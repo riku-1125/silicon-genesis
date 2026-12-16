@@ -4,8 +4,8 @@
  * Campaign Map, CS History Codex, and Custom Chip Internal Schematic Inspector.
  */
 
-import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=47';
-import { CODEX_ENTRIES } from '../data/codex.js?v=47';
+import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=48';
+import { CODEX_ENTRIES } from '../data/codex.js?v=48';
 import {
   ARK4_ISA_TABLE,
   ARK8_ISA_TABLE,
@@ -14,7 +14,7 @@ import {
   stageUsesIsaTable,
   stageUsesArk8IsaTable,
   stageUsesArk8OsIsaTable,
-} from '../data/symbolReference.js?v=47';
+} from '../data/symbolReference.js?v=48';
 import {
   GLOSSARY_TERMS,
   MODULE_ENCYCLOPEDIA_IDS,
@@ -23,11 +23,11 @@ import {
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=47';
+} from '../data/glossary.js?v=48';
 import { PRIMITIVE_CHIPS, getChipDef, computeCircuitMetrics, parsePinSpec } from '../engine/circuit.js';
-import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=47';
-import { hasPinGuide } from '../engine/pinGuide.js?v=47';
-import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=47';
+import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=48';
+import { hasPinGuide } from '../engine/pinGuide.js?v=48';
+import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=48';
 import {
   isStageUnlocked,
   isChapter1Cleared,
@@ -41,11 +41,12 @@ import {
   isChapter5Cleared,
   isChapter6Unlocked,
   isChapter6Cleared,
-} from '../state/storage.js?v=47';
-import { sound } from '../audio/sound.js?v=47';
-import { StoryDiagramGroup } from './storyDiagram.js?v=47';
-import { glossaryPopover } from './glossaryPopover.js?v=47';
-import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=47';
+} from '../state/storage.js?v=48';
+import { sound } from '../audio/sound.js?v=48';
+import { StoryDiagramGroup } from './storyDiagram.js?v=48';
+import { glossaryPopover } from './glossaryPopover.js?v=48';
+import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=48';
+import { svgIcon } from './icons.js?v=48';
 
 function resolveSiliconStats(defOrMetrics, circuit = null, customChips = {}) {
   const calc = circuit ? computeCircuitMetrics(circuit, customChips) : null;
@@ -209,15 +210,40 @@ export class ModalManager {
   }
 
   // ===========================================================================
-  // 1. SPEC & TRUTH TABLE MODAL
+  // 1. SPEC & TRUTH TABLE MODAL (CLEAN TABBED HARDWARE DATASHEET)
   // ===========================================================================
   openSpec(stage, isCleared) {
-    const pinInputsHtml = (stage.pinHelp?.inputs || stage.inputs)
-      .map((line) => `<li><code>${esc(line)}</code></li>`)
-      .join('');
-    const pinOutputsHtml = (stage.pinHelp?.outputs || stage.outputs)
-      .map((line) => `<li><code>${esc(line)}</code></li>`)
-      .join('');
+    const parsePinItem = (line, dirClass) => {
+      const s = String(line || '').trim();
+      const colonMatch = s.match(/^([^:：]+)[:：]\s*(.+)$/);
+      if (colonMatch) {
+        return `
+          <div class="spec-pin-item">
+            <span class="spec-pin-chip ${dirClass}">${esc(colonMatch[1].trim())}</span>
+            <span class="spec-pin-desc">${esc(colonMatch[2].trim())}</span>
+          </div>
+        `;
+      }
+      const parenMatch = s.match(/^([^\s（(]+)\s*[（(](.+)[）)]$/);
+      if (parenMatch) {
+        return `
+          <div class="spec-pin-item">
+            <span class="spec-pin-chip ${dirClass}">${esc(parenMatch[1].trim())}</span>
+            <span class="spec-pin-desc">${esc(parenMatch[2].trim())}</span>
+          </div>
+        `;
+      }
+      return `
+        <div class="spec-pin-item">
+          <span class="spec-pin-chip ${dirClass}">${esc(s)}</span>
+        </div>
+      `;
+    };
+
+    const pinInputsList = stage.pinHelp?.inputs || stage.inputs || [];
+    const pinOutputsList = stage.pinHelp?.outputs || stage.outputs || [];
+    const pinInputsHtml = pinInputsList.map((line) => parsePinItem(line, 'in')).join('');
+    const pinOutputsHtml = pinOutputsList.map((line) => parsePinItem(line, 'out')).join('');
 
     const rowsHtml = stage.tests
       .map((t, idx) => {
@@ -242,101 +268,86 @@ export class ModalManager {
     const asmSpecCard =
       stage.kind === 'assembly_program' && stage.asmProgramSpec
         ? `
-      <div class="callout callout-emerald" style="margin-bottom:10px;">
-        <div class="callout-title">🎯 ミッション採点仕様（あなたの自作CPU [ARK4_SYS] で実機検証）</div>
-        <ul style="margin:4px 0 0;padding-left:16px;font-size:12px;line-height:1.6;">
-          <li><b>開始状態</b>：ハードウェア初期化（POR）により <code>PC=0番地, ACC=0 (0000)</code> からスタート</li>
-          <li><b>途中で守る条件</b>：${esc(
+      <div class="spec-card spec-card-em">
+        <div class="spec-card-head">${svgIcon('target', 'sm')}<span>採点ルール（自作CPU ARK4_SYS 実機検証）</span></div>
+        <div class="spec-kv-list">
+          <div class="spec-kv-row"><span class="spec-kv-k">開始</span><span class="spec-kv-v"><code>PC=0</code> / <code>ACC=0 (0000)</code> からスタート</span></div>
+          <div class="spec-kv-row"><span class="spec-kv-k">手順</span><span class="spec-kv-v">${esc(
             stage.id === 'stage_22'
-              ? '0番地で初期基準内圧「5」をセット（ACC=5）した上で、加圧(+7)と減圧(-4)を実行すること（加圧・減圧の順序はどちらが先でも合格！）'
+              ? '0番地で基準内圧 5 をセット（ACC=5）し、加圧(+7)と減圧(-4)を実行（順序不問）'
               : stage.id === 'stage_23'
-                ? '0〜2番地の足し算で「3×4＝12」（2番地完了時 ACC=12）を合成し、3番地で目標値12を引いて差を 0（Z=1）にすること（ADD 3 と ADD 6 の順序はどちらが先でも合格！）'
-                : '0番地で初期値「3」をセットし、1〜2番地の自作ループ（SUB 1 → JNZ 1）で ACC を「3 → 2 → 1 → 0」と1ずつ減らし、ACC=0 (Z=1) の瞬間に2番地の JNZ 1 が不発となって3番地へ脱出すること'
-          )}</li>
-          <li><b>成功条件</b>：${esc(
+                ? '0〜2番地の加算で 3×4=12（ACC=12）を作り、3番地で 12 を引いて Z=1 (ACC=0) にする'
+                : '0番地で初期値 3 をセットし、1〜2番地ループ（SUB 1 → JNZ 1）で 3→2→1→0 にして3番地へ脱出'
+          )}</span></div>
+          <div class="spec-kv-row"><span class="spec-kv-k">合格</span><span class="spec-kv-v">${esc(
             stage.id === 'stage_22'
-              ? '3命令完了時に最終気圧 ACC=8 (1000)、次PC=3番地に到達していること'
+              ? '3命令完了時に ACC=8 (1000)、次PC=3番地'
               : stage.id === 'stage_23'
-                ? '4番地の JNZ 0 を通過（ACC=0 なので Z=1 → ジャンプ不発！）し、ACC=0 のまま次PC=5番地（開錠承認）へ進んでいること'
-                : 'ループ脱出後に3番地で地上大ハッチ全開信号 ACC=15 (1111)、次PC=4番地を出力すること'
-          )}</li>
-        </ul>
+                ? '4番地の JNZ 0 を不発通過し、ACC=0 のまま次PC=5番地へ到達'
+                : 'ループ脱出後に3番地で全開信号 ACC=15 (1111)、次PC=4番地を出力'
+          )}</span></div>
+        </div>
       </div>
     `
         : stage.kind === 'ark8_program' && stage.asmProgramSpec
           ? `
-      <div class="callout callout-emerald" style="margin-bottom:10px;">
-        <div class="callout-title">🎯 ミッション採点仕様（あなたの自作8bit計算機 [ARK8_SYS] で実機検証）</div>
-        <ul style="margin:4px 0 0;padding-left:16px;font-size:12px;line-height:1.6;">
-          <li><b>開始状態</b>：ハードウェア同期リセット（<code>RST=1</code>）により <code>PC=0, R0〜R3=0</code> となり、初期データが <code>SRAM[0], SRAM[1]</code> に実機書き込みされた状態からスタート</li>
-          <li><b>汎用検証ルール</b>：${esc(
+      <div class="spec-card spec-card-em">
+        <div class="spec-card-head">${svgIcon('target', 'sm')}<span>採点ルール（8bit計算機 ARK8_SYS 実機検証）</span></div>
+        <div class="spec-kv-list">
+          <div class="spec-kv-row"><span class="spec-kv-k">開始</span><span class="spec-kv-v">リセット後 <code>PC=0, R0〜R3=0</code>、初期値を <code>SRAM[0], SRAM[1]</code> に配置</span></div>
+          <div class="spec-kv-row"><span class="spec-kv-k">汎用</span><span class="spec-kv-v">${esc(
             stage.id === 'stage_41'
-              ? 'SRAM[0]=180, SRAM[1]=115 → RAM[2]=65 に加え、別データ（210 − 90 ＝ 120）でも合格する本物の LOAD → SUB → STOR 手順であること'
-              : 'SRAM[0]=22, SRAM[1]=11 → RAM[2]=242 に加え、別データ（15 × 6 ＝ 90）でも合格する本物の LOAD → JNZループ加算 → STOR 手順であること'
-          )}</li>
-          <li><b>最終条件</b>：結果を <code>RAM[2]</code> へ保存し、<code>HALT</code> 命令で安全停止すること</li>
-        </ul>
+              ? '180 − 115 = 65 に加え、別データ（210 − 90 = 120）でも合格する LOAD → SUB → STOR 手順'
+              : '22 × 11 = 242 に加え、別データ（15 × 6 = 90）でも合格する LOAD → JNZループ加算 → STOR 手順'
+          )}</span></div>
+          <div class="spec-kv-row"><span class="spec-kv-k">合格</span><span class="spec-kv-v">結果を <code>RAM[2]</code> へ保存し、<code>HALT</code> で停止</span></div>
+        </div>
       </div>
     `
           : stage.kind === 'ark8_os_program' && stage.asmProgramSpec
             ? `
-      <div class="callout callout-emerald" style="margin-bottom:10px;">
-        <div class="callout-title">🎯 ミッション採点仕様（自作OS対応PC実機 [ARK8_OS_HW] で物理検証）</div>
-        <ul style="margin:4px 0 0;padding-left:16px;font-size:12px;line-height:1.6;">
-          <li><b>実機マザーボード</b>：${
+      <div class="spec-card spec-card-em">
+        <div class="spec-card-head">${svgIcon('target', 'sm')}<span>採点ルール（ARK8_OS_HW 実機検証）</span></div>
+        <div class="spec-kv-list">
+          <div class="spec-kv-row"><span class="spec-kv-k">実機</span><span class="spec-kv-v">${
             stage.asmProgramSpec.bankedRam
-              ? '<code>ARK8_OS_HW</code>（12,588 MOSFET・無改造！）＋ <code>RAM_BANK</code>（自作 <code>REG_8B</code> 566FET・ボード計 19,446FET）＋ 2×256B物理バンクRAM（Bank 0 カーネル ／ Bank 1 ユーザー）上で実機検証！'
-              : '<code>ARK8_OS_HW</code>（12,588 MOSFET）＋ <code>MEM_BUS8</code> ＋ <code>MMIO_DEC</code> ＋ <code>TMR_IRQ</code> ＋ <code>MMU_8B</code> ＋ 256B統一RAM 上で3相フェッチ＆実行！'
-          }</li>
-          <li><b>主要MMIOポート</b>：<code>0xF0</code> CRT ／ <code>0xF1</code> KB ／ <code>0xF2</code> DISK ／ <code>0xF3</code> TMR ／ <code>0xF4/F5</code> MMU BASE・LIMIT ／ <code>0xF6</code> SP ／ <code>0xF7</code> EPC ／ <code>0xF8</code> DPTR ／ <code>0xF9</code> CAUSE${
-            stage.asmProgramSpec.bankedRam ? ' ／ <code>0xFA</code> BANK (0=Kernel, 1=User)' : ''
-          }</li>
+              ? '<code>ARK8_OS_HW</code>（12,588 FET）＋ <code>RAM_BANK</code>（2×256B物理バンクRAM）'
+              : '<code>ARK8_OS_HW</code>（12,588 FET）＋ <code>MMIO_DEC / TMR_IRQ / MMU_8B</code> ＋ 256B統一RAM'
+          }</span></div>
+          <div class="spec-kv-row"><span class="spec-kv-k">MMIO</span><span class="spec-kv-v"><code>F0</code> CRT · <code>F1</code> KB · <code>F2</code> DISK · <code>F3</code> TMR · <code>F4/F5</code> MMU · <code>F6</code> SP · <code>F7</code> EPC · <code>F8</code> DPTR · <code>F9</code> CAUSE${
+            stage.asmProgramSpec.bankedRam ? ' · <code>FA</code> BANK' : ''
+          }</span></div>
           ${
             Array.isArray(stage.asmProgramSpec.kernelLib) && stage.asmProgramSpec.kernelLib.length > 0
-              ? `<li><b>稼働中カーネル基盤</b>：前ステージまでに構築した <code>${stage.asmProgramSpec.kernelLib.length}命令</code> のカーネル共通ルーチンが RAM 上で同時稼働しています。</li>`
+              ? `<div class="spec-kv-row"><span class="spec-kv-k">基盤</span><span class="spec-kv-v">前ステージまでのカーネル共通 <code>${stage.asmProgramSpec.kernelLib.length}命令</code> が同時稼働</span></div>`
               : ''
           }
-          <li><b>汎用・防衛検証ルール</b>：${esc(
+          <div class="spec-kv-row"><span class="spec-kv-k">合格</span><span class="spec-kv-v">${esc(
             stage.id === 'stage_53'
-              ? 'CALL/RET と間接読込 LDR Rd,[Rs] を使い、0x60 からの0終端文字列を 0xF0 CRT へ出力すること（主検証 "ARK5:SOS" ＋ 汎用検証 "HI,ARK7!" の両方で合格！）'
+              ? 'CALL/RET と LDR Rd,[Rs] で 0x60〜 の0終端文字列を 0xF0 CRT へ出力（主検証 "ARK5:SOS" ＋ 汎用 "HI,ARK7!"）'
               : stage.id === 'stage_54'
-                ? '起動コード(0..3)とカーネル初期化(16..19)は固定済み。3大トラップハンドラ（0x04 IRQ / 0x08 SYSCALL / 0x0C FAULT）を記述し、正規SYSCALL・タイマー割込・不正STOR "X" 攻撃をさばいて主検証 "A5!" ＋ 別データ "OK!" の両方で合格すること！'
-                : `${stage.asmProgramSpec.goalTitle || stage.plainGoal}${stage.asmProgramSpec.targetCrt ? `（主検証 CRT "${stage.asmProgramSpec.targetCrt}"${stage.asmProgramSpec.altCrt ? ` ＋ 汎用別データ検証 "${stage.asmProgramSpec.altCrt}"` : ''} の両方で実機合格！）` : ''}`
-          )}</li>
-        </ul>
+                ? '3大トラップ（0x04 IRQ / 0x08 SYSCALL / 0x0C FAULT）を記述し、主検証 "A5!" ＋ 別データ "OK!" の両方で合格'
+                : `${stage.asmProgramSpec.goalTitle || stage.plainGoal}${stage.asmProgramSpec.targetCrt ? `（CRT "${stage.asmProgramSpec.targetCrt}"${stage.asmProgramSpec.altCrt ? ` ＋ 別データ "${stage.asmProgramSpec.altCrt}"` : ''}）` : ''}`
+          )}</span></div>
+        </div>
       </div>
     `
             : '';
 
-    const physicsLabCard =
-      stage.mode === 'physics' && Array.isArray(stage.physicsParts)
-        ? `
-      ${asmSpecCard}
-      <div class="callout callout-amber">
-        <div class="callout-title">${stage.kind === 'assembly_program' ? '使うアセンブリ命令カード（ROM）' : '使う材料・物理部品'}</div>
-        <ul style="margin:4px 0 0;padding-left:16px;font-size:12px;line-height:1.6;">
-          ${stage.physicsParts
-            .map((p) => `<li><b>${esc(p.name)}（${esc(p.meta)}）</b>：${esc(p.rule)}</li>`)
-            .join('')}
-        </ul>
-      </div>
-    `
-        : asmSpecCard;
-
-    const physicsCard = `
-      <div class="callout callout-amber">
-        <div class="callout-title">3つの部品のしくみ（Stage 00-C 専用）</div>
-        <ul style="margin:4px 0 0;padding-left:16px;font-size:12px;line-height:1.6;">
-          <li><b>🔋 でんち</b>：つねに <code>1</code> を出す電源。2個のじゃぐちが両方開いたときに「はいすい」へ合図を送るスタート地点</li>
-          <li><b>🚰 じゃぐち</b>：00-Aで創ったトランジスタ。<code>ひねり=1</code> のときだけ栓が開き、<code>いり</code> の電気を <code>でぐち</code> へ通す</li>
-          <li><b>🕳 はいすい</b>：00-Bで組んだ「内蔵+5V電源→抵抗→地面へ抜くじゃぐちTR」のセット。普段は内蔵電源から抵抗越しに <code>でぐち=1</code> を出し、<code>ぬけ=1</code> の合図が届いた瞬間だけ中の排水TRが開いて地面へ落ち <code>でぐち=0</code>！</li>
-        </ul>
+    const physicsStage00Card = `
+      <div class="spec-card spec-card-amber">
+        <div class="spec-card-head">${svgIcon('cpu', 'sm')}<span>Stage 00-C の3つの部品</span></div>
+        <div class="spec-kv-list">
+          <div class="spec-kv-row"><span class="spec-kv-k">でんち</span><span class="spec-kv-v">常に <code>1</code> を出す電源。2個のじゃぐちを通る電気のスタート地点</span></div>
+          <div class="spec-kv-row"><span class="spec-kv-k">じゃぐち</span><span class="spec-kv-v"><code>ひねり=1</code> のときだけ栓が開き、<code>いり</code> → <code>でぐち</code> へ通電</span></div>
+          <div class="spec-kv-row"><span class="spec-kv-k">はいすい</span><span class="spec-kv-v">普段は <code>でぐち=1</code>、<code>ぬけ=1</code> が届いた瞬間だけ地面へ抜けて <code>でぐち=0</code></span></div>
+        </div>
       </div>
     `;
 
-    const nandCard = `
-      <div class="callout callout-amber">
-        <div class="callout-title">基本部品「NAND（あまのじゃく素子）」のルール</div>
+    const nandRuleStrip = `
+      <div class="spec-card spec-card-amber">
+        <div class="spec-card-head">${svgIcon('cpu', 'sm')}<span>NAND の基本ルール（両方1のときだけ0）</span></div>
         <div class="nand-mini-table">
           <span>0 & 0 → <b>1</b></span>
           <span>0 & 1 → <b>1</b></span>
@@ -346,14 +357,16 @@ export class ModalManager {
       </div>
     `;
 
-    const incidentHtml = stage.incidentBrief
+    const storyDetailsHtml = stage.incidentBrief
       ? `
-        <div class="spec-incident-box">
-          <div class="inc-head">🚨 発生中のトラブル // ${esc(stage.incidentBrief.where)}</div>
-          <div class="inc-row"><span class="inc-lbl bad">異常</span><span>${esc(stage.incidentBrief.trouble)}</span></div>
-          <div class="inc-row"><span class="inc-lbl ok">条件</span><span class="inc-cond">${esc(stage.incidentBrief.condition)}</span></div>
-          ${stage.incidentBrief.stakes ? `<div class="inc-row"><span class="inc-lbl goal">目的</span><span>${esc(stage.incidentBrief.stakes)}</span></div>` : ''}
-        </div>
+        <details class="spec-story-details">
+          <summary>トラブル背景・ストーリー条件を見る</summary>
+          <div class="spec-story-body">
+            <div class="inc-row"><span class="inc-lbl bad">異常</span><span>${esc(stage.incidentBrief.trouble)}</span></div>
+            <div class="inc-row"><span class="inc-lbl ok">条件</span><span class="inc-cond">${esc(stage.incidentBrief.condition)}</span></div>
+            ${stage.incidentBrief.stakes ? `<div class="inc-row"><span class="inc-lbl goal">目的</span><span>${esc(stage.incidentBrief.stakes)}</span></div>` : ''}
+          </div>
+        </details>
       `
       : '';
 
@@ -368,40 +381,31 @@ export class ModalManager {
           ? ARK4_ISA_TABLE
           : null;
     const isaTitle = showArk8OsIsa
-      ? '📜 ARK-8 OS対応 16ビット命令一覧（全16命令・スタック/ポインタ/特権保護）'
+      ? 'ARK-8 OS対応 16ビット命令一覧（全16命令）'
       : showArk8Isa
-        ? '📜 ARK-8 16ビット命令一覧（8命令・Load/Store）'
-        : '📜 命令一覧（ニモニック・英語の意味）';
-    const isaCardHtml = activeIsaRows
+        ? 'ARK-8 16ビット命令一覧（8命令・Load/Store）'
+        : 'ARK-4 命令一覧（ニモニック・意味）';
+
+    const isaTabHtml = activeIsaRows
       ? `
-        <div class="spec-ref-card isa">
-          <div class="spec-ref-title">${isaTitle}</div>
-          <div class="spec-ref-sub">※ 命令の意味は仕様です（どの順番で並べるか・どう配線するかが課題です）</div>
-          <div class="table-wrap">
-            <table class="crt-table spec-isa-table">
-              <thead>
-                <tr>
-                  <th>命令</th>
-                  <th>英語の元の意味</th>
-                  <th>はたらき</th>
-                  <th>機械語</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${activeIsaRows
-                  .map(
-                    (row) => `
-                  <tr>
-                    <td class="mono amber bold">${esc(row.mnemonic)}</td>
-                    <td class="spec-en-cell">${esc(row.en)}</td>
-                    <td>${esc(row.effect)}</td>
-                    <td class="mono emerald">${esc(row.bits)}</td>
-                  </tr>
+        <div class="spec-ref-card isa" style="margin:0;">
+          <div class="spec-ref-title">${esc(isaTitle)}</div>
+          <div class="spec-ref-sub">命令の意味は仕様です（並べ方・配線が課題です）</div>
+          <div class="spec-isa-list">
+            ${activeIsaRows
+              .map(
+                (row) => `
+                  <div class="spec-isa-card">
+                    <div class="spec-isa-top">
+                      <span class="spec-isa-mn">${esc(row.mnemonic)}</span>
+                      <span class="spec-isa-en">${esc(row.en)}</span>
+                      <span class="spec-isa-bits">${esc(row.bits)}</span>
+                    </div>
+                    <div class="spec-isa-eff">${esc(row.effect)}</div>
+                  </div>
                 `
-                  )
-                  .join('')}
-              </tbody>
-            </table>
+              )
+              .join('')}
           </div>
         </div>
       `
@@ -420,70 +424,164 @@ export class ModalManager {
     const symRefs = getStageSymbolReferences(stage).filter(
       (item) => !((showIsa || showArk8Isa || showArk8OsIsa) && isaKeys.has(item.key))
     );
-    const symbolRefHtml =
-      symRefs.length > 0
+    const physicsPartsList = stage.mode === 'physics' && Array.isArray(stage.physicsParts) ? stage.physicsParts : [];
+    const totalRefCount = symRefs.length + physicsPartsList.length;
+
+    const refsTabHtml =
+      totalRefCount > 0
         ? `
-        <div class="spec-ref-card">
-          <div class="spec-ref-title">📖 このステージの略語・記号リファレンス</div>
-          <div class="spec-ref-list">
-            ${symRefs
-              .map(
-                (item) => `
-              <div class="spec-ref-row">
-                <span class="spec-ref-sym">${esc(item.key)}</span>
-                <div class="spec-ref-body">
-                  <div class="spec-ref-en">${esc(item.en)}</div>
-                  <div class="spec-ref-ja">${esc(item.ja)}</div>
+          ${
+            physicsPartsList.length > 0
+              ? `
+                <div class="spec-card spec-card-amber" style="margin-bottom:10px;">
+                  <div class="spec-card-head">${svgIcon('cpu', 'sm')}<span>${stage.kind === 'assembly_program' ? '使うアセンブリ命令カード（ROM）' : '使う材料・物理部品'}</span></div>
+                  <div class="spec-kv-list">
+                    ${physicsPartsList
+                      .map(
+                        (p) => `
+                          <div class="spec-kv-row">
+                            <span class="spec-kv-k">${esc(p.name)}</span>
+                            <span class="spec-kv-v">${esc(p.rule)} <span class="dim">（${esc(p.meta)}）</span></span>
+                          </div>
+                        `
+                      )
+                      .join('')}
+                  </div>
                 </div>
-              </div>
-            `
+              `
+              : ''
+          }
+          ${
+            symRefs.length > 0
+              ? `
+                <div class="spec-ref-card" style="margin:0;">
+                  <div class="spec-ref-title">このステージの略語・記号リファレンス</div>
+                  <div class="spec-ref-list">
+                    ${symRefs
+                      .map(
+                        (item) => `
+                          <div class="spec-ref-row">
+                            <span class="spec-ref-sym">${esc(item.key)}</span>
+                            <div class="spec-ref-body">
+                              <div class="spec-ref-en">${esc(item.en)}</div>
+                              <div class="spec-ref-ja">${esc(item.ja)}</div>
+                            </div>
+                          </div>
+                        `
+                      )
+                      .join('')}
+                  </div>
+                </div>
+              `
+              : ''
+          }
+        `
+        : '';
+
+    const specTabs = [{ id: 'overview', label: '要点・テスト', icon: 'fileText' }];
+    if (activeIsaRows) specTabs.push({ id: 'isa', label: '命令表', count: activeIsaRows.length, icon: 'code' });
+    if (totalRefCount > 0) specTabs.push({ id: 'refs', label: '記号・部品', count: totalRefCount, icon: 'bookOpen' });
+
+    const tabsBarHtml =
+      specTabs.length > 1
+        ? `
+          <div class="cdx-seg spec-seg" role="tablist" aria-label="仕様カテゴリ" style="grid-template-columns:repeat(${specTabs.length}, 1fr);">
+            ${specTabs
+              .map(
+                (t, idx) => `
+                  <button type="button" class="cdx-seg-btn ${idx === 0 ? 'active' : ''}" data-spec-tab="${t.id}" role="tab" aria-selected="${idx === 0 ? 'true' : 'false'}">
+                    ${svgIcon(t.icon, 'xs')}
+                    <span>${esc(t.label)}</span>
+                    ${t.count ? `<span class="cdx-seg-cnt">${t.count}</span>` : ''}
+                  </button>
+                `
               )
               .join('')}
           </div>
-        </div>
-      `
+        `
         : '';
 
+    const overviewHtml = `
+      <div class="spec-hero-card">
+        ${stage.incidentBrief?.where ? `<div class="spec-hero-kicker">${esc(stage.incidentBrief.where)}</div>` : ''}
+        <div class="spec-hero-goal">${esc(stage.plainGoal)}</div>
+        ${stage.beginnerNote ? `<p class="spec-hero-note">${esc(stage.beginnerNote)}</p>` : ''}
+        ${storyDetailsHtml}
+      </div>
+
+      ${asmSpecCard}
+      ${stage.mode !== 'physics' && stage.number === 0 ? physicsStage00Card : stage.mode !== 'physics' && stage.number > 0 && stage.number <= 4 ? nandRuleStrip : ''}
+
+      ${
+        pinInputsList.length > 0 || pinOutputsList.length > 0
+          ? `
+            <div class="spec-io-grid">
+              <div class="spec-io-col">
+                <div class="spec-io-head in">INPUT（左ピン）</div>
+                <div class="spec-pin-list">${pinInputsHtml}</div>
+              </div>
+              <div class="spec-io-col">
+                <div class="spec-io-head out">OUTPUT（右ピン）</div>
+                <div class="spec-pin-list">${pinOutputsHtml}</div>
+              </div>
+            </div>
+          `
+          : ''
+      }
+
+      ${
+        stage.tests.length > 0
+          ? `
+            <div class="spec-table-block">
+              <div class="spec-table-head">
+                <span class="spec-table-title">テスト判定パターン</span>
+                <span class="cdx-metric-pill">${stage.mode === 'sequential' ? '時系列・記憶あり' : `全${stage.tests.length}パターン`}</span>
+              </div>
+              <div class="table-wrap">
+                <table class="crt-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>条件</th>
+                      <th>入力 (${esc(stage.inputs.join(','))})</th>
+                      <th>期待出力 (${esc(stage.outputs.join(','))})</th>
+                    </tr>
+                  </thead>
+                  <tbody>${rowsHtml}</tbody>
+                </table>
+              </div>
+            </div>
+          `
+          : ''
+      }
+    `;
+
     this.open({
-      title: `仕様書 · STAGE ${stage.code}「${isCleared ? stage.revealedTitle : stage.title}」`,
+      title: `仕様 · STAGE ${stage.code}「${isCleared ? stage.revealedTitle : stage.title}」`,
       bodyHtml: `
-        ${incidentHtml}
-        <div class="spec-goal">${esc(stage.plainGoal)}</div>
-        <p class="spec-note">${esc(stage.beginnerNote)}</p>
-        ${stage.mode === 'physics' ? physicsLabCard : stage.number === 0 ? physicsCard : stage.number <= 4 ? nandCard : ''}
-        ${isaCardHtml}
-        <div class="spec-cols">
-          <div class="spec-box">
-            <h4>入力ピン（左）</h4>
-            <ul>${pinInputsHtml}</ul>
-          </div>
-          <div class="spec-box">
-            <h4>出力ピン（右）</h4>
-            <ul>${pinOutputsHtml}</ul>
-          </div>
-        </div>
-        ${symbolRefHtml}
-        ${
-          stage.tests.length > 0
-            ? `
-          <h4 class="section-heading">テスト判定パターン（${stage.mode === 'sequential' ? '時系列・記憶あり' : '全パターン評価'}）</h4>
-          <div class="table-wrap">
-            <table class="crt-table">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>条件</th>
-                  <th>入力 (${esc(stage.inputs.join(','))})</th>
-                  <th>期待出力 (${esc(stage.outputs.join(','))})</th>
-                </tr>
-              </thead>
-              <tbody>${rowsHtml}</tbody>
-            </table>
-          </div>`
-            : ''
-        }
+        ${tabsBarHtml}
+        <div class="spec-pane" data-spec-pane="overview">${overviewHtml}</div>
+        ${activeIsaRows ? `<div class="spec-pane hidden" data-spec-pane="isa">${isaTabHtml}</div>` : ''}
+        ${totalRefCount > 0 ? `<div class="spec-pane hidden" data-spec-pane="refs">${refsTabHtml}</div>` : ''}
       `,
       footerHtml: `<button class="btn btn-primary" data-close-modal>作業台へ戻る</button>`,
+    });
+
+    this.bodyEl.querySelectorAll('[data-spec-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextTab = btn.dataset.specTab;
+        if (!nextTab) return;
+        sound.playSwitch(true);
+        this.bodyEl.querySelectorAll('[data-spec-tab]').forEach((b) => {
+          const on = b.dataset.specTab === nextTab;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        this.bodyEl.querySelectorAll('[data-spec-pane]').forEach((pane) => {
+          pane.classList.toggle('hidden', pane.dataset.specPane !== nextTab);
+        });
+        this.bodyEl.scrollTop = 0;
+      });
     });
 
     this.footerEl.querySelector('[data-close-modal]')?.addEventListener('click', () => this.close());
@@ -1144,10 +1242,10 @@ export class ModalManager {
         </div>
 
         <div class="map-quick-row">
-          <button type="button" class="map-quick-btn" id="btn-map-home">🏠 タイトル</button>
-          <button type="button" class="map-quick-btn" id="btn-map-prologue">🎬 プロローグ</button>
+          <button type="button" class="map-quick-btn" id="btn-map-home">${svgIcon('home', 'xs')}<span>タイトル</span></button>
+          <button type="button" class="map-quick-btn" id="btn-map-prologue">${svgIcon('film', 'xs')}<span>プロローグ</span></button>
           <button type="button" class="map-quick-btn lab ${currentStageId === 'sandbox' ? 'active' : ''} ${!sandboxUnlocked ? 'locked' : ''}" data-stage-id="sandbox" ${!sandboxUnlocked ? 'disabled' : ''}>
-            ${sandboxUnlocked ? '🧪 自由実験室' : '🔒 自由実験室'}
+            ${sandboxUnlocked ? `${svgIcon('flask', 'xs')}<span>自由実験室</span>` : `${svgIcon('lock', 'xs')}<span>自由実験室</span>`}
           </button>
         </div>
 
@@ -1165,7 +1263,7 @@ export class ModalManager {
         <div class="cdx-chapter-rail map-chapter-rail" role="tablist" aria-label="章フィルタ">
           ${
             currentStageObj
-              ? `<button type="button" class="cdx-ch-pill map-cur-pill" id="btn-map-jump-cur">📍 現在</button>`
+              ? `<button type="button" class="cdx-ch-pill map-cur-pill" id="btn-map-jump-cur">${svgIcon('mapPin', 'xs')}<span>現在</span></button>`
               : ''
           }
           <button type="button" class="cdx-ch-pill map-ch-filter-btn ${selectedChapter === 'all' ? 'active' : ''}" data-map-ch="all">
@@ -1601,21 +1699,21 @@ export class ModalManager {
         <div class="cdx-top-bar">
           <div class="cdx-seg" role="tablist" aria-label="図鑑カテゴリ">
             <button type="button" class="cdx-seg-btn ${activeTab === 'modules' ? 'active' : ''}" data-codex-tab="modules" role="tab" aria-selected="${activeTab === 'modules' ? 'true' : 'false'}">
-              ⚡ モジュール <span class="cdx-seg-cnt">${unlockedModuleCount}/${moduleEntries.length}</span>
+              ${svgIcon('cpu', 'xs')}<span>モジュール</span><span class="cdx-seg-cnt">${unlockedModuleCount}/${moduleEntries.length}</span>
             </button>
             <button type="button" class="cdx-seg-btn ${activeTab === 'history' ? 'active' : ''}" data-codex-tab="history" role="tab" aria-selected="${activeTab === 'history' ? 'true' : 'false'}">
-              📜 CS歴史 <span class="cdx-seg-cnt">${unlockedHistoryCount}/${allHistoryEntries.length}</span>
+              ${svgIcon('scroll', 'xs')}<span>CS歴史</span><span class="cdx-seg-cnt">${unlockedHistoryCount}/${allHistoryEntries.length}</span>
             </button>
           </div>
           ${
             canExportSilicon
-              ? `<button type="button" id="btn-codex-export-silicon" class="cdx-verilog-btn" title="Verilog HDL 実ネットリストを出力">💾 Verilog</button>`
+              ? `<button type="button" id="btn-codex-export-silicon" class="cdx-verilog-btn" title="Verilog HDL 実ネットリストを出力">${svgIcon('code', 'xs')}<span>Verilog</span></button>`
               : ''
           }
         </div>
 
         <div class="cdx-search-wrap">
-          <span class="cdx-search-ico" aria-hidden="true">🔍</span>
+          <span class="cdx-search-ico" aria-hidden="true">${svgIcon('search', 'xs')}</span>
           <input
             type="search"
             id="codex-search-input"
@@ -1624,7 +1722,7 @@ export class ModalManager {
             autocomplete="off"
             spellcheck="false"
           />
-          <button type="button" id="btn-codex-search-clear" class="cdx-search-clear hidden" aria-label="検索をクリア">✕</button>
+          <button type="button" id="btn-codex-search-clear" class="cdx-search-clear hidden" aria-label="検索をクリア">${svgIcon('x', 'xs')}</button>
         </div>
 
         <div id="codex-chapter-rail" class="cdx-chapter-rail" role="tablist" aria-label="章フィルタ"></div>
@@ -3000,7 +3098,7 @@ export class ModalManager {
           <div class="sound-test-box">
             <button type="button" id="btn-sound-test" class="btn btn-amber">🔊 テスト音を鳴らす</button>
             <div id="set-audio-status" class="audio-status-note">音声エンジン: ${esc(audioStatusText)}</div>
-            <div class="audio-status-tip">※ 別アプリ（Spotify / Apple Music等）の音楽と同時再生できます。アプリを閉じたり裏へ回すと音は自動で停止します。</div>
+            <div class="audio-status-tip">※ ゲーム音ON時はiPhoneのマナーモードでも再生されます。消音モードにすると他アプリ（Spotify / Apple Music等）の音楽と完全に共存し、アプリを裏へ回すと自動で停止します。</div>
           </div>
         </div>
 

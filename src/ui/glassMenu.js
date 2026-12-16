@@ -102,8 +102,9 @@ export class LiquidGlassMenu {
           btn.setAttribute('role', 'menuitemcheckbox');
           btn.setAttribute('aria-checked', item.checked ? 'true' : 'false');
           if (item.id) btn.id = item.id;
+          const iconHtml = item.iconSvg || esc(item.icon || '');
           btn.innerHTML = `
-            <span class="lg-mi-icon" aria-hidden="true">${esc(item.icon || '')}</span>
+            <span class="lg-mi-icon" aria-hidden="true">${iconHtml}</span>
             <span class="lg-mi-main">
               <span class="lg-mi-label">${esc(item.label)}</span>
               ${item.sub ? `<span class="lg-mi-sub">${esc(item.sub)}</span>` : ''}
@@ -138,8 +139,9 @@ export class LiquidGlassMenu {
           btn.setAttribute('role', 'menuitem');
           btn.setAttribute('aria-expanded', activeSubmenuId === item.id ? 'true' : 'false');
           if (item.id) btn.id = item.id;
+          const subIconHtml = item.iconSvg || esc(item.icon || '');
           btn.innerHTML = `
-            <span class="lg-mi-icon" aria-hidden="true">${esc(item.icon || '')}</span>
+            <span class="lg-mi-icon" aria-hidden="true">${subIconHtml}</span>
             <span class="lg-mi-main">
               <span class="lg-mi-label">${esc(item.label)}</span>
               ${item.sub ? `<span class="lg-mi-sub">${esc(item.sub)}</span>` : ''}
@@ -184,8 +186,9 @@ export class LiquidGlassMenu {
         btn.className = `lg-menu-item ${item.danger ? 'is-danger' : ''} ${item.accent ? 'is-accent' : ''}`;
         btn.setAttribute('role', 'menuitem');
         if (item.id) btn.id = item.id;
+        const actIconHtml = item.iconSvg || esc(item.icon || '');
         btn.innerHTML = `
-          <span class="lg-mi-icon" aria-hidden="true">${esc(item.icon || '')}</span>
+          <span class="lg-mi-icon" aria-hidden="true">${actIconHtml}</span>
           <span class="lg-mi-main">
             <span class="lg-mi-label">${esc(item.label)}</span>
             ${item.sub ? `<span class="lg-mi-sub">${esc(item.sub)}</span>` : ''}

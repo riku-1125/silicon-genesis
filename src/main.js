@@ -2,7 +2,7 @@
  * SILICON GENESIS — Main Application Orchestrator
  */
 
-import { STAGES, ACTS, getStageById } from './data/stages.js?v=47';
+import { STAGES, ACTS, getStageById } from './data/stages.js?v=48';
 import {
   buildChapter1EndingSteps,
   buildChapter2EndingSteps,
@@ -10,7 +10,7 @@ import {
   buildChapter4EndingSteps,
   buildChapter5EndingSteps,
   buildChapter6EndingSteps,
-} from './data/endings.js?v=47';
+} from './data/endings.js?v=48';
 import {
   PRIMITIVE_CHIPS,
   getChipDef,
@@ -31,8 +31,8 @@ import {
   provisionStandardChips,
   hasStarterBoard,
   buildStarterCircuit,
-} from './engine/blueprints.js?v=47';
-import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=47';
+} from './engine/blueprints.js?v=48';
+import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=48';
 import {
   loadSaveData,
   persistSaveData,
@@ -43,19 +43,20 @@ import {
   isChapter4Unlocked,
   isChapter5Unlocked,
   isChapter6Unlocked,
-} from './state/storage.js?v=47';
-import { sound } from './audio/sound.js?v=47';
-import { SceneCanvas } from './ui/sceneCanvas.js?v=47';
-import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=47';
-import { PhysicsLabCanvas } from './ui/physicsLab.js?v=47';
-import { AssemblyIdePanel } from './ui/assemblyIde.js?v=47';
-import { Ark8IdePanel } from './ui/ark8Ide.js?v=47';
-import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=47';
-import { DialogueController } from './ui/dialogue.js?v=47';
-import { ModalManager } from './ui/modals.js?v=47';
-import { PrologueOverlay } from './ui/prologue.js?v=47';
-import { glossaryPopover } from './ui/glossaryPopover.js?v=47';
-import { LiquidGlassMenu } from './ui/glassMenu.js?v=47';
+} from './state/storage.js?v=48';
+import { sound } from './audio/sound.js?v=48';
+import { SceneCanvas } from './ui/sceneCanvas.js?v=48';
+import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=48';
+import { PhysicsLabCanvas } from './ui/physicsLab.js?v=48';
+import { AssemblyIdePanel } from './ui/assemblyIde.js?v=48';
+import { Ark8IdePanel } from './ui/ark8Ide.js?v=48';
+import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=48';
+import { DialogueController } from './ui/dialogue.js?v=48';
+import { ModalManager } from './ui/modals.js?v=48';
+import { PrologueOverlay } from './ui/prologue.js?v=48';
+import { glossaryPopover } from './ui/glossaryPopover.js?v=48';
+import { LiquidGlassMenu } from './ui/glassMenu.js?v=48';
+import { svgIcon } from './ui/icons.js?v=48';
 
 class SiliconGenesisApp {
   constructor() {
@@ -551,7 +552,7 @@ class SiliconGenesisApp {
         navSubItems.push({
           type: 'action',
           id: 'lg-menu-home',
-          icon: '🏠',
+          iconSvg: svgIcon('home'),
           label: 'タイトル画面へ戻る',
           onSelect: () => {
             this._saveDraft();
@@ -564,7 +565,7 @@ class SiliconGenesisApp {
       navSubItems.push({
         type: 'action',
         id: 'lg-menu-prologue',
-        icon: '🎬',
+        iconSvg: svgIcon('film'),
         label: 'プロローグを観る',
         onSelect: () => {
           this.dialogue.close();
@@ -576,7 +577,7 @@ class SiliconGenesisApp {
         navSubItems.push({
           type: 'action',
           id: 'lg-menu-sandbox',
-          icon: '🧪',
+          iconSvg: svgIcon('flask'),
           label: '自由実験室ひらく',
           onSelect: () => {
             sound.playSwitch(true);
@@ -590,7 +591,7 @@ class SiliconGenesisApp {
         {
           type: 'toggle',
           id: 'lg-menu-bgm',
-          icon: '🎵',
+          iconSvg: svgIcon('music'),
           label: 'BGM（シンセ音楽）',
           sub: sound.getCurrentTrackName() || '待機中',
           getSub: () => sound.getCurrentTrackName() || '待機中',
@@ -606,7 +607,7 @@ class SiliconGenesisApp {
         {
           type: 'toggle',
           id: 'lg-menu-se',
-          icon: '🔊',
+          iconSvg: svgIcon('volume2'),
           label: '効果音（SE）',
           checked: Boolean(this.save.soundEnabled),
           onToggle: (enabled) => {
@@ -621,7 +622,7 @@ class SiliconGenesisApp {
         {
           type: 'action',
           id: 'lg-menu-full-settings',
-          icon: '🎛',
+          iconSvg: svgIcon('sliders'),
           label: '音量スライダー・詳細設定',
           hasArrow: true,
           onSelect: () => openSettingsHandler(fromTitle),
@@ -632,7 +633,7 @@ class SiliconGenesisApp {
               {
                 type: 'action',
                 id: 'lg-menu-codex',
-                icon: '📖',
+                iconSvg: svgIcon('bookOpen'),
                 label: '技術・歴史図鑑',
                 hasArrow: true,
                 onSelect: () => {
@@ -647,7 +648,7 @@ class SiliconGenesisApp {
               {
                 type: 'action',
                 id: 'lg-menu-verilog',
-                icon: '💾',
+                iconSvg: svgIcon('code'),
                 label: 'シリコン設計図 (Verilog)',
                 accent: true,
                 onSelect: () => {
@@ -660,7 +661,7 @@ class SiliconGenesisApp {
         {
           type: 'submenu',
           id: 'lg-menu-nav-sub',
-          icon: '🧭',
+          iconSvg: svgIcon('compass'),
           label: '移動・回想',
           items: navSubItems,
           onToggleExpand: (open) => sound.playSwitch(open),
@@ -669,7 +670,7 @@ class SiliconGenesisApp {
         {
           type: 'action',
           id: 'lg-menu-reset',
-          icon: '🗑',
+          iconSvg: svgIcon('trash'),
           label: 'セーブデータを初期化',
           danger: true,
           onSelect: () => {
@@ -995,15 +996,26 @@ class SiliconGenesisApp {
     const isMuted = mode === 'muted';
     const isBgmOnly = mode === 'bgm_only';
 
+    const iconName = isMuted ? 'volumeX' : isSeOnly ? 'volume1' : isBgmOnly ? 'music' : 'volume2';
+    const statusLabel = isMuted
+      ? '消音中（タップで音ON）'
+      : isSeOnly
+        ? '効果音のみ（タップで消音）'
+        : isBgmOnly
+          ? 'BGMのみ（タップで切替）'
+          : 'BGM+SE ON（タップでSEのみ）';
+
     const btn = this.dom.btnQuickAudio;
     if (btn) {
       btn.classList.toggle('is-se-only', isSeOnly);
       btn.classList.toggle('is-muted', isMuted);
+      btn.title = statusLabel;
+      btn.setAttribute('aria-label', statusLabel);
       if (this.dom.iconQuickAudio) {
-        this.dom.iconQuickAudio.textContent = isMuted ? '🔇' : isSeOnly ? '🔉' : '🔊';
+        this.dom.iconQuickAudio.innerHTML = svgIcon(iconName);
       }
       if (this.dom.lblQuickAudio) {
-        this.dom.lblQuickAudio.textContent = isMuted ? '消音' : isSeOnly ? 'SE' : isBgmOnly ? '曲' : '音';
+        this.dom.lblQuickAudio.textContent = statusLabel;
       }
     }
 
@@ -1011,19 +1023,17 @@ class SiliconGenesisApp {
     if (tbtn) {
       tbtn.classList.toggle('is-se-only', isSeOnly);
       tbtn.classList.toggle('is-muted', isMuted);
-      tbtn.textContent = isMuted
-        ? '🔇 消音中'
-        : isSeOnly
-          ? '🔉 効果音のみ'
-          : isBgmOnly
-            ? '🎵 BGMのみ'
-            : '🔊 BGM+SE';
+      tbtn.title = statusLabel;
+      tbtn.setAttribute('aria-label', statusLabel);
+      tbtn.innerHTML = svgIcon(iconName);
     }
   }
 
   _applySceneCollapse(collapsed) {
     this.dom.storySection.classList.toggle('collapsed', Boolean(collapsed));
-    this.dom.btnToggleScene.textContent = collapsed ? '▼ 物語を開く' : '▲ 回路を広く';
+    this.dom.btnToggleScene.innerHTML = collapsed
+      ? `${svgIcon('chevronDown', 'xs')}<span>物語を開く</span>`
+      : `${svgIcon('chevronUp', 'xs')}<span>回路を広く</span>`;
     this.dom.btnToggleScene.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
   }
 
@@ -1081,7 +1091,7 @@ class SiliconGenesisApp {
     // Test button label (reflects Chief Engineer promotion in Chapter 2!)
     this.dom.btnRunTest.disabled = false;
     this.dom.btnRunTest.classList.remove('final-clock-ready');
-    this.dom.btnRunTest.textContent = this._getDefaultRunBtnLabel();
+    this._setRunBtnContent();
     this.dom.testProgressBar.classList.add('hidden');
 
     // Dialogue: guarantee full-screen Story Theater opens at least once per stage!
@@ -1173,13 +1183,19 @@ class SiliconGenesisApp {
   }
 
   _getDefaultRunBtnLabel() {
-    if (this.stage?.isSandbox) return '⚡ CLK脈動';
-    if (this.stage?.chapter === 6) return '▶ ARK-OS UNIX実機テスト実行';
-    if (this.stage?.chapter === 5) return '▶ カーネル実機テスト実行';
-    if (this.stage?.chapter === 4) return '▶ OS実機テスト実行';
-    if (this.stage?.chapter === 3) return '▶ 実機テスト実行';
-    if (this.stage?.chapter === 2) return '▶ 主任決裁・テスト実行';
-    return '▶ テスト実行';
+    if (this.stage?.isSandbox) return 'CLK脈動';
+    if (this.stage?.chapter === 6) return 'ARK-OS UNIX実機テスト';
+    if (this.stage?.chapter === 5) return 'カーネル実機テスト';
+    if (this.stage?.chapter === 4) return 'OS実機テスト実行';
+    if (this.stage?.chapter === 3) return '実機テスト実行';
+    if (this.stage?.chapter === 2) return '主任決裁・テスト実行';
+    return 'テスト実行';
+  }
+
+  _setRunBtnContent(customText = null, customIcon = null) {
+    const label = customText || this._getDefaultRunBtnLabel();
+    const iconName = customIcon || (this.stage?.isSandbox ? 'zap' : 'play');
+    this.dom.btnRunTest.innerHTML = `${svgIcon(iconName, 'sm')}<span>${label}</span>`;
   }
 
   _getStageStoryBgm(stage) {
@@ -1510,9 +1526,9 @@ class SiliconGenesisApp {
       bar.classList.remove('hidden');
       bar.innerHTML = `
         <span class="sel-label">${def?.name || node.type}</span>
-        <button class="sel-btn" id="sel-dup">複製</button>
-        <button class="sel-btn" id="sel-inspect">📖 解説・内部</button>
-        <button class="sel-btn danger" id="sel-del">削除</button>
+        <button class="sel-btn" id="sel-dup">${svgIcon('copy', 'xs')}<span>複製</span></button>
+        <button class="sel-btn" id="sel-inspect">${svgIcon('bookOpen', 'xs')}<span>解説・内部</span></button>
+        <button class="sel-btn danger" id="sel-del">${svgIcon('trash', 'xs')}<span>削除</span></button>
       `;
       bar.querySelector('#sel-dup').addEventListener('click', () => this.duplicateSelectedNode());
       bar.querySelector('#sel-inspect').addEventListener('click', () => {
@@ -1530,7 +1546,7 @@ class SiliconGenesisApp {
       bar.classList.remove('hidden');
       bar.innerHTML = `
         <span class="sel-label">配線を選択中</span>
-        <button class="sel-btn danger" id="sel-cut">✂ 配線を切る</button>
+        <button class="sel-btn danger" id="sel-cut">${svgIcon('scissors', 'xs')}<span>配線を切る</span></button>
       `;
       bar.querySelector('#sel-cut').addEventListener('click', () => this.deleteWire(this.selection.wireId));
     } else if (this.selection.pendingPin || this.selection.armedChipType) {
@@ -1539,7 +1555,7 @@ class SiliconGenesisApp {
       bar.classList.remove('hidden');
       bar.innerHTML = `
         <span class="sel-label">${armedDef ? `${armedDef.name} を配置` : armedType ? '配置モード' : '配線モード'}</span>
-        ${armedDef ? `<button class="sel-btn" id="sel-armed-inspect">📖 解説・内部</button>` : ''}
+        ${armedDef ? `<button class="sel-btn" id="sel-armed-inspect">${svgIcon('bookOpen', 'xs')}<span>解説・内部</span></button>` : ''}
         <button class="sel-btn" id="sel-cancel">キャンセル</button>
       `;
       bar.querySelector('#sel-armed-inspect')?.addEventListener('click', () => {
@@ -1917,7 +1933,7 @@ class SiliconGenesisApp {
         `⚡ カウント0達成・${finalAddr}番地到達！ 最終開門クロックを入力せよ！`;
       this.dom.btnRunTest.disabled = false;
       this.dom.btnRunTest.classList.add('final-clock-ready');
-      this.dom.btnRunTest.textContent = '⚡ 最終開門CLK送出 (1111)！';
+      this._setRunBtnContent('最終開門CLK送出 (1111)！', 'zap');
 
       await new Promise((resolve) => {
         this._pendingFinalClockResolve = resolve;
@@ -1938,7 +1954,7 @@ class SiliconGenesisApp {
     if (token !== this._testRunToken) return;
     this.isRunningTest = false;
     this.dom.btnRunTest.disabled = false;
-    this.dom.btnRunTest.textContent = this._getDefaultRunBtnLabel();
+    this._setRunBtnContent();
     this.dom.testProgressBar.classList.add('hidden');
 
     if (evalResult.passed) {
@@ -2591,7 +2607,7 @@ class SiliconGenesisApp {
         }
       });
       navigator.serviceWorker
-        .register('./sw.js?v=47', { updateViaCache: 'none' })
+        .register('./sw.js?v=48', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     }
