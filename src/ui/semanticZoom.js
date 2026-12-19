@@ -12,8 +12,8 @@
  */
 
 import { getChipDef, computeCircuitMetrics } from '../engine/circuit.js';
-import { sound } from '../audio/sound.js?v=60';
-import { svgIcon } from './icons.js?v=60';
+import { sound } from '../audio/sound.js?v=61';
+import { svgIcon } from './icons.js?v=61';
 
 const PREFERRED_DESCEND_ORDER = [
   'ARK8_OS_HW',
@@ -208,8 +208,8 @@ export function buildSemanticZoomChain(rootChipId, customChips = {}, opts = {}) 
   const rootDef = customChips?.[rootChipId]?.circuit ? customChips[rootChipId] : getChipDef(rootChipId, customChips);
   if (!rootDef?.circuit) return levels;
 
-  // Optional Macro CRT / OS Terminal Layer 0 (for OS/UNIX/Compiler stages!)
-  if (opts.crtText || opts.contextTitle) {
+  // Optional Macro CRT / OS Terminal Layer 0 (ONLY when an actual CRT output text is supplied!)
+  if (opts.crtText) {
     const rootMetrics = computeCircuitMetrics(rootDef.circuit, customChips);
     levels.push({
       kind: 'macro_crt',
