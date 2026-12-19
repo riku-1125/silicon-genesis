@@ -33,8 +33,8 @@ import {
   getRamWriterAtStep,
   runArk8OsProgram,
   evaluateArk8OsStage,
-} from '../engine/osHwRunner.js?v=53';
-import { svgIcon } from './icons.js?v=53';
+} from '../engine/osHwRunner.js?v=54';
+import { svgIcon } from './icons.js?v=54';
 
 const CLEAR_ARM_MSG = 'もう一度「消去?」を押すと編集可能な命令をクリアします';
 
@@ -2734,8 +2734,6 @@ export class Ark8OsIdePanel {
               <span class="asm-file-range" title="1命令=2バイト（PC×2 が物理RAM番地）">PC ${addrMin}〜${addrMax} · ${fmtHex2((addrMin << 1) & 0xff)}〜${fmtHex2(((addrMax << 1) + 1) & 0xff)}</span>
             </div>
             <div class="asm-editor-actions">
-              <button type="button" class="asm-mode-btn ${this.editorMode === 'visual' ? 'active' : ''}" data-editor-mode="visual" aria-pressed="${this.editorMode === 'visual' ? 'true' : 'false'}">${svgIcon('code', 'xs')} 行入力</button>
-              <button type="button" class="asm-mode-btn ${this.editorMode === 'text' ? 'active' : ''}" data-editor-mode="text" aria-pressed="${this.editorMode === 'text' ? 'true' : 'false'}">${svgIcon('keyboard', 'xs')} 直打ち</button>
               <button type="button" class="asm-clear-btn ${this._clearArmed ? 'armed' : ''}" id="btn-asm-clear" title="${this._clearArmed ? 'もう1回押すと編集行を消去' : '編集可能な命令をクリア'}" aria-label="編集可能な命令をクリア">${this._clearArmed ? '消去?' : svgIcon('x', 'xs')}</button>
             </div>
           </div>

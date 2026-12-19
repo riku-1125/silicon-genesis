@@ -25,8 +25,8 @@ import {
   resetArk8Hardware,
   runArk8Program,
   evaluateArk8Stage,
-} from '../engine/romRunner8.js?v=53';
-import { svgIcon } from './icons.js?v=53';
+} from '../engine/romRunner8.js?v=54';
+import { svgIcon } from './icons.js?v=54';
 
 const EDITABLE_OPCODES = ['LDI', 'ADD', 'SUB', 'JNZ', 'LOAD', 'STOR', 'ADDI', 'HALT'];
 const CLEAR_ARM_MSG = 'もう一度「消去?」を押すと全番地の命令をクリアします';
@@ -938,8 +938,6 @@ export class Ark8IdePanel {
               <span class="asm-file-range">ROM 0〜${rows.length - 1}番地</span>
             </div>
             <div class="asm-editor-actions">
-              <button type="button" class="asm-mode-btn ${this.editorMode === 'visual' ? 'active' : ''}" data-editor-mode="visual" aria-pressed="${this.editorMode === 'visual' ? 'true' : 'false'}">${svgIcon('code', 'xs')} 行入力</button>
-              <button type="button" class="asm-mode-btn ${this.editorMode === 'text' ? 'active' : ''}" data-editor-mode="text" aria-pressed="${this.editorMode === 'text' ? 'true' : 'false'}">${svgIcon('keyboard', 'xs')} 直打ち</button>
               <button type="button" class="asm-clear-btn ${this._clearArmed ? 'armed' : ''}" id="btn-asm-clear" title="${this._clearArmed ? 'もう1回押すと全消去' : 'プログラムを全消去'}" aria-label="プログラムを全消去">${this._clearArmed ? '消去?' : svgIcon('x', 'xs')}</button>
             </div>
           </div>
