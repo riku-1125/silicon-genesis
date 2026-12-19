@@ -9,11 +9,107 @@
  * without advancing the story dialogue.
  */
 
-import { sound } from '../audio/sound.js?v=50';
+import { sound } from '../audio/sound.js?v=51';
 
 const W = 340;
 const H = 126;
-const STEP_PERIOD_SEC = 2.15;
+const HIRES_W = 360;
+const HIRES_H = 168;
+const STEP_PERIOD_SEC = 4.2;
+
+// All 70+ diagrams now render natively on the spacious 360×168 motion canvas!
+function isHiResDiagram() {
+  return true;
+}
+
+function easeOutCubic(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return 1 - (1 - c) ** 3;
+}
+
+function easeInOutQuad(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return c < 0.5 ? 2 * c * c : 1 - (-2 * c + 2) ** 2 / 2;
+}
+
+function prefersReducedMotion() {
+  try {
+    return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  } catch {
+    return false;
+  }
+}
+
+function buildDiagramDeckDom(player, canvasEl) {
+  const wrap = canvasEl.parentElement;
+  if (!wrap) return null;
+  wrap.classList.add('sd-upgraded');
+  if (isHiResDiagram(player.kind)) {
+    wrap.classList.add('sd-hires');
+  }
+
+  // Remove any previously attached deck on the same wrap (safety on re-mount)
+  wrap.querySelector('.sd-deck')?.remove();
+
+  const deck = document.createElement('div');
+  deck.className = 'sd-deck';
+  deck.innerHTML = `
+    <div class="sd-progress-track" aria-hidden="true"><div class="sd-progress-fill"></div></div>
+    <div class="sd-caption-row">
+      <span class="sd-step-badge">1/1</span>
+      <p class="sd-caption-text"></p>
+    </div>
+    <div class="sd-controls">
+      <button type="button" class="sd-btn" data-sd-act="prev" aria-label="前のステップ">‹ 前</button>
+      <div class="sd-dots" aria-hidden="true"></div>
+      <button type="button" class="sd-btn sd-mode-btn" data-sd-act="auto" aria-label="ページ自動送り切替">→ 自動</button>
+      <button type="button" class="sd-btn sd-play-btn" data-sd-act="toggle" aria-label="アニメーション一時停止">⏸</button>
+      <button type="button" class="sd-btn" data-sd-act="next" aria-label="次のステップ">次 ›</button>
+    </div>
+  `;
+  wrap.appendChild(deck);
+
+  const onDeckClick = (e) => {
+    const btn = e.target.closest('[data-sd-act]');
+    if (!btn) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const act = btn.dataset.sdAct;
+    if (act === 'prev') {
+      player.stepBy(-1, { lockPage: true });
+    } else if (act === 'next') {
+      player.stepBy(1, { lockPage: true });
+    } else if (act === 'auto') {
+      player.toggleAutoAdvance();
+    } else if (act === 'toggle') {
+      player.togglePlay();
+    }
+  };
+  deck.addEventListener('click', onDeckClick);
+
+  return {
+    wrap,
+    deck,
+    fillEl: deck.querySelector('.sd-progress-fill'),
+    badgeEl: deck.querySelector('.sd-step-badge'),
+    textEl: deck.querySelector('.sd-caption-text'),
+    dotsEl: deck.querySelector('.sd-dots'),
+    autoBtn: deck.querySelector('[data-sd-act="auto"]'),
+    toggleBtn: deck.querySelector('[data-sd-act="toggle"]'),
+    onDeckClick,
+    lastKey: '',
+    lastDotsTotal: -1,
+    lastPaused: null,
+    lastAuto: null,
+  };
+}
+
+function destroyDiagramDeckDom(deckRef) {
+  if (!deckRef) return;
+  deckRef.deck?.removeEventListener('click', deckRef.onDeckClick);
+  deckRef.deck?.remove();
+  deckRef.wrap?.classList.remove('sd-upgraded', 'sd-hires');
+}
 
 const GOAL_SPECS = {
   goal_not: {
@@ -662,10 +758,139 @@ export class StoryDiagramPlayer {
     this.kind = null;
     this.time = 0;
     this.stepIdx = 0;
+    this.totalSteps = 1;
     this.stepTimer = 0;
+    this.paused = false;
+    this.autoAdvance = true;
+    this._deck = null;
+    this._captionMeta = null;
     this._raf = null;
     this._lastTs = 0;
     this._onClick = null;
+  }
+
+  _phaseT(idleFallback = 0.65) {
+    if (this.paused && this.stepTimer <= 0.001) return idleFallback;
+    return Math.min(1, this.stepTimer / STEP_PERIOD_SEC);
+  }
+
+  _advanceTick(dt) {
+    if (this.paused) return;
+    this.time += dt;
+    this.stepTimer += dt;
+    if (this.stepTimer >= STEP_PERIOD_SEC) {
+      this.stepTimer = 0;
+      if (this.autoAdvance) {
+        this.stepIdx++;
+      }
+    }
+  }
+
+  stepBy(delta, { lockPage = false } = {}) {
+    const total = Math.max(1, this.totalSteps || 1);
+    this.stepIdx = ((this.stepIdx + delta) % total + total) % total;
+    this.stepTimer = 0;
+    if (lockPage) this.autoAdvance = false;
+    sound.playSwitch(delta >= 0);
+    this._render();
+    this._syncDeckProgress();
+  }
+
+  toggleAutoAdvance() {
+    this.autoAdvance = !this.autoAdvance;
+    if (this.autoAdvance) {
+      this.paused = false;
+    }
+    sound.playSwitch(this.autoAdvance);
+    this._syncDeckProgress();
+  }
+
+  togglePlay() {
+    this.paused = !this.paused;
+    sound.playSwitch(!this.paused);
+    this._syncDeckProgress();
+  }
+
+  _syncDeckProgress() {
+    const d = this._deck;
+    if (!d) return;
+    if (d.lastPaused !== this.paused) {
+      d.lastPaused = this.paused;
+      d.toggleBtn.textContent = this.paused ? '▶' : '⏸';
+      const label = this.paused
+        ? this.autoAdvance
+          ? '自動再生を再開'
+          : 'このページのアニメを再生'
+        : 'アニメーション一時停止';
+      d.toggleBtn.setAttribute('aria-label', label);
+      d.toggleBtn.setAttribute('title', label);
+      d.toggleBtn.setAttribute('aria-pressed', String(!this.paused));
+      d.toggleBtn.classList.toggle('is-paused', this.paused);
+    }
+    if (d.lastAuto !== this.autoAdvance && d.autoBtn) {
+      d.lastAuto = this.autoAdvance;
+      d.autoBtn.textContent = this.autoAdvance ? '→ 自動' : '↻ 固定';
+      const modeLabel = this.autoAdvance
+        ? 'ページ自動送り中（タップでこのページに固定）'
+        : 'このページに固定中（タップでページ自動送り再開）';
+      d.autoBtn.setAttribute('aria-label', modeLabel);
+      d.autoBtn.setAttribute('title', modeLabel);
+      d.autoBtn.setAttribute('aria-pressed', String(this.autoAdvance));
+      d.autoBtn.classList.toggle('is-auto', this.autoAdvance);
+      d.autoBtn.classList.toggle('is-loop', !this.autoAdvance);
+      d.fillEl.classList.toggle('is-loop', !this.autoAdvance);
+      // Refresh play button tooltip so it matches current autoAdvance mode
+      const playLabel = this.paused
+        ? this.autoAdvance
+          ? '自動再生を再開'
+          : 'このページのアニメを再生'
+        : 'アニメーション一時停止';
+      d.toggleBtn.setAttribute('aria-label', playLabel);
+      d.toggleBtn.setAttribute('title', playLabel);
+    }
+    const pct = Math.min(100, (this.stepTimer / STEP_PERIOD_SEC) * 100);
+    d.fillEl.style.width = `${pct.toFixed(1)}%`;
+  }
+
+  _syncDeckCaption() {
+    const d = this._deck;
+    const meta = this._captionMeta;
+    if (!d || !meta) return;
+    const cur = ((meta.stepIdx % meta.totalSteps) + meta.totalSteps) % meta.totalSteps;
+    const key = `${cur}|${meta.totalSteps}|${meta.accent}|${meta.text}`;
+    if (d.lastKey === key) return;
+    d.lastKey = key;
+
+    d.badgeEl.textContent = `${cur + 1} / ${meta.totalSteps}`;
+    d.badgeEl.style.color = meta.accent;
+    d.badgeEl.style.borderColor = meta.accent;
+    d.fillEl.style.background = meta.accent;
+    d.textEl.textContent = meta.text;
+
+    if (d.lastDotsTotal !== meta.totalSteps) {
+      d.lastDotsTotal = meta.totalSteps;
+      d.dotsEl.innerHTML = Array.from({ length: meta.totalSteps })
+        .map((_, i) => `<button type="button" class="sd-dot" data-sd-dot="${i}" aria-label="ステップ${i + 1}"></button>`)
+        .join('');
+      d.dotsEl.querySelectorAll('[data-sd-dot]').forEach((dotBtn) => {
+        dotBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = Number(dotBtn.dataset.sdDot);
+          if (Number.isNaN(idx)) return;
+          this.stepIdx = idx;
+          this.stepTimer = 0;
+          this.autoAdvance = false;
+          sound.playSwitch(true);
+          this._render();
+          this._syncDeckProgress();
+        });
+      });
+    }
+    d.dotsEl.querySelectorAll('.sd-dot').forEach((el, i) => {
+      const on = i === cur;
+      el.classList.toggle('active', on);
+      el.style.background = on ? meta.accent : '';
+    });
   }
 
   mount(canvasEl, kind) {
@@ -676,28 +901,31 @@ export class StoryDiagramPlayer {
     this.kind = kind;
     this.time = 0;
     this.stepIdx = 0;
+    this.totalSteps = 1;
     this.stepTimer = 0;
+    const reduced = prefersReducedMotion();
+    this.paused = reduced;
+    this.autoAdvance = !reduced;
+    this._captionMeta = null;
+    this._deck = buildDiagramDeckDom(this, canvasEl);
 
     this._onClick = (e) => {
       e.stopPropagation();
       e.preventDefault();
-      this.stepIdx++;
-      this.stepTimer = 0;
-      sound.playSwitch(true);
+      this.stepBy(1, { lockPage: true });
     };
     this.canvas.addEventListener('click', this._onClick);
+
+    this._render();
+    this._syncDeckProgress();
 
     this._lastTs = performance.now();
     const tick = (now) => {
       const dt = Math.min(0.05, Math.max(0, (now - this._lastTs) / 1000));
       this._lastTs = now;
-      this.time += dt;
-      this.stepTimer += dt;
-      if (this.stepTimer >= STEP_PERIOD_SEC) {
-        this.stepTimer = 0;
-        this.stepIdx++;
-      }
+      this._advanceTick(dt);
       this._render();
+      this._syncDeckProgress();
       this._raf = requestAnimationFrame(tick);
     };
     this._raf = requestAnimationFrame(tick);
@@ -711,6 +939,9 @@ export class StoryDiagramPlayer {
     if (this.canvas && this._onClick) {
       this.canvas.removeEventListener('click', this._onClick);
     }
+    destroyDiagramDeckDom(this._deck);
+    this._deck = null;
+    this._captionMeta = null;
     this.canvas = null;
     this.ctx = null;
     this.kind = null;
@@ -719,10 +950,14 @@ export class StoryDiagramPlayer {
 
   _render() {
     if (!this.canvas || !this.ctx) return;
+    const isHiRes = isHiResDiagram(this.kind);
+    const vW = isHiRes ? HIRES_W : W;
+    const vH = isHiRes ? HIRES_H : H;
+
     const rect = this.canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const cw = Math.max(1, Math.round((rect.width || W) * dpr));
-    const ch = Math.max(1, Math.round((rect.height || H) * dpr));
+    const cw = Math.max(1, Math.round((rect.width || vW) * dpr));
+    const ch = Math.max(1, Math.round((rect.height || vH) * dpr));
     if (this.canvas.width !== cw || this.canvas.height !== ch) {
       this.canvas.width = cw;
       this.canvas.height = ch;
@@ -730,17 +965,22 @@ export class StoryDiagramPlayer {
 
     const ctx = this.ctx;
     ctx.save();
-    ctx.scale(cw / W, ch / H);
 
-    // Sleek dark blueprint chamber
+    // Fill entire dark blueprint chamber first (prevents letterbox seam)
     ctx.fillStyle = '#080f17';
-    this._roundRect(ctx, 0, 0, W, H, 7);
-    ctx.fill();
+    ctx.fillRect(0, 0, cw, ch);
+
+    // Uniform contain-scaling so diagrams NEVER stretch horizontally on landscape/desktop!
+    const scale = Math.min(cw / vW, ch / vH);
+    const offsetX = (cw - vW * scale) / 2;
+    const offsetY = (ch - vH * scale) / 2;
+    ctx.translate(offsetX, offsetY);
+    ctx.scale(scale, scale);
 
     // Subtle schematic grid dots
     ctx.fillStyle = 'rgba(130, 175, 215, 0.08)';
-    for (let gx = 16; gx < W; gx += 20) {
-      for (let gy = 14; gy < H - 18; gy += 18) {
+    for (let gx = 16; gx < vW; gx += 20) {
+      for (let gy = 14; gy < vH - 4; gy += 18) {
         ctx.fillRect(gx, gy, 1.5, 1.5);
       }
     }
@@ -967,13 +1207,26 @@ export class StoryDiagramPlayer {
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    const subLines = sub ? String(sub).split('\n') : [];
+    const totalLines = 1 + subLines.length;
     ctx.fillStyle = active ? '#ffffff' : '#dce8f5';
     ctx.font = 'bold 10.5px -apple-system, sans-serif';
-    ctx.fillText(label, x + w / 2, sub ? y + h * 0.39 : y + h / 2, w - 6);
-    if (sub) {
+    if (!subLines.length) {
+      ctx.fillText(label, x + w / 2, y + h / 2, w - 6);
+    } else if (subLines.length === 1) {
+      ctx.fillText(label, x + w / 2, y + h * 0.36, w - 6);
       ctx.fillStyle = accent;
-      ctx.font = 'bold 8.5px monospace';
-      ctx.fillText(sub, x + w / 2, y + h * 0.72, w - 6);
+      ctx.font = 'bold 9px monospace';
+      ctx.fillText(subLines[0], x + w / 2, y + h * 0.70, w - 6);
+    } else {
+      const gap = Math.min(13, (h - 10) / totalLines);
+      const topY = y + h / 2 - ((totalLines - 1) * gap) / 2;
+      ctx.fillText(label, x + w / 2, topY, w - 6);
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 8.8px monospace';
+      subLines.forEach((line, idx) => {
+        ctx.fillText(line, x + w / 2, topY + (idx + 1) * gap, w - 6);
+      });
     }
     ctx.restore();
   }
@@ -1004,7 +1257,150 @@ export class StoryDiagramPlayer {
     ctx.restore();
   }
 
+  _packet(ctx, pts, progress, label, color = '#ffd166', bg = '#152436', keepAtEnd = false) {
+    const p = Math.max(0, Math.min(1, progress));
+    if (pts.length < 2) return;
+    if (!keepAtEnd && p >= 0.99) return;
+    let totalLen = 0;
+    const segs = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const dx = pts[i + 1][0] - pts[i][0];
+      const dy = pts[i + 1][1] - pts[i][1];
+      const len = Math.hypot(dx, dy);
+      segs.push({ x0: pts[i][0], y0: pts[i][1], dx, dy, len });
+      totalLen += len;
+    }
+    let dist = p * totalLen;
+    let px = pts[pts.length - 1][0];
+    let py = pts[pts.length - 1][1];
+    for (const s of segs) {
+      if (dist <= s.len) {
+        const t = s.len > 0 ? dist / s.len : 0;
+        px = s.x0 + s.dx * t;
+        py = s.y0 + s.dy * t;
+        break;
+      }
+      dist -= s.len;
+    }
+
+    const alpha = keepAtEnd
+      ? 1
+      : p < 0.08
+        ? p / 0.08
+        : p > 0.80
+          ? Math.max(0, (0.99 - p) / 0.19)
+          : 1;
+
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.font = 'bold 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const tw = Math.max(20, ctx.measureText(String(label)).width + 12);
+    const th = 19;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 11;
+    ctx.fillStyle = bg;
+    this._roundRect(ctx, px - tw / 2, py - th / 2, tw, th, 9.5);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(label), px, py + 0.5);
+    ctx.restore();
+  }
+
+  _easeMove(phaseT, start = 0.08, dur = 0.48) {
+    return easeInOutQuad(Math.max(0, Math.min(1, (phaseT - start) / dur)));
+  }
+
+  _pulseFlash(phaseT, start = 0.56, dur = 0.34) {
+    return phaseT >= start ? Math.max(0, 1 - (phaseT - start) / dur) : 0;
+  }
+
+  _box(ctx, x, y, w, h, r = 8, fill = '#0f1b27', stroke = 'rgba(255,255,255,0.16)', lw = 1.4, glow = '') {
+    ctx.save();
+    ctx.fillStyle = fill;
+    this._roundRect(ctx, x, y, w, h, r);
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw;
+    if (glow) {
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 10;
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _badge(ctx, x, y, w, h, text, color = '#7ee8ff', bg = '#0f1c2a') {
+    ctx.save();
+    ctx.fillStyle = bg;
+    const lines = String(text ?? '').split('\n');
+    this._roundRect(ctx, x, y, w, h, lines.length > 1 ? 7 : h / 2);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.font = 'bold 8.8px ui-monospace, Menlo, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (lines.length === 1) {
+      ctx.fillText(lines[0], x + w / 2, y + h / 2 + 0.5, w - 8);
+    } else {
+      const gap = Math.min(13, (h - 6) / lines.length);
+      const startY = y + h / 2 - ((lines.length - 1) * gap) / 2;
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, x + w / 2, startY + idx * gap + 0.5, w - 8);
+      });
+    }
+    ctx.restore();
+  }
+
+  _arrow(ctx, x1, y1, x2, y2, color = '#7ee8ff', lw = 1.8) {
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    const hl = 5.5;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lw;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(ang - 0.5), y2 - hl * Math.sin(ang - 0.5));
+    ctx.lineTo(x2 - hl * Math.cos(ang + 0.5), y2 - hl * Math.sin(ang + 0.5));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _flashRect(ctx, x, y, w, h, r, strength, color = '#52e3b6') {
+    if (strength <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, strength);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.6;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 16;
+    this._roundRect(ctx, x - 2, y - 2, w + 4, h + 4, r + 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   _caption(ctx, text, stepIdx, totalSteps, accent = '#ffd166') {
+    this.totalSteps = Math.max(1, totalSteps || 1);
+    if (this._deck) {
+      this._captionMeta = { text, stepIdx, totalSteps: this.totalSteps, accent };
+      this._syncDeckCaption();
+      return;
+    }
     ctx.save();
     ctx.fillStyle = 'rgba(13, 21, 31, 0.96)';
     ctx.fillRect(0, H - 22, W, 22);
@@ -1038,93 +1434,171 @@ export class StoryDiagramPlayer {
   // =========================================================================
 
   // =========================================================================
-  // SPOILER-FREE BLACK-BOX GOAL ANIMATION (Used in Stage Intros 01..17!)
+  // SPOILER-FREE BLACK-BOX GOAL ANIMATION (HI-RES 360×168 Motion Packet Flow)
+  // Covers all 26+ Stage Goal & Ch.3–4 Module Encyclopedia diagrams!
   // =========================================================================
   _drawBlackBoxGoal(ctx, spec) {
     const step = spec.steps[this.stepIdx % spec.steps.length];
+    const phaseT = this._phaseT(0.68);
+    const inT = this._easeMove(phaseT, 0.04, 0.36);
+    const outT = this._easeMove(phaseT, 0.54, 0.36);
+    const boxFlash = this._pulseFlash(phaseT, 0.40, 0.24);
+    const outFlash = this._pulseFlash(phaseT, 0.86, 0.22);
+    const boxX = 135;
+    const boxY = 38;
+    const boxW = 90;
+    const boxH = 92;
+
+    // Input pills + wires + gliding signal packets into center box
     const inCount = step.ins.length;
-    const outCount = step.outs.length;
-
-    // Left input pills & animated wires into central mystery box
     step.ins.forEach(([label, active], idx) => {
-      const y = inCount === 1 ? 42 : inCount === 2 ? 22 + idx * 42 : 12 + idx * 30;
-      const h = inCount === 3 ? 22 : 24;
-      this._pill(ctx, 8, y, 92, h, label, Boolean(active), '#ffd166');
-      this._wire(ctx, [[100, y + h / 2], [126, y + h / 2]], Boolean(active), '#ffd166');
+      const h = inCount === 3 ? 32 : 36;
+      const gap = inCount === 1 ? 0 : inCount === 2 ? 22 : 12;
+      const totalH = inCount * h + (inCount - 1) * gap;
+      const y = (HIRES_H - totalH) / 2 + idx * (h + gap);
+      const cy = y + h / 2;
+      const targetY = boxY + 24 + ((idx + 0.5) / inCount) * (boxH - 48);
+      this._pill(ctx, 8, y, 88, h, label, Boolean(active), '#ffd166');
+      const pts = [[96, cy], [116, cy], [116, targetY], [boxX, targetY]];
+      this._wire(ctx, pts, Boolean(active), '#ffd166');
+      if (phaseT >= 0.04 && phaseT <= 0.42) {
+        const tok = active ? '1' : '0';
+        this._packet(
+          ctx,
+          [[96, cy], [116, cy], [116, targetY], [boxX - 10, targetY]],
+          inT,
+          tok,
+          active ? '#ffd166' : '#7b93ab',
+          active ? '#332812' : '#14202c'
+        );
+      }
     });
 
-    // Central Black-Box Target Module
-    this._chip(ctx, 126, 20, 92, 66, spec.boxTitle, spec.boxSub, spec.accent, true);
+    // Central Black-Box Module with arrival pulse
+    this._chip(ctx, boxX, boxY, boxW, boxH, spec.boxTitle, spec.boxSub, spec.accent, true);
+    if (phaseT >= 0.36 && phaseT <= 0.62) {
+      this._badge(ctx, boxX + 17, boxY - 12, 56, 17, '処理中…', spec.accent, '#0c1824');
+    } else if (phaseT > 0.62) {
+      this._badge(ctx, boxX + 17, boxY - 12, 56, 17, '出力完了', '#52e3b6', '#0c241d');
+    }
+    this._flashRect(ctx, boxX, boxY, boxW, boxH, 6, boxFlash, spec.accent);
 
-    // Right output wires & expected output pills
+    // Output wires + gliding output packets + expected output pills
+    const outCount = step.outs.length;
     step.outs.forEach(([label, active], idx) => {
-      const y = outCount === 1 ? 42 : 22 + idx * 42;
-      this._wire(ctx, [[218, y + 12], [238, y + 12]], Boolean(active), spec.accent);
-      this._pill(ctx, 238, y, 94, 24, label, Boolean(active), spec.accent);
+      const h = 38;
+      const gap = outCount === 1 ? 0 : 22;
+      const totalH = outCount * h + (outCount - 1) * gap;
+      const y = (HIRES_H - totalH) / 2 + idx * (h + gap);
+      const cy = y + h / 2;
+      const srcY = boxY + 24 + ((idx + 0.5) / outCount) * (boxH - 48);
+      const revealed = phaseT >= 0.72;
+      const pts = [[boxX + boxW, srcY], [244, srcY], [244, cy], [264, cy]];
+      this._wire(ctx, pts, Boolean(active) && phaseT >= 0.50, spec.accent);
+      this._pill(ctx, 264, y, 88, h, label, Boolean(active) && revealed, spec.accent);
+      if (phaseT >= 0.52 && phaseT <= 0.90) {
+        const tok = active ? '1' : '0';
+        this._packet(
+          ctx,
+          [[boxX + boxW + 10, srcY], [244, srcY], [244, cy], [256, cy]],
+          outT,
+          tok,
+          active ? spec.accent : '#7b93ab',
+          active ? '#112c27' : '#14202c'
+        );
+      }
+      if (revealed && active) {
+        this._flashRect(ctx, 264, y, 88, h, 5, outFlash, spec.accent);
+      }
     });
+
+    // Subtle footer hint label for stage context
+    ctx.save();
+    ctx.fillStyle = '#7591ab';
+    ctx.font = 'bold 9px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('入力信号 → モジュール処理 → 期待出力', HIRES_W / 2, 152);
+    ctx.restore();
 
     this._caption(ctx, step.msg, this.stepIdx, spec.steps.length, spec.accent);
   }
 
-  // 00-A: MOSFET Transistor Electron Bridge
+  // 00-A: MOSFET Transistor Electron Bridge (HI-RES 360×168)
   _drawMosfet(ctx) {
     const on = this.stepIdx % 2 === 1;
+    const phaseT = this._phaseT(0.65);
+    const gateT = this._easeMove(phaseT, 0.04, 0.25);
+    const bridgeGrow = on ? gateT : 1 - gateT;
 
-    // P-type substrate
-    ctx.fillStyle = '#241e38';
-    this._roundRect(ctx, 56, 54, 228, 44, 6);
-    ctx.fill();
-    ctx.strokeStyle = '#735ea6';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.fillStyle = '#b49fe8';
-    ctx.font = 'bold 8.5px sans-serif';
+    // Metal gate & glass insulator positioned clearly above substrate
+    this._chip(ctx, 130, 14, 100, 28, on ? '金属ひねり: 1' : '金属ひねり: 0', on ? 'プラス電圧ON' : '電圧OFF', '#ffd166', on);
+    this._box(ctx, 108, 48, 144, 18, 5, '#132638', '#7cd4f5', 1.4);
+    ctx.save();
+    ctx.fillStyle = '#9fe2ff';
+    ctx.font = 'bold 9px -apple-system, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('P型シリコン土台（壁）', 170, 91);
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ガラスの壁（電気を通さない絶縁）', 180, 57.5);
+    ctx.restore();
+
+    // P-type substrate chamber
+    this._box(ctx, 48, 70, 264, 78, 10, '#221c36', '#7a63b3', 1.6);
+    ctx.save();
+    ctx.fillStyle = '#b9a3ef';
+    ctx.font = 'bold 9.5px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('P型シリコン土台（ふだんは電子の壁）', 180, 136);
+    ctx.restore();
 
     // Left & Right N-type pockets
-    this._chip(ctx, 64, 56, 62, 26, 'N型', '電子の池', '#52e3b6', true);
-    this._chip(ctx, 214, 56, 62, 26, 'N型', '電子の池', '#52e3b6', on);
+    this._chip(ctx, 58, 82, 68, 38, 'N型', '電子の池', '#52e3b6', true);
+    this._chip(ctx, 234, 82, 68, 38, 'N型', '電子の池', '#52e3b6', on && phaseT >= 0.35);
 
-    // Glass insulator & Metal gate
-    this._chip(ctx, 118, 37, 104, 15, 'ガラスの壁（絶縁）', '', '#7cd4f5', false);
-    this._chip(ctx, 134, 14, 72, 19, on ? '金属ひねり:1' : '金属ひねり:0', '', '#ffd166', on);
+    // Input & output pins
+    this._pill(ctx, 6, 86, 30, 30, '1', true, '#ffd166');
+    this._wire(ctx, [[36, 101], [58, 101]], true, '#ffd166');
+    this._wire(ctx, [[302, 101], [324, 101]], on && phaseT >= 0.45, '#52e3b6');
+    this._pill(ctx, 324, 86, 30, 30, on && phaseT >= 0.45 ? '1' : '0', on && phaseT >= 0.45, '#52e3b6');
 
-    // Input & Output pins
-    this._wire(ctx, [[34, 69], [64, 69]], true, '#ffd166');
-    this._pill(ctx, 8, 59, 28, 20, '1', true, '#ffd166');
-    this._wire(ctx, [[276, 69], [304, 69]], on, '#52e3b6');
-    this._pill(ctx, 304, 59, 30, 20, on ? '1' : '0', on, '#52e3b6');
+    if (bridgeGrow > 0.05) {
+      // Electrostatic field arrows descending from gate
+      ctx.save();
+      ctx.globalAlpha = bridgeGrow;
+      ctx.fillStyle = '#ffd166';
+      ctx.font = 'bold 12px monospace';
+      ctx.textAlign = 'center';
+      for (const ax of [146, 180, 214]) {
+        const dy = Math.sin(this.time * 7 + ax) * 1.5;
+        ctx.fillText('↓', ax, 79 + dy);
+      }
+      // Glowing cyan electron bridge widening under the glass!
+      const bw = 108 * bridgeGrow;
+      this._box(ctx, 180 - bw / 2, 84, bw, 22, 5, 'rgba(82, 227, 182, 0.32)', '#6ff5ca', 1.6, '#52e3b6');
+      ctx.restore();
+    }
 
     if (on) {
-      // Glowing cyan electron bridge under the glass!
-      ctx.fillStyle = 'rgba(82, 227, 182, 0.36)';
-      this._roundRect(ctx, 126, 56, 88, 15, 4);
-      ctx.fill();
-      ctx.strokeStyle = '#6ff5ca';
-      ctx.lineWidth = 1.3;
-      ctx.stroke();
-
-      // Electrostatic downward arrows cleanly between gate and bridge
-      ctx.fillStyle = '#ffd166';
-      ctx.font = 'bold 9.5px monospace';
-      for (const ax of [146, 170, 194]) {
-        ctx.fillText('↓', ax, 57 + Math.sin(this.time * 7 + ax) * 1.2);
+      // Gliding electrons strictly inside the silicon bridge channel (zero overlap on N型 text!)
+      if (phaseT >= 0.16) {
+        for (let i = 0; i < 5; i++) {
+          const p = (this.time * 0.62 + i / 5) % 1;
+          const ex = 132 + p * 96;
+          ctx.save();
+          ctx.shadowColor = '#8fffdc';
+          ctx.shadowBlur = 7;
+          ctx.beginPath();
+          ctx.arc(ex, 95, 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = '#d6fff2';
+          ctx.fill();
+          ctx.restore();
+        }
       }
-      // Flowing electrons
-      for (let i = 0; i < 6; i++) {
-        const p = (this.time * 0.65 + i / 6) % 1;
-        const ex = 76 + p * 188;
-        ctx.beginPath();
-        ctx.arc(ex, 64, 2.8, 0, Math.PI * 2);
-        ctx.fillStyle = '#b4ffea';
-        ctx.fill();
-      }
+      this._badge(ctx, 134, 110, 92, 16, '電子の橋が開通!', '#52e3b6', '#0e2920');
     } else {
-      ctx.fillStyle = '#ff8a7a';
-      ctx.font = 'bold 9.5px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('✖ 壁で遮断', 170, 68);
+      // Blocked electron packet bouncing cleanly against the left edge of the wall
+      const bounceT = phaseT < 0.5 ? this._easeMove(phaseT, 0.08, 0.34) : 1 - this._easeMove(phaseT, 0.42, 0.32);
+      this._packet(ctx, [[122, 95], [132, 95]], bounceT, 'e-', '#ff8a7a', '#3a1a22');
+      this._badge(ctx, 148, 86, 76, 22, '✖ 壁で遮断', '#ff8c94', '#2e141c');
     }
 
     this._caption(
@@ -1136,49 +1610,44 @@ export class StoryDiagramPlayer {
     );
   }
 
-  // 00-B: Pull-Up Resistor Safe Drain
+  // 00-B: Pull-Up Resistor Safe Drain (HI-RES 360×168)
   _drawPullup(ctx) {
     const drain = this.stepIdx % 2 === 1;
+    const phaseT = this._phaseT(0.65);
+    const flowT = this._easeMove(phaseT, 0.1, 0.65);
 
-    // Battery +5V at left-top, resistor, junction, lamp right, drain switch bottom -> GND
-    this._pill(ctx, 12, 12, 76, 20, '🔋 でんち 5V', true, '#ffd166');
-    this._wire(ctx, [[88, 22], [116, 22]], true, '#ffd166');
-    this._chip(ctx, 116, 10, 84, 24, 'ていこう', '細い道', '#7cd4f5', true);
+    // Top power rail: Battery 5V -> Resistor -> Junction
+    this._pill(ctx, 14, 22, 92, 32, '🔋 でんち 5V', true, '#ffd166');
+    this._wire(ctx, [[106, 38], [132, 38]], true, '#ffd166');
+    this._chip(ctx, 132, 18, 96, 40, 'ていこう', '電流を細く制限', '#7cd4f5', true);
 
-    // Center junction (200, 22 -> 200, 52)
-    this._wire(ctx, [[200, 22], [220, 22], [220, 48]], !drain, drain ? '#ffd166' : '#52e3b6');
+    // Center junction (246, 38 -> 246, 74)
+    this._wire(ctx, [[228, 38], [246, 38], [246, 74]], true, drain ? '#ffd166' : '#52e3b6');
+    ctx.save();
+    ctx.fillStyle = drain ? '#ffd166' : '#52e3b6';
+    ctx.beginPath();
+    ctx.arc(246, 74, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     // Right branch to output lamp
-    this._wire(ctx, [[220, 48], [268, 48]], !drain, '#52e3b6');
-    this._pill(ctx, 268, 34, 62, 28, drain ? '0.0V (0)' : '5.0V (1)', !drain, '#52e3b6');
+    this._wire(ctx, [[246, 74], [278, 74]], !drain, '#52e3b6');
+    this._pill(ctx, 278, 56, 72, 36, drain ? '0.0V\n(OUT=0)' : '5.0V\n(OUT=1)', !drain, '#52e3b6');
 
-    // Bottom drain switch (the Stage 00-A MOSFET transistor!) to GND
-    this._wire(ctx, [[220, 48], [220, 62]], drain, '#ffd166');
-    this._chip(
-      ctx,
-      168,
-      62,
-      104,
-      26,
-      drain ? 'じゃぐちTR(開)' : 'じゃぐちTR(閉)',
-      '00-Aの部品 (ぬけ)',
-      '#ffbe6b',
-      drain
-    );
-    this._wire(ctx, [[220, 88], [220, 99]], drain, '#ffd166');
+    // Bottom drain MOSFET to GND
+    this._wire(ctx, [[246, 74], [246, 94]], drain, '#ffd166');
+    this._chip(ctx, 184, 94, 124, 38, drain ? 'じゃぐちTR (開)' : 'じゃぐちTR (閉)', '00-Aの部品 (ぬけ)', '#ffbe6b', drain);
+    this._wire(ctx, [[246, 132], [246, 148]], drain, '#ffd166');
+    this._badge(ctx, 200, 144, 92, 18, '⏚ 地面 (0V)', drain ? '#ffd166' : '#7b93ab', '#0f1822');
 
-    // Earth label
-    ctx.fillStyle = drain ? '#ffd166' : '#8aa2b8';
-    ctx.font = 'bold 9.5px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('⏚ 地面(0V)', 234, 96);
-
-    // Left explanatory badge
-    ctx.fillStyle = drain ? '#ffd166' : '#8fffdc';
-    ctx.font = 'bold 9.5px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(drain ? '細い道のおかげで' : '下のじゃぐちTRが閉じ', 14, 56);
-    ctx.fillText(drain ? 'ショートせず安全に0へ！' : '電源5Vから抵抗越しに 1！', 14, 70);
+    // Moving voltage packet illustrating where the 5V goes!
+    if (drain) {
+      this._packet(ctx, [[106, 38], [246, 38], [246, 144]], flowT, '↓ 0Vへ逃す', '#ffd166', '#332814');
+      this._badge(ctx, 16, 86, 148, 38, '細い道のおかげで\nショートせず安全に0!', '#ffd166', '#211c10');
+    } else {
+      this._packet(ctx, [[106, 38], [246, 38], [246, 74], [278, 74]], flowT, '5V → 1', '#52e3b6', '#103429');
+      this._badge(ctx, 16, 86, 148, 38, '下のじゃぐち閉鎖中\n出口が 5V(1) に確定!', '#52e3b6', '#102820');
+    }
 
     this._caption(
       ctx,
@@ -1189,7 +1658,7 @@ export class StoryDiagramPlayer {
     );
   }
 
-  // 00-C: Physical Series NAND (Battery -> SW A -> SW B -> PULL[built-in +5V/R/GND] -> OUT)
+  // 00-C: Physical Series NAND (HI-RES 360×168)
   _drawNandSeries(ctx) {
     const cases = [
       [0, 0],
@@ -1201,35 +1670,47 @@ export class StoryDiagramPlayer {
     const passA = a === 1;
     const passB = a === 1 && b === 1;
     const out = passB ? 0 : 1;
+    const phaseT = this._phaseT(0.65);
+    const moveT = this._easeMove(phaseT, 0.08, 0.56);
 
-    this._pill(ctx, 6, 42, 42, 22, '🔋 1', true, '#ffd166');
-    this._wire(ctx, [[48, 53], [64, 53]], true, '#ffd166');
+    // Battery source
+    this._pill(ctx, 8, 66, 46, 32, '🔋\n5V', true, '#ffd166');
+    this._wire(ctx, [[54, 82], [68, 82]], true, '#ffd166');
 
-    this._pill(ctx, 72, 10, 44, 18, `A=${a}`, a === 1, '#ffd166');
-    this._wire(ctx, [[94, 28], [94, 40]], a === 1, '#ffd166');
-    this._chip(ctx, 64, 40, 58, 26, 'じゃぐち①', a ? '開通' : '閉', '#ffbe6b', passA);
+    // Switch A
+    this._pill(ctx, 78, 18, 48, 24, `A = ${a}`, a === 1, '#ffd166');
+    this._wire(ctx, [[102, 42], [102, 62]], a === 1, '#ffd166');
+    this._chip(ctx, 68, 62, 68, 40, 'じゃぐち①', a ? '開通' : '閉鎖', '#ffbe6b', passA);
+    this._wire(ctx, [[136, 82], [150, 82]], passA, '#ffd166');
 
-    this._wire(ctx, [[122, 53], [140, 53]], passA, '#ffd166');
+    // Switch B
+    this._pill(ctx, 160, 18, 48, 24, `B = ${b}`, b === 1, '#ffd166');
+    this._wire(ctx, [[184, 42], [184, 62]], b === 1, '#ffd166');
+    this._chip(ctx, 150, 62, 68, 40, 'じゃぐち②', b ? '開通' : '閉鎖', '#ffbe6b', passB);
+    this._wire(ctx, [[218, 82], [232, 82]], passB, '#ff7b6b');
 
-    this._pill(ctx, 148, 10, 44, 18, `B=${b}`, b === 1, '#ffd166');
-    this._wire(ctx, [[170, 28], [170, 40]], b === 1, '#ffd166');
-    this._chip(ctx, 140, 40, 58, 26, 'じゃぐち②', b ? '開通' : '閉', '#ffbe6b', passB);
+    // Built-in PULL module (+5V top / GND bottom)
+    this._badge(ctx, 224, 14, 86, 20, '内蔵5V + 抵抗', '#7cd4f5', '#0f2030');
+    this._wire(ctx, [[267, 34], [267, 58]], true, passB ? '#ffd166' : '#52e3b6');
+    this._chip(ctx, 232, 58, 70, 48, 'はいすい', passB ? 'TR開→0V' : '内蔵5V→1', '#7cd4f5', out === 1);
+    this._wire(ctx, [[267, 106], [267, 134]], passB, '#ff7b6b');
+    this._badge(ctx, 226, 134, 82, 20, '⏚ 地面(0V)', passB ? '#ff8c94' : '#7b93ab', '#1a1620');
 
-    // Built-in +5V -> Resistor top rail and GND bottom rail of PULL (はいすい)!
-    this._pill(ctx, 206, 6, 76, 17, '🔋内蔵5V+抵抗', true, '#7cd4f5');
-    this._wire(ctx, [[244, 23], [244, 37]], true, passB ? '#ffd166' : '#52e3b6');
+    // Output pill
+    this._wire(ctx, [[302, 82], [312, 82]], out === 1, '#52e3b6');
+    this._pill(ctx, 312, 64, 42, 36, `OUT\n${out}`, out === 1, '#52e3b6');
 
-    this._wire(ctx, [[198, 53], [214, 53]], passB, '#ff7b6b');
-    this._chip(ctx, 214, 37, 60, 32, 'はいすい', passB ? 'TR開→0V' : '内蔵5V→1', '#7cd4f5', out === 1);
-
-    this._wire(ctx, [[244, 69], [244, 83]], passB, '#ff7b6b');
-    ctx.fillStyle = passB ? '#ff9c8f' : '#7b92a8';
-    ctx.font = 'bold 9px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('⏚ 地面(0V)', 244, 94);
-
-    this._wire(ctx, [[274, 53], [288, 53]], out === 1, '#52e3b6');
-    this._pill(ctx, 288, 41, 46, 24, `OUT=${out}`, out === 1, '#52e3b6');
+    // Traveling trigger packet showing exact physical stopping point!
+    if (passB) {
+      this._packet(ctx, [[54, 82], [267, 82], [267, 134]], moveT, '0Vへ!', '#ff7b82', '#3a1a22');
+    } else if (passA) {
+      this._packet(ctx, [[54, 82], [150, 82]], moveT, 'Bで停止', '#ffd166', '#332812');
+    } else {
+      this._packet(ctx, [[54, 82], [72, 82]], moveT, 'Aで停止', '#ffd166', '#332812');
+    }
+    if (out === 1 && phaseT >= 0.48) {
+      this._packet(ctx, [[267, 34], [267, 82], [312, 82]], this._easeMove(phaseT, 0.48, 0.36), '1', '#52e3b6', '#103429');
+    }
 
     this._caption(
       ctx,
@@ -1242,39 +1723,50 @@ export class StoryDiagramPlayer {
     );
   }
 
-  // 01: NOT via Branched NAND
+  // 01: NOT via Branched NAND (HI-RES 360×168)
   _drawNotBranch(ctx) {
     const inp = this.stepIdx % 2;
     const out = inp ? 0 : 1;
+    const phaseT = this._phaseT(0.68);
+    const inT = this._easeMove(phaseT, 0.06, 0.36);
+    const outT = this._easeMove(phaseT, 0.52, 0.36);
 
-    this._pill(ctx, 16, 40, 56, 24, `IN = ${inp}`, inp === 1, '#ffd166');
-    // Split junction at x=106
-    this._wire(ctx, [[72, 52], [106, 52]], inp === 1, '#ffd166');
-    this._wire(ctx, [[106, 52], [106, 36], [142, 36]], inp === 1, '#ffd166');
-    this._wire(ctx, [[106, 52], [106, 68], [142, 68]], inp === 1, '#ffd166');
-
-    // Junction dot
+    this._pill(ctx, 14, 66, 62, 36, `IN = ${inp}`, inp === 1, '#ffd166');
+    const pTop = [[76, 84], [116, 84], [116, 58], [150, 58]];
+    const pBot = [[76, 84], [116, 84], [116, 110], [150, 110]];
+    this._wire(ctx, pTop, inp === 1, '#ffd166');
+    this._wire(ctx, pBot, inp === 1, '#ffd166');
+    ctx.save();
     ctx.fillStyle = inp ? '#ffd166' : '#5a7086';
     ctx.beginPath();
-    ctx.arc(106, 52, 3.8, 0, Math.PI * 2);
+    ctx.arc(116, 84, 4.5, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
-    this._chip(ctx, 142, 26, 74, 52, 'NAND', `${inp} & ${inp} → ${out}`, '#ffb84d', out === 1);
-    this._wire(ctx, [[216, 52], [262, 52]], out === 1, '#52e3b6');
-    this._pill(ctx, 262, 40, 62, 24, `OUT = ${out}`, out === 1, '#52e3b6');
+    this._chip(ctx, 150, 44, 86, 80, 'NAND', `${inp} & ${inp} → ${out}`, '#ffb84d', out === 1);
+    this._flashRect(ctx, 150, 44, 86, 80, 6, this._pulseFlash(phaseT, 0.42, 0.25), '#ffb84d');
+    const pOut = [[236, 84], [282, 84]];
+    this._wire(ctx, pOut, out === 1 && phaseT >= 0.48, '#52e3b6');
+    this._pill(ctx, 282, 66, 66, 36, `OUT = ${out}`, out === 1 && phaseT >= 0.65, '#52e3b6');
+
+    if (phaseT <= 0.46) {
+      this._packet(ctx, pTop, inT, String(inp), inp ? '#ffd166' : '#7b93ab', '#182430');
+      this._packet(ctx, pBot, inT, String(inp), inp ? '#ffd166' : '#7b93ab', '#182430');
+    } else {
+      this._packet(ctx, pOut, outT, String(out), out ? '#52e3b6' : '#ff8a7a', out ? '#103429' : '#3a1a22');
+    }
+    this._badge(ctx, 84, 128, 192, 20, '同じ信号を2本に分岐して反転させる!', '#9cc4e8', '#0f1c2b');
 
     this._caption(
       ctx,
-      inp
-        ? 'IN=1 ▶ 両方「1」が入る → NANDは 0 に反転！'
-        : 'IN=0 ▶ 両方「0」が入る → NANDは 1 に反転！',
+      inp ? 'IN=1 ▶ 両方「1」が入る → NANDは 0 に反転！' : 'IN=0 ▶ 両方「0」が入る → NANDは 1 に反転！',
       this.stepIdx,
       2,
       out ? '#52e3b6' : '#ffd166'
     );
   }
 
-  // 02: AND = NAND -> NOT
+  // 02: AND = NAND -> NOT (HI-RES 360×168)
   _drawAndInvert(ctx) {
     const cases = [
       [0, 0],
@@ -1285,17 +1777,32 @@ export class StoryDiagramPlayer {
     const [a, b] = cases[this.stepIdx % 4];
     const nandOut = a && b ? 0 : 1;
     const out = nandOut ? 0 : 1;
+    const phaseT = this._phaseT(0.68);
 
-    this._pill(ctx, 12, 24, 48, 22, `A=${a}`, a === 1, '#ffd166');
-    this._pill(ctx, 12, 58, 48, 22, `B=${b}`, b === 1, '#ffd166');
-    this._wire(ctx, [[60, 35], [92, 35]], a === 1, '#ffd166');
-    this._wire(ctx, [[60, 69], [92, 69]], b === 1, '#ffd166');
+    this._pill(ctx, 10, 38, 52, 32, `A = ${a}`, a === 1, '#ffd166');
+    this._pill(ctx, 10, 98, 52, 32, `B = ${b}`, b === 1, '#ffd166');
+    const pa = [[62, 54], [94, 54]];
+    const pb = [[62, 114], [94, 114]];
+    const pm = [[164, 84], [202, 84]];
+    const po = [[264, 84], [294, 84]];
+    this._wire(ctx, pa, a === 1, '#ffd166');
+    this._wire(ctx, pb, b === 1, '#ffd166');
+    this._chip(ctx, 94, 38, 70, 92, 'NAND', `出力: ${nandOut}`, '#ffb84d', nandOut === 1);
+    this._wire(ctx, pm, nandOut === 1 && phaseT >= 0.3, '#ffb84d');
+    this._chip(ctx, 202, 52, 62, 64, 'NOT', `反転: ${out}`, '#52e3b6', out === 1 && phaseT >= 0.56);
+    this._wire(ctx, po, out === 1 && phaseT >= 0.62, '#52e3b6');
+    this._pill(ctx, 294, 66, 56, 36, `OUT=${out}`, out === 1 && phaseT >= 0.72, '#52e3b6');
 
-    this._chip(ctx, 92, 24, 62, 56, 'NAND', `出力:${nandOut}`, '#ffb84d', nandOut === 1);
-    this._wire(ctx, [[154, 52], [190, 52]], nandOut === 1, '#ffb84d');
-    this._chip(ctx, 190, 32, 58, 40, 'NOT', `反転:${out}`, '#52e3b6', out === 1);
-    this._wire(ctx, [[248, 52], [276, 52]], out === 1, '#52e3b6');
-    this._pill(ctx, 276, 40, 52, 24, `OUT=${out}`, out === 1, '#52e3b6');
+    if (phaseT < 0.34) {
+      const t = this._easeMove(phaseT, 0.04, 0.28);
+      this._packet(ctx, pa, t, String(a), a ? '#ffd166' : '#7b93ab', '#182430');
+      this._packet(ctx, pb, t, String(b), b ? '#ffd166' : '#7b93ab', '#182430');
+    } else if (phaseT < 0.66) {
+      this._packet(ctx, pm, this._easeMove(phaseT, 0.34, 0.28), String(nandOut), nandOut ? '#ffb84d' : '#ff8a7a', '#2b2012');
+    } else {
+      this._packet(ctx, po, this._easeMove(phaseT, 0.66, 0.26), String(out), out ? '#52e3b6' : '#7b93ab', '#103429');
+    }
+    this._badge(ctx, 112, 138, 136, 18, 'NANDをもう一度ひっくり返す!', '#8fffdc', '#0e241f');
 
     this._caption(
       ctx,
@@ -1308,7 +1815,7 @@ export class StoryDiagramPlayer {
     );
   }
 
-  // 03: OR via De Morgan (NOT + NOT -> NAND)
+  // 03: OR via De Morgan (NOT + NOT -> NAND) (HI-RES 360×168)
   _drawOrDemorgan(ctx) {
     const cases = [
       [0, 0],
@@ -1320,21 +1827,39 @@ export class StoryDiagramPlayer {
     const na = a ? 0 : 1;
     const nb = b ? 0 : 1;
     const out = a || b ? 1 : 0;
+    const phaseT = this._phaseT(0.68);
 
-    this._pill(ctx, 8, 18, 44, 22, `A=${a}`, a === 1, '#ffd166');
-    this._pill(ctx, 8, 62, 44, 22, `B=${b}`, b === 1, '#ffd166');
-    this._wire(ctx, [[52, 29], [76, 29]], a === 1, '#ffd166');
-    this._wire(ctx, [[52, 73], [76, 73]], b === 1, '#ffd166');
+    this._pill(ctx, 8, 32, 48, 30, `A=${a}`, a === 1, '#ffd166');
+    this._pill(ctx, 8, 106, 48, 30, `B=${b}`, b === 1, '#ffd166');
+    const pa = [[56, 47], [84, 47]];
+    const pb = [[56, 121], [84, 121]];
+    this._wire(ctx, pa, a === 1, '#ffd166');
+    this._wire(ctx, pb, b === 1, '#ffd166');
 
-    this._chip(ctx, 76, 15, 52, 28, 'NOT', `→${na}`, '#52e3b6', na === 1);
-    this._chip(ctx, 76, 59, 52, 28, 'NOT', `→${nb}`, '#52e3b6', nb === 1);
+    this._chip(ctx, 84, 28, 56, 38, 'NOT', `→ ${na}`, '#52e3b6', na === 1);
+    this._chip(ctx, 84, 102, 56, 38, 'NOT', `→ ${nb}`, '#52e3b6', nb === 1);
 
-    this._wire(ctx, [[128, 29], [150, 29], [150, 42], [174, 42]], na === 1, '#7cd4f5');
-    this._wire(ctx, [[128, 73], [150, 73], [150, 62], [174, 62]], nb === 1, '#7cd4f5');
+    const pma = [[140, 47], [166, 47], [166, 68], [186, 68]];
+    const pmb = [[140, 121], [166, 121], [166, 100], [186, 100]];
+    this._wire(ctx, pma, na === 1 && phaseT >= 0.3, '#7cd4f5');
+    this._wire(ctx, pmb, nb === 1 && phaseT >= 0.3, '#7cd4f5');
 
-    this._chip(ctx, 174, 28, 66, 48, 'NAND', `${na}&${nb}→${out}`, '#ffb84d', out === 1);
-    this._wire(ctx, [[240, 52], [274, 52]], out === 1, '#52e3b6');
-    this._pill(ctx, 274, 40, 56, 24, `OUT=${out}`, out === 1, '#52e3b6');
+    this._chip(ctx, 186, 48, 72, 72, 'NAND', `${na}&${nb}→${out}`, '#ffb84d', out === 1 && phaseT >= 0.58);
+    const po = [[258, 84], [292, 84]];
+    this._wire(ctx, po, out === 1 && phaseT >= 0.62, '#52e3b6');
+    this._pill(ctx, 292, 66, 58, 36, `OUT=${out}`, out === 1 && phaseT >= 0.72, '#52e3b6');
+
+    if (phaseT < 0.32) {
+      const t = this._easeMove(phaseT, 0.04, 0.26);
+      this._packet(ctx, pa, t, String(a), a ? '#ffd166' : '#7b93ab', '#182430');
+      this._packet(ctx, pb, t, String(b), b ? '#ffd166' : '#7b93ab', '#182430');
+    } else if (phaseT < 0.64) {
+      const t = this._easeMove(phaseT, 0.32, 0.30);
+      this._packet(ctx, pma, t, String(na), na ? '#7cd4f5' : '#657e96', '#102636');
+      this._packet(ctx, pmb, t, String(nb), nb ? '#7cd4f5' : '#657e96', '#102636');
+    } else {
+      this._packet(ctx, po, this._easeMove(phaseT, 0.64, 0.28), String(out), out ? '#52e3b6' : '#ff8a7a', out ? '#103429' : '#3a1a22');
+    }
 
     this._caption(
       ctx,
@@ -1347,7 +1872,7 @@ export class StoryDiagramPlayer {
     );
   }
 
-  // 04: XOR = OR & NAND -> AND
+  // 04: XOR = OR & NAND -> AND (HI-RES 360×168)
   _drawXorDiff(ctx) {
     const cases = [
       [0, 0],
@@ -1359,24 +1884,44 @@ export class StoryDiagramPlayer {
     const orV = a || b ? 1 : 0;
     const nandV = a && b ? 0 : 1;
     const out = a ^ b;
+    const phaseT = this._phaseT(0.68);
 
-    this._pill(ctx, 8, 18, 42, 22, `A=${a}`, a === 1, '#ffd166');
-    this._pill(ctx, 8, 62, 42, 22, `B=${b}`, b === 1, '#ffd166');
+    this._pill(ctx, 8, 32, 46, 30, `A=${a}`, a === 1, '#ffd166');
+    this._pill(ctx, 8, 106, 46, 30, `B=${b}`, b === 1, '#ffd166');
 
-    this._wire(ctx, [[50, 29], [86, 22]], a === 1, '#ffd166');
-    this._wire(ctx, [[50, 29], [86, 62]], a === 1, '#ffd166');
-    this._wire(ctx, [[50, 73], [86, 34]], b === 1, '#ffd166');
-    this._wire(ctx, [[50, 73], [86, 76]], b === 1, '#ffd166');
+    const pao = [[54, 47], [92, 38]];
+    const pbo = [[54, 121], [92, 54]];
+    const pan = [[54, 47], [92, 110]];
+    const pbn = [[54, 121], [92, 126]];
+    this._wire(ctx, pao, a === 1, '#ffd166');
+    this._wire(ctx, pan, a === 1, '#ffd166');
+    this._wire(ctx, pbo, b === 1, '#ffd166');
+    this._wire(ctx, pbn, b === 1, '#ffd166');
 
-    this._chip(ctx, 86, 12, 66, 30, 'OR', `片方1?→${orV}`, '#52e3b6', orV === 1);
-    this._chip(ctx, 86, 54, 66, 30, 'NAND', `両方禁止→${nandV}`, '#ffb84d', nandV === 1);
+    this._chip(ctx, 92, 24, 74, 46, 'OR', `片方1?→${orV}`, '#52e3b6', orV === 1);
+    this._chip(ctx, 92, 98, 74, 46, 'NAND', `両方禁止→${nandV}`, '#ffb84d', nandV === 1);
 
-    this._wire(ctx, [[152, 27], [174, 27], [174, 42], [194, 42]], orV === 1, '#52e3b6');
-    this._wire(ctx, [[152, 69], [174, 69], [174, 58], [194, 58]], nandV === 1, '#ffb84d');
+    const pmo = [[166, 47], [186, 47], [186, 68], [202, 68]];
+    const pmn = [[166, 121], [186, 121], [186, 100], [202, 100]];
+    this._wire(ctx, pmo, orV === 1 && phaseT >= 0.3, '#52e3b6');
+    this._wire(ctx, pmn, nandV === 1 && phaseT >= 0.3, '#ffb84d');
 
-    this._chip(ctx, 194, 28, 56, 44, 'AND', `→${out}`, '#52e3b6', out === 1);
-    this._wire(ctx, [[250, 50], [276, 50]], out === 1, '#52e3b6');
-    this._pill(ctx, 276, 38, 54, 24, `OUT=${out}`, out === 1, '#52e3b6');
+    this._chip(ctx, 202, 48, 60, 72, 'AND', `→ ${out}`, '#52e3b6', out === 1 && phaseT >= 0.58);
+    const po = [[262, 84], [292, 84]];
+    this._wire(ctx, po, out === 1 && phaseT >= 0.62, '#52e3b6');
+    this._pill(ctx, 292, 66, 58, 36, `OUT=${out}`, out === 1 && phaseT >= 0.72, '#52e3b6');
+
+    if (phaseT < 0.34) {
+      const t = this._easeMove(phaseT, 0.04, 0.28);
+      this._packet(ctx, pao, t, String(a), a ? '#ffd166' : '#7b93ab', '#182430');
+      this._packet(ctx, pbn, t, String(b), b ? '#ffd166' : '#7b93ab', '#182430');
+    } else if (phaseT < 0.66) {
+      const t = this._easeMove(phaseT, 0.34, 0.28);
+      this._packet(ctx, pmo, t, String(orV), orV ? '#52e3b6' : '#657e96', '#103429');
+      this._packet(ctx, pmn, t, String(nandV), nandV ? '#ffb84d' : '#ff8a7a', '#2b2012');
+    } else {
+      this._packet(ctx, po, this._easeMove(phaseT, 0.66, 0.26), String(out), out ? '#52e3b6' : '#7b93ab', '#103429');
+    }
 
     this._caption(
       ctx,
@@ -1391,7 +1936,7 @@ export class StoryDiagramPlayer {
     );
   }
 
-  // 05: Half Adder (Binary 1+1 = 10)
+  // 05: Half Adder (Binary 1+1 = 10) (HI-RES 360×168)
   _drawHalfAdder(ctx) {
     const cases = [
       [0, 0],
@@ -1402,23 +1947,38 @@ export class StoryDiagramPlayer {
     const [a, b] = cases[this.stepIdx % 4];
     const sum = a ^ b;
     const carry = a & b;
+    const phaseT = this._phaseT(0.68);
 
-    this._pill(ctx, 10, 18, 46, 22, `A = ${a}`, a === 1, '#ffd166');
-    this._pill(ctx, 10, 62, 46, 22, `B = ${b}`, b === 1, '#ffd166');
+    this._pill(ctx, 10, 34, 52, 32, `A = ${a}`, a === 1, '#ffd166');
+    this._pill(ctx, 10, 102, 52, 32, `B = ${b}`, b === 1, '#ffd166');
 
-    this._wire(ctx, [[56, 29], [108, 24]], a === 1, '#ffd166');
-    this._wire(ctx, [[56, 29], [108, 64]], a === 1, '#ffd166');
-    this._wire(ctx, [[56, 73], [108, 36]], b === 1, '#ffd166');
-    this._wire(ctx, [[56, 73], [108, 76]], b === 1, '#ffd166');
+    this._wire(ctx, [[62, 50], [108, 42]], a === 1, '#ffd166');
+    this._wire(ctx, [[62, 50], [108, 108]], a === 1, '#ffd166');
+    this._wire(ctx, [[62, 118], [108, 58]], b === 1, '#ffd166');
+    this._wire(ctx, [[62, 118], [108, 124]], b === 1, '#ffd166');
 
-    this._chip(ctx, 108, 14, 68, 30, 'XOR', '1の位', '#5ce0a8', sum === 1);
-    this._chip(ctx, 108, 56, 68, 30, 'AND', 'くり上がり', '#ffd166', carry === 1);
+    this._chip(ctx, 108, 28, 76, 46, 'XOR', '1の位 (SUM)', '#5ce0a8', sum === 1 && phaseT >= 0.36);
+    this._chip(ctx, 108, 94, 76, 46, 'AND', '2の位 (繰上)', '#ffd166', carry === 1 && phaseT >= 0.36);
 
-    this._wire(ctx, [[176, 29], [218, 29]], sum === 1, '#5ce0a8');
-    this._wire(ctx, [[176, 71], [218, 71]], carry === 1, '#ffd166');
+    const ps = [[184, 51], [224, 51]];
+    const pc = [[184, 117], [224, 117]];
+    this._wire(ctx, ps, sum === 1 && phaseT >= 0.44, '#5ce0a8');
+    this._wire(ctx, pc, carry === 1 && phaseT >= 0.44, '#ffd166');
 
-    this._pill(ctx, 218, 17, 110, 24, `SUM(1の位): ${sum}`, sum === 1, '#5ce0a8');
-    this._pill(ctx, 218, 59, 110, 24, `CARRY(2の位): ${carry}`, carry === 1, '#ffd166');
+    this._pill(ctx, 224, 32, 124, 38, `SUM (1の位): ${sum}`, sum === 1 && phaseT >= 0.68, '#5ce0a8');
+    this._pill(ctx, 224, 98, 124, 38, `CARRY (2の位): ${carry}`, carry === 1 && phaseT >= 0.68, '#ffd166');
+
+    if (phaseT < 0.42) {
+      const t = this._easeMove(phaseT, 0.04, 0.34);
+      this._packet(ctx, [[62, 50], [108, 42]], t, String(a), a ? '#ffd166' : '#7b93ab', '#182430');
+      this._packet(ctx, [[62, 118], [108, 124]], t, String(b), b ? '#ffd166' : '#7b93ab', '#182430');
+    } else {
+      const t = this._easeMove(phaseT, 0.42, 0.34);
+      this._packet(ctx, ps, t, String(sum), sum ? '#5ce0a8' : '#7b93ab', '#103429');
+      this._packet(ctx, pc, t, String(carry), carry ? '#ffd166' : '#7b93ab', '#332814');
+    }
+
+    this._badge(ctx, 118, 145, 124, 18, `2進: ${a} + ${b} = ${carry}${sum} (=${a + b})`, carry ? '#ffd166' : '#5ce0a8', '#0f1c2b');
 
     this._caption(
       ctx,
@@ -1429,7 +1989,7 @@ export class StoryDiagramPlayer {
     );
   }
 
-  // 06: Full Adder (2 Half Adders + OR)
+  // 06: Full Adder (2 Half Adders + OR) (HI-RES 360×168)
   _drawFullAdder(ctx) {
     const cases = [
       [0, 1, 0],
@@ -1443,28 +2003,42 @@ export class StoryDiagramPlayer {
     const sum = s1 ^ cin;
     const c2 = s1 & cin;
     const cout = c1 | c2;
+    const phaseT = this._phaseT(0.68);
 
-    this._pill(ctx, 6, 12, 42, 18, `A=${a}`, a === 1, '#ffd166');
-    this._pill(ctx, 6, 34, 42, 18, `B=${b}`, b === 1, '#ffd166');
-    this._pill(ctx, 6, 66, 42, 18, `CIN=${cin}`, cin === 1, '#7cd4f5');
+    this._pill(ctx, 6, 16, 48, 28, `A=${a}`, a === 1, '#ffd166');
+    this._pill(ctx, 6, 52, 48, 28, `B=${b}`, b === 1, '#ffd166');
+    this._pill(ctx, 6, 108, 48, 28, `CIN=${cin}`, cin === 1, '#7cd4f5');
 
-    this._wire(ctx, [[48, 21], [68, 21]], a === 1, '#ffd166');
-    this._wire(ctx, [[48, 43], [68, 43]], b === 1, '#ffd166');
-    this._chip(ctx, 68, 12, 62, 38, 'H_ADD①', `s=${s1} c=${c1}`, '#5ce0a8', s1 || c1);
+    this._wire(ctx, [[54, 30], [74, 30]], a === 1, '#ffd166');
+    this._wire(ctx, [[54, 66], [74, 66]], b === 1, '#ffd166');
+    this._chip(ctx, 74, 18, 66, 62, 'H_ADD①', `s=${s1} c=${c1}`, '#5ce0a8', s1 || c1);
 
-    this._wire(ctx, [[130, 23], [154, 23]], s1 === 1, '#5ce0a8');
-    this._wire(ctx, [[48, 75], [140, 75], [140, 42], [154, 42]], cin === 1, '#7cd4f5');
-    this._chip(ctx, 154, 14, 62, 38, 'H_ADD②', `S=${sum} c=${c2}`, '#5ce0a8', sum || c2);
+    const ps1 = [[140, 38], [166, 38]];
+    this._wire(ctx, ps1, s1 === 1 && phaseT >= 0.25, '#5ce0a8');
+    const pcin = [[54, 122], [150, 122], [150, 62], [166, 62]];
+    this._wire(ctx, pcin, cin === 1, '#7cd4f5');
+    this._chip(ctx, 166, 20, 66, 62, 'H_ADD②', `S=${sum} c=${c2}`, '#5ce0a8', (sum || c2) && phaseT >= 0.45);
 
-    this._wire(ctx, [[216, 25], [272, 25]], sum === 1, '#5ce0a8');
-    this._pill(ctx, 272, 14, 60, 22, `SUM=${sum}`, sum === 1, '#5ce0a8');
+    const psum = [[232, 42], [282, 42]];
+    this._wire(ctx, psum, sum === 1 && phaseT >= 0.56, '#5ce0a8');
+    this._pill(ctx, 282, 24, 70, 36, `SUM=${sum}`, sum === 1 && phaseT >= 0.72, '#5ce0a8');
 
-    // Carries to OR
-    this._wire(ctx, [[130, 42], [136, 42], [136, 84], [206, 84]], c1 === 1, '#ffd166');
-    this._wire(ctx, [[216, 44], [224, 44], [224, 60], [198, 60], [198, 74], [206, 74]], c2 === 1, '#ffd166');
-    this._chip(ctx, 206, 64, 48, 28, 'OR', `→${cout}`, '#ffd166', cout === 1);
-    this._wire(ctx, [[254, 78], [272, 78]], cout === 1, '#ffd166');
-    this._pill(ctx, 272, 67, 60, 22, `COUT=${cout}`, cout === 1, '#ffd166');
+    const pc1 = [[107, 80], [107, 134], [206, 134]];
+    const pc2 = [[199, 82], [199, 114], [206, 114]];
+    this._wire(ctx, pc1, c1 === 1 && phaseT >= 0.34, '#ffd166');
+    this._wire(ctx, pc2, c2 === 1 && phaseT >= 0.54, '#ffd166');
+    this._chip(ctx, 206, 100, 56, 46, 'OR', `→ ${cout}`, '#ffd166', cout === 1 && phaseT >= 0.62);
+    const pcout = [[262, 123], [282, 123]];
+    this._wire(ctx, pcout, cout === 1 && phaseT >= 0.68, '#ffd166');
+    this._pill(ctx, 282, 105, 70, 36, `COUT=${cout}`, cout === 1 && phaseT >= 0.76, '#ffd166');
+
+    if (phaseT >= 0.22 && phaseT < 0.54) {
+      this._packet(ctx, ps1, this._easeMove(phaseT, 0.22, 0.28), `s=${s1}`, '#5ce0a8', '#103429');
+    } else if (phaseT >= 0.54 && phaseT < 0.88) {
+      const t = this._easeMove(phaseT, 0.54, 0.3);
+      this._packet(ctx, psum, t, String(sum), sum ? '#5ce0a8' : '#7b93ab', '#103429');
+      this._packet(ctx, pcout, t, String(cout), cout ? '#ffd166' : '#7b93ab', '#332814');
+    }
 
     this._caption(
       ctx,
@@ -1475,48 +2049,57 @@ export class StoryDiagramPlayer {
     );
   }
 
-  // 07: 4-Bit Ripple-Carry Adder (5 + 3 = 8 Carry Domino!)
+  // 07: 4-Bit Ripple-Carry Adder (5 + 3 = 8 Carry Domino!) (HI-RES 360×168)
   _drawRipple4Bit(ctx) {
-    // Animate carry wave across 4 stages computing 5 (0101) + 3 (0011) = 8 (1000)
     const phase = this.stepIdx % 4;
-    const labels = ['FA0 (1の位)', 'FA1 (2の位)', 'FA2 (4の位)', 'FA3 (8の位)'];
-    const aBits = [1, 0, 1, 0]; // 5
-    const bBits = [1, 1, 0, 0]; // 3
-    const sums = [0, 0, 0, 1];  // 8
+    const phaseT = this._phaseT(0.72);
+    const aBits = [1, 0, 1, 0]; // 5 (0101)
+    const bBits = [1, 1, 0, 0]; // 3 (0011)
+    const sums = [0, 0, 0, 1];  // 8 (1000)
     const carries = [1, 1, 1, 0];
+    const weights = ['1の位', '2の位', '4の位', '8の位'];
 
     for (let i = 0; i < 4; i++) {
-      const x = 14 + i * 80;
+      const x = 14 + i * 86;
       const reached = i <= phase;
       const isActive = i === phase;
+      const settled = i < phase || phaseT >= 0.45;
+      ctx.save();
+      ctx.fillStyle = '#9db5cb';
+      ctx.font = 'bold 9.5px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(weights[i], x + 36, 20);
+      ctx.restore();
+
+      this._badge(ctx, x + 8, 28, 56, 17, `A=${aBits[i]} B=${bBits[i]}`, '#ffd166', '#182230');
       this._chip(
         ctx,
         x,
-        28,
-        66,
-        44,
-        labels[i].split(' ')[0],
-        `${aBits[i]}+${bBits[i]}→S=${reached ? sums[i] : '?'}`,
+        52,
+        72,
+        54,
+        `FA${i}`,
+        reached && settled ? `S=${sums[i]} c=${carries[i]}` : '待機',
         isActive ? '#ffd166' : '#5ce0a8',
         reached && (isActive || sums[i] === 1)
       );
+      if (isActive) {
+        this._flashRect(ctx, x, 52, 72, 54, 6, this._pulseFlash(phaseT, 0.35, 0.35), '#ffd166');
+      }
+      this._pill(ctx, x + 10, 118, 52, 24, `S${i} = ${reached && settled ? sums[i] : '-'}`, reached && settled && sums[i] === 1, '#5ce0a8');
+      this._wire(ctx, [[x + 36, 106], [x + 36, 118]], reached && settled && sums[i] === 1, '#5ce0a8');
 
-      // Bit weight label above
-      ctx.fillStyle = '#9db5cb';
-      ctx.font = 'bold 9px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(['1の位', '2の位', '4の位', '8の位'][i], x + 33, 18);
-
-      // Output pill below
-      this._pill(ctx, x + 12, 78, 42, 18, `S${i}=${reached ? sums[i] : '-'}`, reached && sums[i] === 1, '#5ce0a8');
-
-      // Carry baton wire to next FA!
       if (i < 3) {
-        const carryActive = i < phase && carries[i] === 1;
-        this._wire(ctx, [[x + 66, 50], [x + 80, 50]], carryActive, '#ffd166');
+        const carryLit = i < phase && carries[i] === 1;
+        this._wire(ctx, [[x + 72, 79], [x + 86, 79]], carryLit, '#ffd166');
+        if (i === phase && carries[i] === 1 && phaseT >= 0.4) {
+          const ct = this._easeMove(phaseT, 0.4, 0.45);
+          this._packet(ctx, [[x + 62, 79], [x + 96, 79]], ct, '+1', '#ffd166', '#332814');
+        }
       }
     }
 
+    this._badge(ctx, 88, 147, 184, 17, '5 (0101) + 3 (0011) = 8 (1000)', phase === 3 ? '#5ce0a8' : '#ffd166', '#0f1c2b');
     this._caption(
       ctx,
       phase === 3
@@ -1528,29 +2111,32 @@ export class StoryDiagramPlayer {
     );
   }
 
-  // 08: MUX Railroad Switch
+  // 08: MUX Railroad Switch (HI-RES 360×168)
   _drawMuxRail(ctx) {
     const sel = this.stepIdx % 2;
-    const d0 = 1;
-    const d1 = 1;
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.1, 0.6);
+    const col = sel ? '#6ec3ff' : '#52e3b6';
 
-    this._pill(ctx, 14, 18, 72, 22, '主タンク D0', sel === 0, '#52e3b6');
-    this._pill(ctx, 14, 62, 72, 22, '予備井戸 D1', sel === 1, '#6ec3ff');
+    this._pill(ctx, 12, 26, 94, 34, '主タンク D0', sel === 0, '#52e3b6');
+    this._pill(ctx, 12, 84, 94, 34, '予備井戸 D1', sel === 1, '#6ec3ff');
 
-    // Tracks to switch point (170, 51)
-    this._wire(ctx, [[86, 29], [142, 29], [176, 51]], sel === 0, '#52e3b6');
-    this._wire(ctx, [[86, 73], [142, 73], [176, 51]], sel === 1, '#6ec3ff');
+    const p0 = [[106, 43], [148, 43], [176, 72]];
+    const p1 = [[106, 101], [148, 101], [176, 72]];
+    const po = [[212, 72], [254, 72]];
+    this._wire(ctx, p0, sel === 0, '#52e3b6');
+    this._wire(ctx, p1, sel === 1, '#6ec3ff');
 
-    // Switch box
-    this._chip(ctx, 144, 34, 64, 34, 'MUX', `SEL = ${sel}`, sel ? '#6ec3ff' : '#52e3b6', true);
+    this._chip(ctx, 148, 48, 66, 48, 'MUX', `SEL = ${sel}`, col, true);
+    this._wire(ctx, po, true, col);
+    this._pill(ctx, 254, 52, 94, 40, sel === 0 ? 'OUT = D0' : 'OUT = D1', true, col);
 
-    // Output line
-    this._wire(ctx, [[208, 51], [254, 51]], true, sel ? '#6ec3ff' : '#52e3b6');
-    this._pill(ctx, 254, 39, 74, 24, sel === 0 ? 'OUT = D0' : 'OUT = D1', true, sel ? '#6ec3ff' : '#52e3b6');
+    this._wire(ctx, [[181, 128], [181, 96]], sel === 1, '#ffd166');
+    this._pill(ctx, 126, 126, 110, 26, `切替 SEL = ${sel}`, sel === 1, '#ffd166');
 
-    // SEL control arrow
-    this._wire(ctx, [[176, 86], [176, 68]], sel === 1, '#ffd166');
-    this._pill(ctx, 134, 82, 84, 18, `切替 SEL = ${sel}`, sel === 1, '#ffd166');
+    const fullPath = sel === 0 ? [...p0, [254, 72]] : [...p1, [254, 72]];
+    this._packet(ctx, fullPath, moveT, sel === 0 ? 'D0' : 'D1', col, sel === 0 ? '#103429' : '#112a3d');
+    this._flashRect(ctx, 254, 52, 94, 40, 5, this._pulseFlash(phaseT, 0.68, 0.25), col);
 
     this._caption(
       ctx,
@@ -1559,28 +2145,44 @@ export class StoryDiagramPlayer {
         : 'SEL=1 ▶ ポイントが下へ切替 → D1 だけが通る！',
       this.stepIdx,
       2,
-      sel ? '#6ec3ff' : '#52e3b6'
+      col
     );
   }
 
-  // 10: 2->4 Decoder
+  // 10: 2->4 Decoder (HI-RES 360×168)
   _drawDecoder(ctx) {
     const num = this.stepIdx % 4;
     const a0 = num & 1;
     const a1 = (num >> 1) & 1;
+    const phaseT = this._phaseT(0.68);
+    const inT = this._easeMove(phaseT, 0.04, 0.3);
+    const outT = this._easeMove(phaseT, 0.42, 0.38);
 
-    this._pill(ctx, 12, 24, 54, 22, `A0 = ${a0}`, a0 === 1, '#ffd166');
-    this._pill(ctx, 12, 58, 54, 22, `A1 = ${a1}`, a1 === 1, '#ffd166');
-    this._wire(ctx, [[66, 35], [108, 35]], a0 === 1, '#ffd166');
-    this._wire(ctx, [[66, 69], [108, 69]], a1 === 1, '#ffd166');
+    this._pill(ctx, 10, 44, 60, 32, `A0 = ${a0}`, a0 === 1, '#ffd166');
+    this._pill(ctx, 10, 92, 60, 32, `A1 = ${a1}`, a1 === 1, '#ffd166');
+    const pa0 = [[70, 60], [108, 60]];
+    const pa1 = [[70, 108], [108, 108]];
+    this._wire(ctx, pa0, a0 === 1, '#ffd166');
+    this._wire(ctx, pa1, a1 === 1, '#ffd166');
 
-    this._chip(ctx, 108, 20, 76, 64, '番号解読', `A0=${a0}, A1=${a1}`, '#6ec3ff', true);
+    this._chip(ctx, 108, 38, 86, 92, '番号解読', `${num}番 (A1${a1} A0${a0})`, '#6ec3ff', true);
+    this._flashRect(ctx, 108, 38, 86, 92, 6, this._pulseFlash(phaseT, 0.34, 0.26), '#6ec3ff');
 
+    let activePts = null;
     for (let i = 0; i < 4; i++) {
-      const y = 16 + i * 22;
+      const y = 16 + i * 36;
       const active = i === num;
-      this._wire(ctx, [[184, 26 + i * 16], [220, y + 8], [244, y + 8]], active, '#52e3b6');
-      this._pill(ctx, 244, y - 1, 84, 18, `Y${i} (${i}号室) ${active ? '💧' : '·'}`, active, '#52e3b6');
+      const pts = [[194, 52 + i * 21], [220, y + 14], [244, y + 14]];
+      this._wire(ctx, pts, active && phaseT >= 0.38, '#52e3b6');
+      this._pill(ctx, 244, y, 106, 28, `Y${i} (${i}号室) ${active ? '💧' : '·'}`, active && phaseT >= 0.72, '#52e3b6');
+      if (active) activePts = pts;
+    }
+
+    if (phaseT < 0.36) {
+      this._packet(ctx, pa0, inT, String(a0), a0 ? '#ffd166' : '#7b93ab', '#182430');
+      this._packet(ctx, pa1, inT, String(a1), a1 ? '#ffd166' : '#7b93ab', '#182430');
+    } else if (activePts) {
+      this._packet(ctx, activePts, outT, `Y${num}!`, '#52e3b6', '#103429');
     }
 
     this._caption(
@@ -1592,7 +2194,7 @@ export class StoryDiagramPlayer {
     );
   }
 
-  // 11: SR Latch Cross-Coupled Feedback Loop
+  // 11: SR Latch Cross-Coupled Feedback Loop (HI-RES 360×168)
   _drawSrLatch(ctx) {
     const phases = [
       { s: 1, r: 0, q: 1, qn: 0, msg: '① S=1（地震発生!）▶ 輪っかへ「1」を注入！' },
@@ -1601,30 +2203,47 @@ export class StoryDiagramPlayer {
       { s: 0, r: 0, q: 0, qn: 1, msg: '④ S=0, R=0（離した!）▶ 解除状態 Q=0 を保持！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.68);
+    const loopT = (this.time * 0.45) % 1;
 
-    this._pill(ctx, 8, 16, 48, 22, `S = ${p.s}`, p.s === 1, '#ff8a7a');
-    this._pill(ctx, 8, 66, 48, 22, `R = ${p.r}`, p.r === 1, '#7cd4f5');
-    this._wire(ctx, [[56, 27], [116, 27]], p.s === 1, '#ff8a7a');
-    this._wire(ctx, [[56, 77], [116, 77]], p.r === 1, '#7cd4f5');
+    this._pill(ctx, 10, 26, 56, 32, `S = ${p.s}`, p.s === 1, '#ff8a7a');
+    this._pill(ctx, 10, 108, 56, 32, `R = ${p.r}`, p.r === 1, '#7cd4f5');
+    this._wire(ctx, [[66, 42], [122, 42]], p.s === 1, '#ff8a7a');
+    this._wire(ctx, [[66, 124], [122, 124]], p.r === 1, '#7cd4f5');
 
-    // Cross-coupled feedback X wires!
-    // Q (top right 192,27) -> bottom left (116,67)
-    this._wire(ctx, [[192, 27], [218, 27], [218, 46], [96, 58], [96, 67], [116, 67]], p.q === 1, '#c89bff');
-    // QN (bottom right 192,77) -> top left (116,37)
-    this._wire(ctx, [[192, 77], [218, 77], [218, 58], [96, 46], [96, 37], [116, 37]], p.qn === 1, '#7cd4f5');
+    // Cross-coupled X wires
+    const qLoop = [[206, 42], [238, 42], [238, 72], [100, 96], [100, 112], [122, 112]];
+    const qnLoop = [[206, 124], [238, 124], [238, 96], [100, 72], [100, 54], [122, 54]];
+    this._wire(ctx, qLoop, p.q === 1, '#c89bff');
+    this._wire(ctx, qnLoop, p.qn === 1, '#7cd4f5');
 
-    this._chip(ctx, 116, 14, 76, 28, 'NAND①', `Q = ${p.q}`, '#c89bff', p.q === 1);
-    this._chip(ctx, 116, 62, 76, 28, 'NAND②', `QN = ${p.qn}`, '#7cd4f5', p.qn === 1);
+    this._chip(ctx, 122, 24, 84, 42, 'NAND①', `Q = ${p.q}`, '#c89bff', p.q === 1);
+    this._chip(ctx, 122, 100, 84, 42, 'NAND②', `QN = ${p.qn}`, '#7cd4f5', p.qn === 1);
 
-    this._wire(ctx, [[218, 27], [268, 27]], p.q === 1, '#c89bff');
-    this._wire(ctx, [[218, 77], [268, 77]], p.qn === 1, '#7cd4f5');
-    this._pill(ctx, 268, 16, 62, 22, `記憶Q=${p.q}`, p.q === 1, '#c89bff');
-    this._pill(ctx, 268, 66, 62, 22, `QN=${p.qn}`, p.qn === 1, '#7cd4f5');
+    this._wire(ctx, [[238, 42], [274, 42]], p.q === 1, '#c89bff');
+    this._wire(ctx, [[238, 124], [274, 124]], p.qn === 1, '#7cd4f5');
+    this._pill(ctx, 274, 24, 76, 36, `記憶Q=${p.q}`, p.q === 1, '#c89bff');
+    this._pill(ctx, 274, 106, 76, 36, `QN=${p.qn}`, p.qn === 1, '#7cd4f5');
+
+    // Recirculating memory pulse moving cleanly around the active feedback loop!
+    if (p.q === 1) {
+      this._packet(ctx, qLoop, loopT, '1', '#c89bff', '#2c1c42');
+    } else {
+      this._packet(ctx, qnLoop, loopT, '1', '#7cd4f5', '#102836');
+    }
+    if (p.s === 1 && phaseT < 0.5) {
+      this._packet(ctx, [[66, 42], [122, 42]], this._easeMove(phaseT, 0.04, 0.36), 'SET!', '#ff8a7a', '#3a1a22');
+    }
+    if (p.r === 1 && phaseT < 0.5) {
+      this._packet(ctx, [[66, 124], [122, 124]], this._easeMove(phaseT, 0.04, 0.36), 'RST!', '#7cd4f5', '#102836');
+    }
+
+    this._badge(ctx, 114, 147, 132, 17, p.s === 0 && p.r === 0 ? '↺ 電気の輪っかで保持中' : 'たすき掛けフィードバック', '#d5b3ff', '#1b1429');
 
     this._caption(ctx, p.msg, this.stepIdx, 4, p.q ? '#c89bff' : '#7cd4f5');
   }
 
-  // 13: D Flip-Flop Master-Slave Airlock
+  // 13: D Flip-Flop Master-Slave Airlock (HI-RES 360×168)
   _drawDffAirlock(ctx) {
     const phases = [
       { d: 1, clk: 0, m: 1, q: 0, msg: '① CLK=0 ▶ 前室が開いて D=1 が待機（後室は密閉）' },
@@ -1632,71 +2251,96 @@ export class StoryDiagramPlayer {
       { d: 0, clk: 1, m: 1, q: 1, msg: '③ CLK=1のまま D=0 ▶ 前室が閉じてるので Q=1 のまま！' },
     ];
     const p = phases[this.stepIdx % 3];
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.1, 0.52);
     const frontOpen = p.clk === 0;
     const backOpen = p.clk === 1;
 
-    this._pill(ctx, 8, 22, 46, 22, `D = ${p.d}`, p.d === 1, '#ffd166');
-    this._pill(ctx, 8, 64, 56, 22, `CLK=${p.clk}`, p.clk === 1, '#c89bff');
+    this._pill(ctx, 8, 36, 52, 34, `D = ${p.d}`, p.d === 1, '#ffd166');
+    this._pill(ctx, 8, 108, 66, 32, `CLK = ${p.clk}`, p.clk === 1, '#c89bff');
 
-    this._wire(ctx, [[54, 33], [86, 33]], p.d === 1 && frontOpen, '#ffd166');
+    this._wire(ctx, [[60, 53], [86, 53]], p.d === 1 && frontOpen, '#ffd166');
     this._chip(
       ctx,
       86,
-      16,
-      84,
-      40,
+      26,
+      92,
+      58,
       '前室 D_LAT',
       frontOpen ? `🚪開 (中:${p.m})` : `🔒閉 (中:${p.m})`,
       frontOpen ? '#52e3b6' : '#7c8fa3',
       frontOpen
     );
 
-    this._wire(ctx, [[170, 36], [196, 36]], p.m === 1 && backOpen, '#c89bff');
+    this._wire(ctx, [[178, 55], [202, 55]], p.m === 1 && backOpen, '#c89bff');
     this._chip(
       ctx,
-      196,
-      16,
-      84,
-      40,
+      202,
+      26,
+      92,
+      58,
       '後室 D_LAT',
       backOpen ? `🚪開 (Q:${p.q})` : `🔒閉 (Q:${p.q})`,
       backOpen ? '#c89bff' : '#7c8fa3',
       backOpen
     );
 
-    this._wire(ctx, [[280, 36], [296, 36]], p.q === 1, '#c89bff');
-    this._pill(ctx, 296, 24, 38, 24, `Q=${p.q}`, p.q === 1, '#c89bff');
+    this._wire(ctx, [[294, 55], [310, 55]], p.q === 1, '#c89bff');
+    this._pill(ctx, 310, 36, 44, 38, `Q\n${p.q}`, p.q === 1, '#c89bff');
 
-    // Clock line underneath
-    this._wire(ctx, [[64, 75], [128, 75], [128, 56]], frontOpen, '#52e3b6');
-    this._wire(ctx, [[64, 75], [238, 75], [238, 56]], backOpen, '#c89bff');
-    ctx.fillStyle = '#9db5cb';
-    ctx.font = 'bold 8.5px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('NOT(CLK)', 128, 86);
-    ctx.fillText('CLK', 238, 86);
+    // Clock lines underneath with clean label badges above the wire junction
+    this._wire(ctx, [[74, 124], [132, 124], [132, 84]], frontOpen, '#52e3b6');
+    this._wire(ctx, [[74, 124], [248, 124], [248, 84]], backOpen, '#c89bff');
+    this._badge(ctx, 96, 130, 72, 18, 'NOT(CLK)', frontOpen ? '#52e3b6' : '#7b93ab', '#0f1c2b');
+    this._badge(ctx, 218, 130, 60, 18, 'CLK', backOpen ? '#c89bff' : '#7b93ab', '#0f1c2b');
+
+    if (this.stepIdx % 3 === 0) {
+      this._packet(ctx, [[56, 53], [132, 53]], moveT, '1', '#ffd166', '#332814');
+      this._flashRect(ctx, 86, 26, 92, 58, 6, this._pulseFlash(phaseT, 0.58, 0.3), '#52e3b6');
+    } else if (this.stepIdx % 3 === 1) {
+      this._packet(ctx, [[132, 55], [248, 55], [326, 55]], moveT, '1', '#c89bff', '#2c1c42');
+      this._flashRect(ctx, 202, 26, 92, 58, 6, this._pulseFlash(phaseT, 0.52, 0.32), '#c89bff');
+    } else {
+      const bt = phaseT < 0.45 ? this._easeMove(phaseT, 0.08, 0.34) : 1 - this._easeMove(phaseT, 0.45, 0.32);
+      this._packet(ctx, [[56, 53], [84, 53]], bt, '✕', '#ff8c94', '#3a1a22');
+      this._flashRect(ctx, 86, 26, 92, 58, 6, this._pulseFlash(phaseT, 0.38, 0.25), '#ff8c94');
+    }
 
     this._caption(ctx, p.msg, this.stepIdx, 3, backOpen ? '#c89bff' : '#52e3b6');
   }
 
-  // 15: ALU 2's Complement Subtraction Magic
+  // 15: ALU 2's Complement Subtraction Magic (HI-RES 360×168)
   _drawAluTwosComp(ctx) {
     const sub = this.stepIdx % 2 === 1;
-    this._pill(ctx, 8, 16, 62, 20, 'A = 7', true, '#ffd166');
-    this._pill(ctx, 8, 46, 62, 20, 'B = 2', true, '#7cd4f5');
-    this._pill(ctx, 8, 76, 62, 20, `SUB = ${sub ? 1 : 0}`, sub, '#ff8a7a');
+    const phaseT = this._phaseT(0.68);
+    const inT = this._easeMove(phaseT, 0.06, 0.42);
+    const outT = this._easeMove(phaseT, 0.56, 0.32);
 
-    this._wire(ctx, [[70, 26], [180, 26]], true, '#ffd166');
-    this._wire(ctx, [[70, 56], [94, 56]], true, '#7cd4f5');
-    this._wire(ctx, [[70, 86], [124, 86], [124, 72]], sub, '#ff8a7a');
-    this._wire(ctx, [[124, 86], [218, 86], [218, 70]], sub, '#ff8a7a');
+    this._pill(ctx, 10, 22, 68, 28, 'A = 7', true, '#ffd166');
+    this._pill(ctx, 10, 68, 68, 28, 'B = 2', true, '#7cd4f5');
+    this._pill(ctx, 10, 118, 68, 28, `SUB = ${sub ? 1 : 0}`, sub, '#ff8a7a');
 
-    this._chip(ctx, 94, 42, 64, 30, 'XOR×4', sub ? '反転! 13' : 'そのまま 2', '#ff8a7a', sub);
-    this._wire(ctx, [[158, 56], [180, 56]], true, sub ? '#ff8a7a' : '#7cd4f5');
+    this._wire(ctx, [[78, 36], [190, 36]], true, '#ffd166');
+    this._wire(ctx, [[78, 82], [100, 82]], true, '#7cd4f5');
+    this._wire(ctx, [[78, 132], [134, 132], [134, 102]], sub, '#ff8a7a');
+    this._wire(ctx, [[134, 132], [232, 132], [232, 98]], sub, '#ff8a7a');
 
-    this._chip(ctx, 180, 16, 76, 54, 'ADD_4B', sub ? 'CIN=+1' : 'CIN=0', '#5ce0a8', true);
-    this._wire(ctx, [[256, 43], [278, 43]], true, '#5ce0a8');
-    this._pill(ctx, 278, 30, 54, 26, sub ? 'Y = 5' : 'Y = 9', true, sub ? '#ff8a7a' : '#5ce0a8');
+    this._chip(ctx, 100, 62, 68, 40, 'XOR×4', sub ? '反転! 13' : '素通し 2', '#ff8a7a', sub);
+    this._wire(ctx, [[168, 82], [190, 82]], true, sub ? '#ff8a7a' : '#7cd4f5');
+
+    this._chip(ctx, 190, 22, 84, 76, 'ADD_4B', sub ? 'CIN = +1' : 'CIN = 0', '#5ce0a8', true);
+    const po = [[274, 60], [296, 60]];
+    this._wire(ctx, po, true, sub ? '#ff8a7a' : '#5ce0a8');
+    this._pill(ctx, 296, 42, 56, 36, sub ? 'Y = 5' : 'Y = 9', true, sub ? '#ff8a7a' : '#5ce0a8');
+
+    if (phaseT < 0.52) {
+      this._packet(ctx, [[78, 36], [190, 36]], inT, '7', '#ffd166', '#332814');
+      this._packet(ctx, [[78, 82], [190, 82]], inT, sub ? '2→13' : '2', sub ? '#ff8a7a' : '#7cd4f5', '#182430');
+    } else {
+      this._packet(ctx, po, outT, sub ? '5' : '9', sub ? '#ff8a7a' : '#5ce0a8', '#103429');
+      this._flashRect(ctx, 296, 42, 56, 36, 5, this._pulseFlash(phaseT, 0.72, 0.25), sub ? '#ff8a7a' : '#5ce0a8');
+    }
+    this._badge(ctx, 108, 146, 178, 17, sub ? '7 + 13 + 1 = 21 → 下4桁=5!' : 'そのまま足し算: 7 + 2 = 9', sub ? '#ff8a7a' : '#5ce0a8', '#0f1c2b');
 
     this._caption(
       ctx,
@@ -1709,7 +2353,7 @@ export class StoryDiagramPlayer {
     );
   }
 
-  // 16: Program Counter +1 & JMP Loop
+  // 16: Program Counter +1 & JMP Loop (HI-RES 360×168)
   _drawPcLoop(ctx) {
     const phases = [
       { pc: 0, next: 1, jmp: 0, msg: '① CLK拍動 ▶ 今の番地 0 に +1 して次は「1」へ！' },
@@ -1718,21 +2362,32 @@ export class StoryDiagramPlayer {
       { pc: 10, next: 11, jmp: 0, msg: '④ CLK拍動 ▶ 飛び先 10 から再び +1 で「11」へ！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.7);
+    const moveT = this._easeMove(phaseT, 0.08, 0.74);
 
-    this._chip(ctx, 14, 24, 72, 42, 'REG_4B', `現在: ${p.pc}番地`, '#c89bff', true);
-    this._wire(ctx, [[86, 45], [116, 45]], true, '#c89bff');
-    this._chip(ctx, 116, 24, 72, 42, 'ADD_4B', `+1 → ${(p.pc + 1) & 15}`, '#5ce0a8', p.jmp === 0);
-    this._wire(ctx, [[188, 45], [218, 45]], p.jmp === 0, '#5ce0a8');
-    this._chip(ctx, 218, 24, 72, 42, 'MUX_4B', p.jmp ? 'JMP→10!' : '通常(+1)', '#ff8a7a', true);
+    this._chip(ctx, 16, 36, 82, 56, 'REG_4B', `現在: ${p.pc}番地`, '#c89bff', true);
+    this._wire(ctx, [[98, 64], [134, 64]], true, '#c89bff');
+    this._chip(ctx, 134, 36, 82, 56, 'ADD_4B', `+1 → ${(p.pc + 1) & 15}`, '#5ce0a8', p.jmp === 0);
+    this._wire(ctx, [[216, 64], [250, 64]], p.jmp === 0, '#5ce0a8');
+    this._chip(ctx, 250, 36, 82, 56, 'MUX_4B', p.jmp ? 'JMP→10!' : '通常(+1)', '#ff8a7a', true);
 
-    // Feedback return wire from MUX back to REG
-    this._wire(ctx, [[290, 45], [318, 45], [318, 86], [50, 86], [50, 66]], true, p.jmp ? '#ff8a7a' : '#ffd166');
-    this._pill(ctx, 218, 72, 72, 18, `JMP = ${p.jmp}`, p.jmp === 1, '#ff8a7a');
+    const loopPts = [[332, 64], [348, 64], [348, 128], [57, 128], [57, 92]];
+    this._wire(ctx, loopPts, true, p.jmp ? '#ff8a7a' : '#ffd166');
+    this._pill(ctx, 238, 114, 96, 26, `JMP = ${p.jmp}`, p.jmp === 1, '#ff8a7a');
+    if (p.jmp) {
+      this._badge(ctx, 134, 14, 92, 18, 'ワープ先 J=10', '#ff8a7a', '#2e161d');
+    }
+
+    const travelPath = p.jmp
+      ? [[291, 64], [332, 64], [348, 64], [348, 128], [57, 128], [57, 92]]
+      : [[57, 64], [175, 64], [291, 64], [348, 64], [348, 128], [57, 128], [57, 92]];
+    this._packet(ctx, travelPath, moveT, p.jmp ? 'J=10' : String(p.next), p.jmp ? '#ff8a7a' : '#5ce0a8', '#152436');
+    this._flashRect(ctx, 16, 36, 82, 56, 6, this._pulseFlash(phaseT, 0.78, 0.25), p.jmp ? '#ff8a7a' : '#c89bff');
 
     this._caption(ctx, p.msg, this.stepIdx, 4, p.jmp ? '#ff8a7a' : '#5ce0a8');
   }
 
-  // 17: ARK-4 CPU 3-Chip Brain Loop
+  // 17: ARK-4 CPU 3-Chip Brain Loop (HI-RES 360×168)
   _drawArk4Cpu(ctx) {
     const phases = [
       { acc: 0, cmd: 'LDI 5', res: 5, set: 1, msg: '① LDI 5 (SET=1) ▶ 数値5をそのままレジスタへ代入！' },
@@ -1740,58 +2395,69 @@ export class StoryDiagramPlayer {
       { acc: 8, cmd: 'SUB 2', res: 6, set: 0, msg: '③ SUB 2 (OP=1) ▶ ALUが 8−2=6 を計算して書き戻す！' },
     ];
     const p = phases[this.stepIdx % 3];
+    const phaseT = this._phaseT(0.7);
+    const moveT = this._easeMove(phaseT, 0.1, 0.72);
 
-    this._chip(ctx, 16, 22, 78, 44, 'REG_4B', `ACC = ${p.acc}`, '#c89bff', true);
-    this._wire(ctx, [[94, 44], [128, 44]], p.set === 0, '#c89bff');
-    this._chip(ctx, 128, 22, 78, 44, 'ALU_4B', p.set ? '待機' : `${p.cmd}→${p.res}`, '#ff8a7a', p.set === 0);
-    this._wire(ctx, [[206, 44], [238, 44]], p.set === 0, '#ff8a7a');
-    this._chip(ctx, 238, 22, 78, 44, 'MUX_4B', p.set ? `直接→${p.res}` : `計算→${p.res}`, '#ffbe76', true);
+    this._badge(ctx, 124, 10, 112, 20, `命令: ${p.cmd}`, '#ffd166', '#241e12');
+    this._chip(ctx, 16, 40, 84, 56, 'REG_4B', `ACC = ${p.acc}`, '#c89bff', true);
+    this._wire(ctx, [[100, 68], [138, 68]], p.set === 0, '#c89bff');
+    this._chip(ctx, 138, 40, 84, 56, 'ALU_4B', p.set ? '直接代入' : `${p.cmd}→${p.res}`, '#ff8a7a', p.set === 0);
+    this._wire(ctx, [[222, 68], [256, 68]], p.set === 0, '#ff8a7a');
+    this._chip(ctx, 256, 40, 84, 56, 'MUX_4B', p.set ? `直接→${p.res}` : `計算→${p.res}`, '#ffbe76', true);
 
-    // Loop back into REG_4B!
-    this._wire(ctx, [[316, 44], [328, 44], [328, 84], [55, 84], [55, 66]], true, '#ffbe76');
-    this._pill(ctx, 128, 74, 96, 18, `命令: ${p.cmd}`, true, '#ffd166');
+    const loopPts = [[340, 68], [350, 68], [350, 130], [58, 130], [58, 96]];
+    this._wire(ctx, loopPts, true, '#ffbe76');
+    this._badge(ctx, 132, 140, 126, 18, `結果を ACC ← ${p.res} へ書戻`, '#ffbe76', '#261d12');
+
+    const path = p.set ? [[298, 68], [350, 68], [350, 130], [58, 130], [58, 96]] : [[58, 68], [180, 68], [298, 68], [350, 68], [350, 130], [58, 130], [58, 96]];
+    this._packet(ctx, path, moveT, String(p.res), p.set ? '#ffd166' : '#ffbe76', '#241d12');
+    this._flashRect(ctx, 16, 40, 84, 56, 6, this._pulseFlash(phaseT, 0.78, 0.25), '#c89bff');
 
     this._caption(ctx, p.msg, this.stepIdx, 3, '#ffbe76');
   }
 
-  // SHORT CIRCUIT vs RESISTOR SAFE DRAIN
+  // SHORT CIRCUIT vs RESISTOR SAFE DRAIN (HI-RES 360×168)
   _drawShortSpark(ctx) {
     const safe = this.stepIdx % 2 === 1;
-    this._pill(ctx, 12, 36, 72, 24, '🔋 でんち 5V', true, '#ffd166');
-    this._wire(ctx, [[84, 48], [116, 48]], true, safe ? '#ffd166' : '#ff5c5c');
+    const phaseT = this._phaseT(0.65);
 
+    this._pill(ctx, 12, 62, 80, 38, '🔋 でんち\n5V', true, '#ffd166');
+    this._wire(ctx, [[92, 81], [128, 81]], true, safe ? '#ffd166' : '#ff5c5c');
     this._chip(
       ctx,
-      116,
-      30,
-      96,
-      36,
+      128,
+      54,
+      104,
+      54,
       safe ? 'ていこう（細道）' : 'ただの太い導線',
-      safe ? '電流を制限✔' : 'ブレーキ無し!',
+      safe ? '電流を安全に制限 ✔' : 'ブレーキ無し・危険!',
       safe ? '#7cd4f5' : '#ff5c5c',
       true
     );
-
-    this._wire(ctx, [[212, 48], [254, 48]], true, safe ? '#7cd4f5' : '#ff5c5c');
-    this._pill(ctx, 254, 36, 74, 24, '⏚ 地面 0V', true, safe ? '#52e3b6' : '#ff5c5c');
+    this._wire(ctx, [[232, 81], [270, 81]], true, safe ? '#7cd4f5' : '#ff5c5c');
+    this._pill(ctx, 270, 62, 78, 38, '⏚ 地面\n0V', true, safe ? '#52e3b6' : '#ff5c5c');
 
     if (!safe) {
-      // Animated short-circuit sparks!
-      const cx = 164;
-      const cy = 48;
+      const cx = 180;
+      const cy = 81;
       ctx.save();
-      for (let i = 0; i < 8; i++) {
-        const ang = (i / 8) * Math.PI * 2 + this.time * 10;
-        const r1 = 16;
-        const r2 = 25 + Math.sin(this.time * 24 + i) * 5;
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * Math.PI * 2 + this.time * 10;
+        const r1 = 24;
+        const r2 = 38 + Math.sin(this.time * 24 + i) * 7;
         ctx.strokeStyle = i % 2 === 0 ? '#ff5252' : '#ffd166';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
         ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
         ctx.stroke();
       }
       ctx.restore();
+      this._packet(ctx, [[92, 81], [270, 81]], (this.time * 1.15) % 1, '暴走!', '#ff5c5c', '#3a1414');
+      this._badge(ctx, 118, 134, 124, 20, '💥 過電流ショート焼損!', '#ff8c94', '#31141a');
+    } else {
+      this._packet(ctx, [[92, 81], [270, 81]], this._easeMove(phaseT, 0.08, 0.78), '適量電流', '#7cd4f5', '#102836');
+      this._badge(ctx, 122, 134, 116, 20, '✔ 火花ゼロ・安全!', '#52e3b6', '#0e2820');
     }
 
     this._caption(
@@ -1805,36 +2471,31 @@ export class StoryDiagramPlayer {
     );
   }
 
-  // 09: 4-BIT DATA BUS (MUX_4B)
+  // 09: 4-BIT DATA BUS (MUX_4B) (HI-RES 360×168)
   _drawDataBus4Bit(ctx) {
     const sel = this.stepIdx % 2;
-    this._pill(ctx, 10, 14, 86, 24, 'バスA: 0101 (5)', sel === 0, '#52e3b6');
-    this._pill(ctx, 10, 62, 86, 24, 'バスB: 1100 (12)', sel === 1, '#6ec3ff');
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.1, 0.62);
+    const col = sel ? '#6ec3ff' : '#52e3b6';
 
-    // 4 parallel bus traces from A and B
-    for (let i = 0; i < 4; i++) {
-      const dy = (i - 1.5) * 4;
-      this._wire(ctx, [[96, 26 + dy], [136, 36 + dy]], sel === 0, '#52e3b6');
-      this._wire(ctx, [[96, 74 + dy], [136, 58 + dy]], sel === 1, '#6ec3ff');
-    }
-
-    this._chip(ctx, 136, 22, 82, 52, 'MUX_4B', `4本一括 SEL=${sel}`, sel ? '#6ec3ff' : '#52e3b6', true);
+    this._pill(ctx, 10, 24, 96, 36, 'バスA: 0101\n(= 5)', sel === 0, '#52e3b6');
+    this._pill(ctx, 10, 92, 96, 36, 'バスB: 1100\n(= 12)', sel === 1, '#6ec3ff');
 
     for (let i = 0; i < 4; i++) {
-      const dy = (i - 1.5) * 5;
-      this._wire(ctx, [[218, 48 + dy], [250, 48 + dy]], true, sel ? '#6ec3ff' : '#52e3b6');
+      const dy = (i - 1.5) * 6;
+      this._wire(ctx, [[106, 42 + dy], [142, 62 + dy]], sel === 0, '#52e3b6');
+      this._wire(ctx, [[106, 110 + dy], [142, 86 + dy]], sel === 1, '#6ec3ff');
+      this._wire(ctx, [[228, 74 + dy], [258, 74 + dy]], true, col);
     }
 
-    this._pill(
-      ctx,
-      250,
-      34,
-      80,
-      28,
-      sel === 0 ? 'Y = 0101 (5)' : 'Y = 1100 (12)',
-      true,
-      sel ? '#6ec3ff' : '#52e3b6'
-    );
+    this._chip(ctx, 142, 42, 86, 64, 'MUX_4B', `4本一括 SEL=${sel}`, col, true);
+    this._pill(ctx, 258, 52, 92, 44, sel === 0 ? 'Y = 0101\n(= 5)' : 'Y = 1100\n(= 12)', true, col);
+    this._pill(ctx, 134, 128, 102, 24, `切替 SEL = ${sel}`, sel === 1, '#ffd166');
+    this._wire(ctx, [[185, 128], [185, 106]], sel === 1, '#ffd166');
+
+    const path = sel === 0 ? [[106, 42], [185, 74], [258, 74]] : [[106, 110], [185, 74], [258, 74]];
+    this._packet(ctx, path, moveT, sel === 0 ? '0101' : '1100', col, sel === 0 ? '#103429' : '#112a3d');
+    this._flashRect(ctx, 258, 52, 92, 44, 5, this._pulseFlash(phaseT, 0.7, 0.25), col);
 
     this._caption(
       ctx,
@@ -1843,46 +2504,193 @@ export class StoryDiagramPlayer {
         : 'SEL=1 ▶ 4本の束（バスB＝12）へ丸ごと一斉切替！',
       this.stepIdx,
       2,
-      sel ? '#6ec3ff' : '#52e3b6'
+      col
     );
   }
 
-  // 12: D-LATCH 1-BIT MEMORY VAULT
+  // 12: D-LATCH 1-BIT MEMORY VAULT (HI-RES 360×168 Animated Door + Bounce + Hold Loop)
   _drawDLatchVault(ctx) {
     const phases = [
-      { d: 1, we: 1, q: 1, msg: '① WE=1（保存カギ開）▶ D=1 を金庫へ書き込み Q=1！' },
-      { d: 0, we: 0, q: 1, msg: '② WE=0（ロック中！）▶ 外のDが0に変わっても Q=1 を死守！' },
-      { d: 0, we: 1, q: 0, msg: '③ WE=1（保存カギ開）▶ 新しい D=0 で金庫を Q=0 に上書き！' },
+      {
+        d: 1,
+        we: 1,
+        prevQ: 0,
+        nextQ: 1,
+        msg: '① WE=1（開）▶ 扉が開き、D=1 の信号がそのまま金庫へ入って Q=1 に書き換わります。',
+      },
+      {
+        d: 0,
+        we: 0,
+        prevQ: 1,
+        nextQ: 1,
+        msg: '② WE=0（ロック）▶ 扉が閉まり、外の D=0 は弾き返されます！ 中の Q=1 は無傷で保持。',
+      },
+      {
+        d: 0,
+        we: 1,
+        prevQ: 1,
+        nextQ: 0,
+        msg: '③ WE=1（開）▶ 再び扉が開き、新しい D=0 で金庫が Q=0 に上書きされます。',
+      },
+      {
+        d: 1,
+        we: 0,
+        prevQ: 0,
+        nextQ: 0,
+        msg: '④ WE=0（ロック）▶ 扉が閉まったまま D=1 を遮断し、Q=0 をずっとキープします。',
+      },
     ];
-    const p = phases[this.stepIdx % 3];
+    const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.55);
+    const gateAnim = easeOutCubic(Math.min(1, phaseT / 0.18));
+    const gateOpen = p.we ? gateAnim : 1 - gateAnim;
+    const travelT = easeInOutQuad(Math.max(0, Math.min(1, (phaseT - 0.12) / 0.44)));
+    const arriveT = Math.max(0, Math.min(1, (phaseT - 0.54) / 0.25));
+    const qShown = p.we ? (phaseT >= 0.56 ? p.nextQ : p.prevQ) : p.prevQ;
+    const qFlashed = p.we && p.prevQ !== p.nextQ && phaseT >= 0.55 ? Math.max(0, 1 - (phaseT - 0.55) / 0.35) : 0;
 
-    this._pill(ctx, 10, 18, 54, 22, `D = ${p.d}`, p.d === 1, '#ffd166');
-    this._pill(ctx, 10, 62, 62, 22, `WE = ${p.we}`, p.we === 1, '#52e3b6');
+    // Input pills (left)
+    const dColor = p.d ? '#ffd166' : '#7b93ab';
+    this._pill(ctx, 12, 34, 68, 34, `D = ${p.d}\n${p.d ? 'ON' : 'OFF'}`, p.d === 1, '#ffd166');
+    this._pill(ctx, 12, 98, 68, 34, `WE = ${p.we}\n${p.we ? '開く' : 'ロック'}`, p.we === 1, '#52e3b6');
 
-    this._wire(ctx, [[64, 29], [102, 29]], p.d === 1, '#ffd166');
-    this._wire(ctx, [[72, 73], [102, 54]], p.we === 1, '#52e3b6');
+    // Wires into Gate Door
+    this._wire(ctx, [[80, 51], [122, 51]], p.d === 1, '#ffd166');
+    this._wire(ctx, [[80, 115], [160, 115], [160, 88]], p.we === 1, '#52e3b6');
 
-    this._chip(
-      ctx,
-      102,
-      18,
-      72,
-      46,
-      'AND門番',
-      p.we ? '🔓 通過OK' : '🔒 遮断中',
-      p.we ? '#52e3b6' : '#7c8fa3',
-      p.we === 1
-    );
+    // Central Sliding Gate Door ("WRITE GATE")
+    ctx.save();
+    ctx.fillStyle = '#0f1823';
+    this._roundRect(ctx, 122, 22, 76, 66, 10);
+    ctx.fill();
+    ctx.strokeStyle = p.we ? '#52e3b6' : '#ff8c94';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
 
-    this._wire(ctx, [[174, 41], [198, 41]], p.we === 1, '#52e3b6');
-    this._chip(ctx, 198, 18, 72, 46, 'SR_LAT', `金庫の中:${p.q}`, '#c89bff', p.q === 1);
-    this._wire(ctx, [[270, 41], [286, 41]], p.q === 1, '#c89bff');
-    this._pill(ctx, 286, 29, 46, 24, `Q=${p.q}`, p.q === 1, '#c89bff');
+    ctx.fillStyle = '#b9d0e5';
+    ctx.font = 'bold 9.5px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(p.we ? '扉 OPEN' : '扉 LOCK', 160, 35);
 
-    this._caption(ctx, p.msg, this.stepIdx, 3, p.we ? '#52e3b6' : '#c89bff');
+    // Physical sliding shutter blades moving apart/together based on gateOpen!
+    const gapH = gateOpen * 26;
+    const midY = 61;
+    const bladeTopH = Math.max(4, midY - gapH / 2 - 42);
+    const bladeBotY = midY + gapH / 2;
+    const bladeBotH = Math.max(4, 82 - bladeBotY);
+    ctx.fillStyle = p.we ? 'rgba(82, 227, 182, 0.3)' : 'rgba(255, 110, 118, 0.55)';
+    this._roundRect(ctx, 152, 42, 16, bladeTopH, 3);
+    ctx.fill();
+    this._roundRect(ctx, 152, bladeBotY, 16, bladeBotH, 3);
+    ctx.fill();
+    if (!p.we && gateOpen < 0.2) {
+      ctx.strokeStyle = '#ff9ea5';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(152, 48);
+      ctx.lineTo(168, 76);
+      ctx.moveTo(168, 48);
+      ctx.lineTo(152, 76);
+      ctx.stroke();
+    }
+    ctx.fillStyle = p.we ? '#8fffdc' : '#ffb8be';
+    ctx.font = 'bold 8.5px monospace';
+    ctx.fillText(p.we ? '通過OK' : '遮断中', 160, 14);
+    ctx.restore();
+
+    // Wire from Gate to Vault
+    const gatePassed = p.we === 1 && phaseT >= 0.32;
+    this._wire(ctx, [[198, 55], [226, 55]], gatePassed, dColor);
+
+    // Memory Vault (SR_LAT) with Hold Loop ring when locked!
+    const vaultX = 226;
+    const vaultY = 20;
+    const vaultW = 82;
+    const vaultH = 74;
+    ctx.save();
+    ctx.fillStyle = qShown ? 'rgba(54, 34, 82, 0.85)' : '#121d2b';
+    this._roundRect(ctx, vaultX, vaultY, vaultW, vaultH, 12);
+    ctx.fill();
+    ctx.strokeStyle = qShown ? '#c89bff' : '#536c85';
+    ctx.lineWidth = qShown ? 2.2 : 1.5;
+    if (qShown) {
+      ctx.shadowColor = '#c89bff';
+      ctx.shadowBlur = 10;
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#c8ddf0';
+    ctx.font = 'bold 9.5px monospace';
+    ctx.fillText('記憶金庫', vaultX + vaultW / 2, 36);
+    ctx.fillStyle = qShown ? '#ffffff' : '#9fb8d1';
+    ctx.font = 'bold 28px ui-monospace, Menlo, monospace';
+    ctx.fillText(String(qShown), vaultX + vaultW / 2, 65);
+    ctx.fillStyle = p.we ? '#8fffdc' : '#d5b3ff';
+    ctx.font = 'bold 9px -apple-system, sans-serif';
+    ctx.fillText(p.we ? '書込モード' : '🔒 保持中', vaultX + vaultW / 2, 85);
+    ctx.restore();
+
+    // Smooth curved self-hold feedback arc under vault when WE=0 (proving memory recirculates!)
+    if (!p.we) {
+      ctx.save();
+      const pulse = 0.55 + 0.45 * Math.sin(this.time * 5.2);
+      ctx.strokeStyle = `rgba(200, 155, 255, ${0.45 + pulse * 0.5})`;
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([5, 4]);
+      ctx.lineDashOffset = -this.time * 24;
+      ctx.beginPath();
+      ctx.moveTo(vaultX + vaultW - 14, vaultY + vaultH);
+      ctx.bezierCurveTo(
+        vaultX + vaultW - 14,
+        vaultY + vaultH + 30,
+        vaultX + 14,
+        vaultY + vaultH + 30,
+        vaultX + 14,
+        vaultY + vaultH
+      );
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#d8bcff';
+      ctx.font = 'bold 9.2px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('↺ 自分で自分を保持', vaultX + vaultW / 2, 136);
+      ctx.restore();
+    }
+
+    // Output Q pill
+    this._wire(ctx, [[308, 57], [320, 57]], qShown === 1, '#c89bff');
+    this._pill(ctx, 318, 39, 34, 36, `Q\n${qShown}`, qShown === 1, '#c89bff');
+
+    // Flash ring on vault update!
+    this._flashRect(ctx, vaultX, vaultY, vaultW, vaultH, 12, qFlashed, p.nextQ ? '#ffd166' : '#7ee8ff');
+
+    // Animated Data Packet!
+    if (p.we) {
+      this._packet(ctx, [[74, 51], [160, 55], [244, 55]], travelT, String(p.d), dColor, '#17283a');
+    } else {
+      const hitT = Math.min(1, Math.max(0, (phaseT - 0.14) / 0.25));
+      const bounceT = Math.max(0, Math.min(1, (phaseT - 0.39) / 0.26));
+      if (bounceT === 0) {
+        this._packet(ctx, [[74, 51], [142, 55]], easeOutCubic(hitT), String(p.d), '#ff8c94', '#381920');
+      } else {
+        const bx = 142 - easeOutCubic(bounceT) * 34;
+        const by = 55 - Math.sin(bounceT * Math.PI) * 18;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - bounceT * 0.9);
+        this._packet(ctx, [[bx, by], [bx, by]], 1, '✕ 遮断', '#ff8c94', '#3a1a22', true);
+        ctx.restore();
+      }
+      if (hitT > 0.85 && arriveT < 0.3) {
+        this._flashRect(ctx, 122, 22, 76, 66, 10, (1 - bounceT) * 0.85, '#ff7b82');
+      }
+    }
+
+    this._caption(ctx, p.msg, this.stepIdx, 4, p.we ? '#52e3b6' : '#c89bff');
   }
 
-  // 14: 4-BIT REGISTER (MUX_4B + D_FF×4)
+  // 14: 4-BIT REGISTER (MUX_4B + D_FF×4) (HI-RES 360×168)
   _drawReg4Bit(ctx) {
     const phases = [
       { d: 9, load: 1, q: 9, msg: '① LOAD=1, CLK↑ ▶ 新しい4桁「9 (1001)」を作業机へ保存！' },
@@ -1890,26 +2698,36 @@ export class StoryDiagramPlayer {
       { d: 14, load: 1, q: 14, msg: '③ LOAD=1, CLK↑ ▶ 新しい4桁「14 (1110)」へ書き換え！' },
     ];
     const p = phases[this.stepIdx % 3];
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.1, 0.62);
 
-    this._pill(ctx, 8, 22, 56, 22, `入力D=${p.d}`, p.load === 1, '#ffd166');
-    this._pill(ctx, 8, 56, 62, 22, `LOAD=${p.load}`, p.load === 1, '#52e3b6');
+    this._pill(ctx, 10, 32, 66, 32, `入力D=${p.d}`, p.load === 1, '#ffd166');
+    this._pill(ctx, 10, 96, 68, 28, `LOAD=${p.load}`, p.load === 1, '#52e3b6');
 
-    this._wire(ctx, [[64, 33], [98, 33]], p.load === 1, '#ffd166');
-    this._wire(ctx, [[70, 67], [132, 67], [132, 58]], p.load === 1, '#52e3b6');
+    this._wire(ctx, [[76, 48], [108, 48]], p.load === 1, '#ffd166');
+    this._wire(ctx, [[78, 110], [148, 110], [148, 86]], p.load === 1, '#52e3b6');
 
-    this._chip(ctx, 98, 18, 68, 40, 'MUX_4B', p.load ? '新規D選択' : '保持Q選択', '#6ec3ff', true);
-    this._wire(ctx, [[166, 38], [192, 38]], true, '#6ec3ff');
-    this._chip(ctx, 192, 18, 72, 40, 'D_FF×4', `記憶Q = ${p.q}`, '#c89bff', true);
+    this._chip(ctx, 108, 30, 80, 56, 'MUX_4B', p.load ? '新規D選択' : '保持Q選択', '#6ec3ff', true);
+    this._wire(ctx, [[188, 58], [208, 58]], true, '#6ec3ff');
+    this._chip(ctx, 208, 30, 80, 56, 'D_FF×4', `記憶Q = ${p.q}`, '#c89bff', true);
 
-    // Feedback wire from D_FF back to MUX_4B when holding!
-    this._wire(ctx, [[264, 38], [282, 38]], true, '#c89bff');
-    this._wire(ctx, [[272, 38], [272, 86], [84, 86], [84, 46], [98, 46]], p.load === 0, '#c89bff');
-    this._pill(ctx, 282, 26, 50, 24, `Q=${p.q}`, true, '#c89bff');
+    this._wire(ctx, [[288, 58], [302, 58]], true, '#c89bff');
+    this._pill(ctx, 302, 40, 50, 36, `Q\n${p.q}`, true, '#c89bff');
+    const fbPts = [[294, 58], [294, 134], [94, 134], [94, 72], [108, 72]];
+    this._wire(ctx, fbPts, p.load === 0, '#c89bff');
+
+    if (p.load) {
+      this._packet(ctx, [[76, 48], [148, 58], [248, 58]], moveT, String(p.d), '#ffd166', '#332814');
+      this._flashRect(ctx, 208, 30, 80, 56, 6, this._pulseFlash(phaseT, 0.72, 0.25), '#52e3b6');
+    } else {
+      this._packet(ctx, [[294, 58], [294, 134], [94, 134], [94, 72], [148, 58], [248, 58]], moveT, String(p.q), '#c89bff', '#2c1c42');
+      this._badge(ctx, 134, 142, 118, 17, '↺ 自分のQを再保存', '#d5b3ff', '#1b1429');
+    }
 
     this._caption(ctx, p.msg, this.stepIdx, 3, p.load ? '#52e3b6' : '#c89bff');
   }
 
-  // 18: 4-BIT ZERO FLAG DETECTOR (OR×3 + NOT)
+  // 18: 4-BIT ZERO FLAG DETECTOR (OR×3 + NOT) (HI-RES 360×168)
   _drawZeroFlag4B(ctx) {
     const phases = [
       { bits: '0100', any: 1, z: 0, msg: '① 入力 0100 (4) ▶ ORが「1あり」を検知 → NOTで反転し Z=0' },
@@ -1917,21 +2735,31 @@ export class StoryDiagramPlayer {
       { bits: '0000', any: 0, z: 1, msg: '③ 入力 0000 (0!) ▶ 全ビット0で OR=0 → NOTが反転し Z=1（ゼロ検知！）' },
     ];
     const p = phases[this.stepIdx % 3];
+    const phaseT = this._phaseT(0.68);
 
-    this._pill(ctx, 8, 32, 74, 26, `A0..3=${p.bits}`, p.any === 1, '#ffd166');
-    this._wire(ctx, [[82, 45], [108, 45]], p.any === 1, '#ffd166');
+    this._pill(ctx, 10, 62, 86, 40, `A0..3\n${p.bits}`, p.any === 1, '#ffd166');
+    const p1 = [[96, 82], [122, 82]];
+    const p2 = [[198, 82], [220, 82]];
+    const p3 = [[284, 82], [302, 82]];
+    this._wire(ctx, p1, p.any === 1, '#ffd166');
+    this._chip(ctx, 122, 50, 76, 64, 'OR×3', p.any ? '1あり → 1' : '全0 → 0', '#ffb84d', p.any === 1);
+    this._wire(ctx, p2, p.any === 1 && phaseT >= 0.34, '#ffb84d');
+    this._chip(ctx, 220, 50, 64, 64, 'NOT', `反転→${p.z}`, '#56ccf2', p.z === 1 && phaseT >= 0.58);
+    this._wire(ctx, p3, p.z === 1 && phaseT >= 0.64, '#52e3b6');
+    this._pill(ctx, 302, 62, 50, 40, `Z = ${p.z}`, p.z === 1 && phaseT >= 0.72, '#52e3b6');
 
-    this._chip(ctx, 108, 24, 68, 42, 'OR×3', p.any ? '1本以上ON' : 'すべて0', '#ffb84d', p.any === 1);
-    this._wire(ctx, [[176, 45], [198, 45]], p.any === 1, '#ffb84d');
-
-    this._chip(ctx, 198, 24, 58, 42, 'NOT', `反転→${p.z}`, '#56ccf2', p.z === 1);
-    this._wire(ctx, [[256, 45], [276, 45]], p.z === 1, '#52e3b6');
-
-    this._pill(ctx, 276, 31, 56, 28, `Z = ${p.z}`, p.z === 1, '#52e3b6');
+    if (phaseT < 0.36) {
+      this._packet(ctx, p1, this._easeMove(phaseT, 0.04, 0.28), p.bits, p.any ? '#ffd166' : '#7b93ab', '#182430');
+    } else if (phaseT < 0.66) {
+      this._packet(ctx, p2, this._easeMove(phaseT, 0.36, 0.26), String(p.any), p.any ? '#ffb84d' : '#7b93ab', '#2b2012');
+    } else {
+      this._packet(ctx, p3, this._easeMove(phaseT, 0.66, 0.24), `Z=${p.z}`, p.z ? '#52e3b6' : '#7b93ab', '#103429');
+    }
+    this._badge(ctx, 118, 134, 124, 18, p.z ? 'ゼロ一致を検知!' : 'まだゼロではない', p.z ? '#52e3b6' : '#9cc4e8', '#0f1c2b');
     this._caption(ctx, p.msg, this.stepIdx, 3, p.z ? '#52e3b6' : '#56ccf2');
   }
 
-  // 19: CONDITIONAL BRANCH PROGRAM COUNTER (ZERO_4B + NOT + AND + PC_4B -> JNZ!)
+  // 19: CONDITIONAL BRANCH PROGRAM COUNTER (HI-RES 360×168)
   _drawCondBranchPc(ctx) {
     const phases = [
       { v: 2, z: 0, nz: 1, br: 1, jmp: 1, pc: '→10番!', msg: '① V=2(非0), BR=1 ▶ Z=0 → NOT=1 → AND=1！ J=10番地へ飛ぶ(JNZ)！' },
@@ -1939,32 +2767,38 @@ export class StoryDiagramPlayer {
       { v: 2, z: 0, nz: 1, br: 0, jmp: 0, pc: '2→3(+1)', msg: '③ V=2, BR=0(通常命令) ▶ BR=0 なので JMP=0 → 通常+1 進行！' },
     ];
     const p = phases[this.stepIdx % 3];
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.1, 0.64);
 
-    this._pill(ctx, 6, 14, 48, 20, `V = ${p.v}`, p.v !== 0, '#56ccf2');
-    this._pill(ctx, 6, 46, 48, 20, `BR=${p.br}`, p.br === 1, '#ffd166');
-    this._pill(ctx, 6, 78, 48, 20, 'J = 10', p.jmp === 1, '#52e3b6');
+    this._pill(ctx, 8, 20, 56, 28, `V = ${p.v}`, p.v !== 0, '#56ccf2');
+    this._pill(ctx, 8, 72, 56, 28, `BR=${p.br}`, p.br === 1, '#ffd166');
+    this._pill(ctx, 8, 122, 56, 28, 'J = 10', p.jmp === 1, '#52e3b6');
 
-    this._wire(ctx, [[54, 24], [62, 24]], p.v !== 0, '#56ccf2');
-    this._chip(ctx, 62, 10, 52, 28, 'ZERO_4B', `Z=${p.z}`, '#56ccf2', p.z === 1);
+    this._wire(ctx, [[64, 34], [76, 34]], p.v !== 0, '#56ccf2');
+    this._chip(ctx, 76, 14, 58, 42, 'ZERO_4B', `Z=${p.z}`, '#56ccf2', p.z === 1);
+    this._wire(ctx, [[134, 35], [144, 35]], p.z === 1, '#56ccf2');
+    this._chip(ctx, 144, 14, 42, 42, 'NOT', `!Z=${p.nz}`, '#c89bff', p.nz === 1);
 
-    this._wire(ctx, [[114, 24], [122, 24]], p.z === 1, '#56ccf2');
-    this._chip(ctx, 122, 10, 34, 28, 'NOT', `!Z=${p.nz}`, '#c89bff', p.nz === 1);
+    this._wire(ctx, [[186, 35], [198, 66]], p.nz === 1, '#c89bff');
+    this._wire(ctx, [[64, 86], [198, 86]], p.br === 1, '#ffd166');
+    this._chip(ctx, 198, 52, 44, 48, 'AND', `JMP=${p.jmp}`, '#ffb84d', p.jmp === 1);
 
-    this._wire(ctx, [[156, 24], [166, 32]], p.nz === 1, '#c89bff');
-    this._wire(ctx, [[54, 56], [160, 56], [160, 46], [166, 46]], p.br === 1, '#ffd166');
-    this._chip(ctx, 166, 22, 42, 34, 'AND', `JMP=${p.jmp}`, '#ffb84d', p.jmp === 1);
+    this._wire(ctx, [[242, 76], [254, 76]], p.jmp === 1, '#52e3b6');
+    this._wire(ctx, [[64, 136], [248, 136], [248, 102], [254, 102]], p.jmp === 1, '#52e3b6');
+    this._chip(ctx, 254, 48, 52, 68, 'PC_4B', p.jmp ? 'JNZ!' : '通常+1', '#ff8a7a', true);
+    this._wire(ctx, [[306, 82], [312, 82]], true, p.jmp ? '#52e3b6' : '#ff8a7a');
+    this._pill(ctx, 308, 62, 48, 40, p.pc, p.jmp === 1, '#52e3b6');
 
-    this._wire(ctx, [[208, 39], [218, 39]], p.jmp === 1, '#52e3b6');
-    this._wire(ctx, [[54, 88], [212, 88], [212, 64], [218, 64]], p.jmp === 1, '#52e3b6');
-    this._chip(ctx, 218, 20, 54, 56, 'PC_4B', p.jmp ? 'JNZ飛躍!' : '通常+1', '#ff8a7a', true);
-
-    this._wire(ctx, [[272, 48], [280, 48]], true, p.jmp ? '#52e3b6' : '#ff8a7a');
-    this._pill(ctx, 280, 34, 54, 28, p.pc, p.jmp === 1, '#52e3b6');
-
+    if (p.jmp) {
+      this._packet(ctx, [[64, 136], [248, 136], [248, 102], [280, 82]], moveT, 'J=10', '#52e3b6', '#103429');
+    } else {
+      this._packet(ctx, [[242, 76], [280, 82]], moveT, 'JMP=0', '#ff8a7a', '#3a1a22');
+    }
+    this._flashRect(ctx, 254, 48, 52, 68, 6, this._pulseFlash(phaseT, 0.72, 0.25), p.jmp ? '#52e3b6' : '#ff8a7a');
     this._caption(ctx, p.msg, this.stepIdx, 3, p.jmp ? '#52e3b6' : '#56ccf2');
   }
 
-  // 20: INSTRUCTION DECODER (DEC2_4 + NOT)
+  // 20: INSTRUCTION DECODER (DEC2_4 + NOT) (HI-RES 360×168)
   _drawInstDecoder(ctx) {
     const phases = [
       { code: '00', asm: 'LDI (代入)', op: 0, set: 1, we: 1, br: 0, msg: '① 00 (LDI) ▶ Y0=1 → SET=1, WE=1（数値をそのままACCへ保存！）' },
@@ -1973,59 +2807,69 @@ export class StoryDiagramPlayer {
       { code: '11', asm: 'JNZ (≠0飛)', op: 0, set: 0, we: 0, br: 1, msg: '④ 11 (JNZ) ▶ Y3=1 → BR=1, WE=NOT(Y3)=0（値を守り≠0なら飛ぶ！）' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.68);
+    const inT = this._easeMove(phaseT, 0.04, 0.3);
+    const outT = this._easeMove(phaseT, 0.42, 0.36);
 
-    this._pill(ctx, 8, 24, 72, 24, `機械語 ${p.code}`, true, '#ffd166');
-    this._pill(ctx, 8, 56, 72, 22, p.asm, true, '#56ccf2');
-    this._wire(ctx, [[80, 36], [104, 46]], true, '#ffd166');
-
-    this._chip(ctx, 104, 18, 68, 62, 'DEC2_4', '+ NOT(Y3)', '#56ccf2', true);
+    this._pill(ctx, 10, 44, 82, 34, `機械語 ${p.code}`, true, '#ffd166');
+    this._pill(ctx, 10, 92, 82, 30, p.asm, true, '#56ccf2');
+    this._wire(ctx, [[92, 61], [116, 76]], true, '#ffd166');
+    this._chip(ctx, 116, 36, 76, 96, 'DEC2_4', '+ NOT(Y3)', '#56ccf2', true);
 
     const outs = [
-      { lbl: `OP=${p.op} (減算)`, on: p.op === 1, y: 12, c: '#ff8a7a' },
-      { lbl: `SET=${p.set} (代入)`, on: p.set === 1, y: 34, c: '#ffd166' },
-      { lbl: `WE=${p.we} (書込)`, on: p.we === 1, y: 56, c: '#52e3b6' },
-      { lbl: `BR=${p.br} (分岐)`, on: p.br === 1, y: 78, c: '#c89bff' },
+      { lbl: `OP=${p.op} (減算)`, on: p.op === 1, y: 14, c: '#ff8a7a' },
+      { lbl: `SET=${p.set} (代入)`, on: p.set === 1, y: 50, c: '#ffd166' },
+      { lbl: `WE=${p.we} (書込)`, on: p.we === 1, y: 86, c: '#52e3b6' },
+      { lbl: `BR=${p.br} (分岐)`, on: p.br === 1, y: 122, c: '#c89bff' },
     ];
     outs.forEach((o, i) => {
-      this._wire(ctx, [[172, 28 + i * 14], [222, o.y + 9]], o.on, o.c);
-      this._pill(ctx, 222, o.y, 108, 18, o.lbl, o.on, o.c);
+      const pts = [[192, 52 + i * 21], [234, o.y + 14]];
+      this._wire(ctx, pts, o.on && phaseT >= 0.38, o.c);
+      this._pill(ctx, 234, o.y, 116, 28, o.lbl, o.on && phaseT >= 0.7, o.c);
+      if (o.on && phaseT >= 0.4 && phaseT <= 0.86) {
+        this._packet(ctx, pts, outT, '1', o.c, '#152436');
+      }
     });
-
+    if (phaseT < 0.36) {
+      this._packet(ctx, [[92, 61], [116, 76]], inT, p.code, '#ffd166', '#332814');
+    }
     this._caption(ctx, p.msg, this.stepIdx, 4, '#56ccf2');
   }
 
-  // 21: COMPLETE VON NEUMANN COMPUTER (INST_DEC + ARK4_CPU + COND_PC)
+  // 21: COMPLETE VON NEUMANN COMPUTER (HI-RES 360×168)
   _drawArk4VonNeumann(ctx) {
     const phases = [
       { inst: '00:LDI 3', acc: 3, z: 0, jmp: false, pc: '0→1', msg: '① LDI 3 ▶ INST_DECが翻訳 → ARK4_CPUが ACC=3 保存 → PC=1へ！' },
-      { inst: '11:JNZ 8', acc: 3, z: 0, jmp: true,  pc: '1→8!', msg: '② JNZ 8 ▶ ACC≠0 (Z=0) かつ BR=1！ COND_PC が 8番地へ自動ジャンプ！' },
+      { inst: '11:JNZ 8', acc: 3, z: 0, jmp: true, pc: '1→8!', msg: '② JNZ 8 ▶ ACC≠0 (Z=0) かつ BR=1！ COND_PC が 8番地へ自動ジャンプ！' },
       { inst: '10:SUB 3', acc: 0, z: 1, jmp: false, pc: '8→9', msg: '③ SUB 3 ▶ 3−3=0 で ACC=0！ ZERO_4B が Z=1（ゼロ！）を検知！' },
       { inst: '11:JNZ 1', acc: 0, z: 1, jmp: false, pc: '9→10', msg: '④ JNZ 1 ▶ Z=1 なのでジャンプ不発！ 通常+1でループ脱出！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.08, 0.62);
 
-    this._pill(ctx, 8, 34, 68, 24, p.inst, true, '#ffd166');
-    this._wire(ctx, [[76, 46], [96, 46]], true, '#ffd166');
+    this._pill(ctx, 8, 64, 72, 36, p.inst, true, '#ffd166');
+    this._wire(ctx, [[80, 82], [100, 82]], true, '#ffd166');
+    this._chip(ctx, 100, 46, 70, 72, 'INST_DEC', '命令翻訳', '#56ccf2', true);
+    this._wire(ctx, [[170, 64], [190, 48]], true, '#56ccf2');
+    this._wire(ctx, [[170, 100], [190, 118]], p.inst.startsWith('11'), '#c89bff');
 
-    this._chip(ctx, 96, 22, 62, 48, 'INST_DEC', '命令翻訳', '#56ccf2', true);
-    this._wire(ctx, [[158, 34], [178, 30]], true, '#56ccf2');
-    this._wire(ctx, [[158, 56], [178, 68]], p.inst.startsWith('11'), '#c89bff');
+    this._chip(ctx, 190, 22, 82, 54, 'ARK4_CPU', `ACC = ${p.acc}`, '#ffbe76', true);
+    this._chip(ctx, 190, 92, 82, 54, 'COND_PC', `Z=${p.z} / ${p.pc}`, '#6fcf97', p.jmp);
 
-    this._chip(ctx, 178, 12, 72, 36, 'ARK4_CPU', `ACC = ${p.acc}`, '#ffbe76', true);
-    this._chip(ctx, 178, 54, 72, 36, 'COND_PC', `Z=${p.z} / PC:${p.pc}`, '#6fcf97', p.jmp);
+    this._wire(ctx, [[272, 49], [286, 49], [286, 119], [272, 119]], p.z === 0, '#52e3b6');
+    this._wire(ctx, [[272, 42], [296, 42]], true, '#ffbe76');
+    this._wire(ctx, [[272, 124], [296, 124]], true, '#6fcf97');
+    this._pill(ctx, 296, 26, 56, 34, `ACC\n${p.acc}`, true, '#ffbe76');
+    this._pill(ctx, 296, 106, 56, 34, `PC\n${p.pc}`, p.jmp, '#6fcf97');
 
-    // Feedback wire from ARK4_CPU.ACC to COND_PC.V
-    this._wire(ctx, [[250, 30], [264, 30], [264, 72], [250, 72]], p.z === 0, '#52e3b6');
-
-    this._wire(ctx, [[250, 26], [276, 26]], true, '#ffbe76');
-    this._wire(ctx, [[250, 72], [276, 72]], true, '#6fcf97');
-    this._pill(ctx, 276, 14, 56, 22, `ACC=${p.acc}`, true, '#ffbe76');
-    this._pill(ctx, 276, 60, 56, 22, `PC:${p.pc}`, p.jmp, '#6fcf97');
-
+    const pktPath = p.jmp ? [[80, 82], [135, 82], [231, 119], [324, 123]] : [[80, 82], [135, 82], [231, 49], [324, 43]];
+    this._packet(ctx, pktPath, moveT, p.jmp ? 'JMP!' : `ACC=${p.acc}`, p.jmp ? '#52e3b6' : '#ffbe76', '#152436');
+    this._flashRect(ctx, 190, p.jmp ? 92 : 22, 82, 54, 6, this._pulseFlash(phaseT, 0.56, 0.3), p.jmp ? '#6fcf97' : '#ffbe76');
     this._caption(ctx, p.msg, this.stepIdx, 4, p.jmp ? '#52e3b6' : '#6fcf97');
   }
 
-  // 22: ASM_ENC (4-to-2 Command Key Encoder)
+  // 22: ASM_ENC (4-to-2 Command Key Encoder) (HI-RES 360×168)
   _drawAsmEnc(ctx) {
     const phases = [
       { k: 0, name: 'LDI', i1: 0, i0: 0, msg: '① LDI 押下 ▶ I1=0, I0=0 (00) ＋ KEY=1 を物理生成！' },
@@ -2034,27 +2878,40 @@ export class StoryDiagramPlayer {
       { k: 3, name: 'JNZ', i1: 1, i0: 1, msg: '④ JNZ 押下 ▶ I1・I0 の両ORが光り 11 ＋ KEY=1 を生成！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.68);
+    const inT = this._easeMove(phaseT, 0.04, 0.34);
+    const outT = this._easeMove(phaseT, 0.44, 0.38);
     const keys = ['LDI', 'ADD', 'SUB', 'JNZ'];
+
+    let activeY = 30;
     keys.forEach((lbl, idx) => {
       const on = p.k === idx;
-      this._pill(ctx, 10, 10 + idx * 21, 56, 17, lbl, on, '#ffd166');
-      this._wire(ctx, [[66, 18 + idx * 21], [118, 18 + idx * 21]], on, '#ffd166');
+      const y = 16 + idx * 36;
+      if (on) activeY = y + 14;
+      this._pill(ctx, 12, y, 66, 28, on ? `▶ ${lbl}` : lbl, on, '#ffd166');
+      this._wire(ctx, [[78, y + 14], [128, y + 14]], on, '#ffd166');
     });
 
-    this._chip(ctx, 118, 12, 96, 76, 'ASM_ENC', 'OR×4 (4→2符号化)', '#ffd166', true);
+    this._chip(ctx, 128, 22, 98, 124, 'ASM_ENC', 'OR×4 (4→2符号化)', '#ffd166', true);
+    this._wire(ctx, [[226, 42], [262, 42]], p.i1 === 1 && phaseT >= 0.42, '#56ccf2');
+    this._wire(ctx, [[226, 84], [262, 84]], p.i0 === 1 && phaseT >= 0.42, '#56ccf2');
+    this._wire(ctx, [[226, 126], [262, 126]], phaseT >= 0.42, '#52e3b6');
 
-    this._wire(ctx, [[214, 26], [250, 26]], p.i1 === 1, '#56ccf2');
-    this._wire(ctx, [[214, 50], [250, 50]], p.i0 === 1, '#56ccf2');
-    this._wire(ctx, [[214, 74], [250, 74]], true, '#52e3b6');
+    this._pill(ctx, 262, 26, 86, 32, `I1 = ${p.i1}`, p.i1 === 1 && phaseT >= 0.72, '#56ccf2');
+    this._pill(ctx, 262, 68, 86, 32, `I0 = ${p.i0}`, p.i0 === 1 && phaseT >= 0.72, '#56ccf2');
+    this._pill(ctx, 262, 110, 86, 32, 'KEY = 1', phaseT >= 0.72, '#52e3b6');
 
-    this._pill(ctx, 250, 16, 80, 20, `I1 = ${p.i1}`, p.i1 === 1, '#56ccf2');
-    this._pill(ctx, 250, 40, 80, 20, `I0 = ${p.i0}`, p.i0 === 1, '#56ccf2');
-    this._pill(ctx, 250, 64, 80, 20, 'KEY = 1', true, '#52e3b6');
-
+    if (phaseT < 0.4) {
+      this._packet(ctx, [[78, activeY], [128, activeY]], inT, p.name, '#ffd166', '#332814');
+    } else {
+      this._packet(ctx, [[226, 42], [262, 42]], outT, String(p.i1), p.i1 ? '#56ccf2' : '#7b93ab', '#102836');
+      this._packet(ctx, [[226, 84], [262, 84]], outT, String(p.i0), p.i0 ? '#56ccf2' : '#7b93ab', '#102836');
+      this._packet(ctx, [[226, 126], [262, 126]], outT, '1', '#52e3b6', '#103429');
+    }
     this._caption(ctx, p.msg, this.stepIdx, 4, '#ffd166');
   }
 
-  // 23: ROM_4W (4-Address Hardwired Program ROM: DEC2_4 + OR matrix)
+  // 23: ROM_4W (4-Address Hardwired Program ROM) (HI-RES 360×168)
   _drawRom4W(ctx) {
     const phases = [
       { addr: 0, a: '00', cmd: 'LDI 5', bits: '00:0101', msg: '① PC=0番地 ▶ DEC2_4 の Y0 が点灯 → OR網から LDI 5 (00:0101)！' },
@@ -2063,25 +2920,29 @@ export class StoryDiagramPlayer {
       { addr: 3, a: '11', cmd: 'JNZ 8', bits: '11:1000', msg: '④ PC=3番地 ▶ DEC2_4 の Y3 が点灯 → OR網から JNZ 8 (11:1000)！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.68);
+    const hopT = this._easeMove(phaseT, 0.1, 0.56);
 
-    this._pill(ctx, 8, 34, 62, 28, `番地 ${p.addr}\n(${p.a})`, true, '#ffd166');
-    this._wire(ctx, [[70, 48], [94, 48]], true, '#ffd166');
-    this._chip(ctx, 94, 18, 66, 60, 'DEC2_4', `Y${p.addr}=1`, '#56ccf2', true);
+    this._pill(ctx, 8, 60, 66, 48, `番地 ${p.addr}\n(${p.a})`, true, '#ffd166');
+    this._wire(ctx, [[74, 84], [98, 84]], true, '#ffd166');
+    this._chip(ctx, 98, 34, 72, 100, 'DEC2_4', `Y${p.addr} = 1`, '#56ccf2', true);
 
     for (let i = 0; i < 4; i++) {
       const active = p.addr === i;
-      const y = 26 + i * 14;
-      this._wire(ctx, [[160, y], [188, y]], active, '#52e3b6');
+      const y = 48 + i * 24;
+      this._wire(ctx, [[170, y], [198, y]], active, '#52e3b6');
     }
 
-    this._chip(ctx, 188, 18, 66, 60, 'OR配線網', '6bit読出', '#52e3b6', true);
-    this._wire(ctx, [[254, 48], [272, 48]], true, '#6fcf97');
-    this._pill(ctx, 272, 28, 62, 40, `${p.cmd}\n${p.bits}`, true, '#6fcf97');
+    this._chip(ctx, 198, 34, 72, 100, 'OR配線網', '6bit読出', '#52e3b6', true);
+    this._wire(ctx, [[270, 84], [284, 84]], true, '#6fcf97');
+    this._pill(ctx, 284, 52, 68, 64, `${p.cmd}\n${p.bits}`, phaseT >= 0.62, '#6fcf97');
 
+    this._packet(ctx, [[74, 84], [170, 48 + p.addr * 24], [284, 84]], hopT, p.cmd, '#52e3b6', '#103429');
+    this._flashRect(ctx, 284, 52, 68, 64, 5, this._pulseFlash(phaseT, 0.66, 0.28), '#6fcf97');
     this._caption(ctx, p.msg, this.stepIdx, 4, '#52e3b6');
   }
 
-  // 24..26: ASSEMBLY PROGRAM FLOW ON ARK4_SYS (Pure 4-line JNZ loop!)
+  // 24..26: ASSEMBLY PROGRAM FLOW ON ARK4_SYS (HI-RES 360×168)
   _drawAsmProgramFlow(ctx) {
     const phases = [
       { row: 0, line: '0番: LDI 2', bits: '00:0010', acc: 2, z: 0, msg: '① 0番地 [LDI 2] ▶ 機械語 00:0010 → ACC に 2 をセット！' },
@@ -2090,21 +2951,27 @@ export class StoryDiagramPlayer {
       { row: 3, line: '3番: LDI 15', bits: '00:1111', acc: 0, z: 1, msg: '④ ACC=0 (Z=1) で JNZ不発・通過 ▶ 3番地 [LDI 15] で大ハッチ全開！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.08, 0.56);
     const rows = ['0: LDI 2', '1: SUB 1', '2: JNZ 1', '3: LDI 15'];
 
     rows.forEach((txt, i) => {
       const active = p.row === i;
-      this._pill(ctx, 10, 12 + i * 21, 92, 18, `${active ? '▶ ' : '  '}${txt}`, active, '#6fcf97');
+      const y = 16 + i * 36;
+      this._pill(ctx, 10, y, 102, 28, `${active ? '▶ ' : '  '}${txt}`, active, '#6fcf97');
+      if (active) this._wire(ctx, [[112, y + 14], [140, 84]], true, '#ffd166');
     });
 
-    this._wire(ctx, [[102, 48], [134, 48]], true, '#ffd166');
-    this._chip(ctx, 134, 20, 86, 56, 'ARK4_SYS', `機械語 ${p.bits}`, '#56ccf2', true);
+    this._chip(ctx, 140, 44, 94, 80, 'ARK4_SYS', `機械語\n${p.bits}`, '#56ccf2', true);
+    this._wire(ctx, [[234, 62], [260, 52]], true, '#ffbe76');
+    this._wire(ctx, [[234, 106], [260, 116]], p.z === 1, '#52e3b6');
+    this._pill(ctx, 260, 32, 90, 40, `ACC = ${p.acc}`, true, '#ffbe76');
+    this._pill(ctx, 260, 96, 90, 40, `ZERO Z=${p.z}`, p.z === 1, '#52e3b6');
 
-    this._wire(ctx, [[220, 34], [248, 30]], true, '#ffbe76');
-    this._wire(ctx, [[220, 62], [248, 66]], p.z === 1, '#52e3b6');
-    this._pill(ctx, 248, 18, 82, 24, `ACC = ${p.acc}`, true, '#ffbe76');
-    this._pill(ctx, 248, 54, 82, 24, `ZERO Z=${p.z}`, p.z === 1, '#52e3b6');
-
+    this._packet(ctx, [[112, 30 + p.row * 36], [187, 84], [260, 52]], moveT, p.bits, '#ffd166', '#332814');
+    if (p.row === 2) {
+      this._badge(ctx, 128, 142, 120, 18, '↺ 1番地へジャンプ!', '#ffd166', '#261e12');
+    }
     this._caption(ctx, p.msg, this.stepIdx, 4, '#6fcf97');
   }
 
@@ -2112,528 +2979,568 @@ export class StoryDiagramPlayer {
   // CHAPTER 5: OS KERNEL CORE LIVE DIAGRAMS (STAGES 55–62)
   // =========================================================================
 
-  // 55: BOOT_LOADER — Disk 0xF2 -> RAM 0x40..0x5F -> CALL 32 -> CRT
+  // 55: BOOT_LOADER — Disk 0xF2 -> RAM 0x40..0x4D -> CALL 32 -> CRT (HI-RES 360×168)
   _drawCh5BootLoader(ctx) {
     const phases = [
-      { dptr: 1, loaded: 0, jumped: false, crt: '...', msg: '① LOAD R2,[0xF2] ▶ 先頭1バイトからプログラム長(14B)を取得！' },
-      { dptr: 8, loaded: 4, jumped: false, crt: '...', msg: '② LOAD [0xF2] → STR [R1] ループ ▶ ディスク機械語をRAM 0x40〜へ連続転送！' },
-      { dptr: 15, loaded: 7, jumped: false, crt: '...', msg: '③ R2=0 到達 ▶ 全14バイトが揮発RAM 0x40..0x4D へ完全展開！' },
-      { dptr: 15, loaded: 7, jumped: true, crt: 'OS!', msg: '④ CALL 32 (0x40) ▶ 読み込んだOS本体へ飛び、CRTに "OS!" を点灯！' },
+      { dptr: 1, prev: 0, loaded: 0, jumped: false, crt: '...', msg: '① LOAD R2,[0xF2] ▶ 先頭1バイトからプログラム長(14B)を取得！' },
+      { dptr: 8, prev: 0, loaded: 4, jumped: false, crt: '...', msg: '② LOAD [0xF2] → STR [R1] ループ ▶ ディスク機械語をRAM 0x40〜へ連続転送！' },
+      { dptr: 15, prev: 4, loaded: 7, jumped: false, crt: '...', msg: '③ R2=0 到達 ▶ 全14バイトが揮発RAM 0x40..0x4D へ完全展開！' },
+      { dptr: 15, prev: 7, loaded: 7, jumped: true, crt: 'OS!', msg: '④ CALL 32 (0x40) ▶ 読み込んだOS本体へ飛び、CRTに "OS!" を点灯！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.72);
+    const moveT = this._easeMove(phaseT, 0.08, 0.58);
+    const animLoaded = p.prev + Math.round((p.loaded - p.prev) * Math.min(1, phaseT / 0.72));
 
-    this._chip(ctx, 8, 16, 76, 62, 'DISK 0xF2', `DPTR=${p.dptr}/15`, '#ffd166', !p.jumped);
-    this._wire(ctx, [[84, 47], [116, 47]], !p.jumped, '#ffd166');
+    this._chip(ctx, 10, 38, 82, 90, 'DISK 0xF2', `DPTR=${p.dptr}/15\n不揮発`, '#ffd166', !p.jumped);
+    this._wire(ctx, [[92, 83], [116, 83]], !p.jumped, '#ffd166');
 
-    // Target RAM slots filling byte-by-byte
+    // RAM 0x40..0x4D grid
+    this._box(ctx, 116, 26, 134, 114, 10, '#0d1925', p.jumped ? '#52e3b6' : '#56ccf2', 1.8);
     ctx.save();
-    ctx.fillStyle = '#0e1b27';
-    this._roundRect(ctx, 116, 12, 118, 72, 6);
-    ctx.fill();
-    ctx.strokeStyle = p.jumped ? '#52e3b6' : '#56ccf2';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
     ctx.fillStyle = '#9be8ff';
-    ctx.font = 'bold 8.5px monospace';
+    ctx.font = 'bold 9.5px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('RAM 0x40..0x4D (PC 32~)', 175, 23);
-
+    ctx.fillText('RAM 0x40..0x4D', 183, 44);
+    ctx.fillStyle = '#6f8da8';
+    ctx.font = 'bold 8.5px monospace';
+    ctx.fillText('(PC 32~ 実行領域)', 183, 56);
     for (let i = 0; i < 7; i++) {
-      const filled = i < p.loaded;
+      const filled = i < animLoaded;
       const col = i % 4;
       const row = Math.floor(i / 4);
-      const bx = 123 + col * 26;
-      const by = 30 + row * 24;
-      ctx.fillStyle = filled ? (p.jumped ? 'rgba(42,148,108,0.85)' : 'rgba(34,104,138,0.85)') : '#172330';
-      this._roundRect(ctx, bx, by, 23, 19, 3);
-      ctx.fill();
-      ctx.strokeStyle = filled ? (p.jumped ? '#7effcf' : '#7ee8ff') : '#324558';
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      const bx = 125 + col * 29;
+      const by = 66 + row * 32;
+      this._box(
+        ctx,
+        bx,
+        by,
+        25,
+        26,
+        5,
+        filled ? (p.jumped ? 'rgba(38,146,106,0.85)' : 'rgba(32,100,138,0.85)') : '#172330',
+        filled ? (p.jumped ? '#7effcf' : '#7ee8ff') : '#324558',
+        filled ? 1.4 : 1
+      );
       ctx.fillStyle = filled ? '#ecfff8' : '#5c748a';
-      ctx.font = 'bold 8px monospace';
-      ctx.fillText(filled ? `I${i}` : '--', bx + 11.5, by + 10);
+      ctx.font = 'bold 9.5px monospace';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(filled ? `I${i}` : '--', bx + 12.5, by + 13.5);
     }
     ctx.restore();
 
-    this._wire(ctx, [[234, 47], [262, 47]], p.jumped, '#52e3b6');
-    this._pill(ctx, 262, 22, 70, 50, p.jumped ? `CALL 32!\nCRT "${p.crt}"` : 'WAIT\n展開中', p.jumped, '#52e3b6');
+    this._wire(ctx, [[250, 83], [274, 83]], p.jumped, '#52e3b6');
+    this._pill(ctx, 274, 48, 76, 70, p.jumped ? `CALL 32!\n\nCRT "${p.crt}"` : 'WAIT\n\n展開中…', p.jumped && phaseT >= 0.55, '#52e3b6');
+
+    if (this.stepIdx % 4 === 0) {
+      this._packet(ctx, [[92, 83], [183, 83]], moveT, 'len=14', '#ffd166', '#332814');
+    } else if (this.stepIdx % 4 === 1 || this.stepIdx % 4 === 2) {
+      const tok = `I${Math.max(0, animLoaded - 1)}`;
+      this._packet(ctx, [[92, 83], [140 + ((animLoaded % 4) * 26), 88]], (phaseT * 2.2) % 1, tok, '#7ee8ff', '#102836');
+    } else {
+      this._packet(ctx, [[220, 83], [308, 83]], moveT, 'PC=32', '#52e3b6', '#103429');
+      this._flashRect(ctx, 274, 48, 76, 70, 5, this._pulseFlash(phaseT, 0.58, 0.3), '#52e3b6');
+    }
 
     this._caption(ctx, p.msg, this.stepIdx, 4, p.jumped ? '#52e3b6' : '#ffd166');
   }
 
-  // 55b: STACK_ABI — Nested CALL, Calling Convention (PUSH/POP R1) & Safe Buffer Survival
+  // 55b: STACK_ABI (HI-RES 360×168 Moving Register/Stack Packets & Sliding SP Arrow)
   _drawCh5StackAbi(ctx) {
     const phases = [
       {
         stage: 0,
-        fnTitle: 'outer()',
-        fnSub: 'PUSH R1 → CALL',
-        fnAccent: '#ffd166',
-        spSlot: 2,
+        fn: 'outer()',
+        fnSub: 'PUSH R1',
+        fnCol: '#52e3b6',
+        r1: "'A'",
+        r1Col: '#52e3b6',
+        spFrom: 0,
+        spTo: 1,
         slots: [
-          { addr: 'EF', val: 'retM', role: 'main戻', cls: 'normal' },
-          { addr: 'EE', val: "'A'", role: 'R1退避', cls: 'save' },
-          { addr: 'ED', val: 'retO', role: 'out戻', cls: 'sp' },
+          { addr: 'EF', val: 'retM', role: '戻先', cls: 'normal' },
+          { addr: 'EE', val: "'A'", role: '退避!', cls: 'save' },
+          { addr: 'ED', val: '--', role: '空き', cls: 'dim' },
           { addr: 'EC', val: '--', role: '空き', cls: 'dim' },
         ],
         buf: ['--', '--'],
         bufOk: false,
-        msg: '① outer: PUSH R1 で \'A\' を 0xEE へ退避し、CALL inner でネスト呼出！',
+        msg: '① outer() が PUSH R1 を実行 ▶ 値 \'A\' がスタック 0xEE へ移動し、SP が1段下がります。',
       },
       {
         stage: 1,
-        fnTitle: 'inner()',
-        fnSub: 'R1←\'B\' 破壊!',
-        fnAccent: '#ff7b82',
-        spSlot: 3,
+        fn: 'inner()',
+        fnSub: "R1 ← 'B'",
+        fnCol: '#ff7b82',
+        r1: "'B'",
+        r1Col: '#ff7b82',
+        spFrom: 1,
+        spTo: 3,
         slots: [
-          { addr: 'EF', val: 'retM', role: 'main戻', cls: 'normal' },
+          { addr: 'EF', val: 'retM', role: '戻先', cls: 'normal' },
           { addr: 'EE', val: "'A'", role: '保護中', cls: 'save' },
-          { addr: 'ED', val: 'retO', role: 'out戻', cls: 'normal' },
-          { addr: 'EC', val: "'B'", role: '一時枠', cls: 'clobber' },
+          { addr: 'ED', val: 'retO', role: '戻先', cls: 'normal' },
+          { addr: 'EC', val: "'B'", role: '一時', cls: 'clobber' },
         ],
         buf: ['--', '--'],
         bufOk: false,
-        msg: '② inner が R1 を \'B\' で上書き破壊！ だが 0xEE に元の \'A\' が生き残る！',
+        msg: '② inner() が R1 を \'B\' で上書き！ でも 0xEE に退避した \'A\' は無傷で残ります。',
       },
       {
         stage: 2,
-        fnTitle: 'outer()',
+        fn: 'outer()',
         fnSub: 'POP R1 → STR',
-        fnAccent: '#52e3b6',
-        spSlot: 0,
+        fnCol: '#52e3b6',
+        r1: "'A'",
+        r1Col: '#52e3b6',
+        spFrom: 3,
+        spTo: 0,
         slots: [
-          { addr: 'EF', val: 'retM', role: 'main戻', cls: 'sp' },
+          { addr: 'EF', val: 'retM', role: 'SPここ', cls: 'normal' },
           { addr: 'EE', val: "'A'", role: '復元済', cls: 'dim' },
           { addr: 'ED', val: 'retO', role: '解放済', cls: 'dim' },
           { addr: 'EC', val: "'B'", role: '解放済', cls: 'dim' },
         ],
         buf: ["'B'", "'A'"],
         bufOk: true,
-        msg: '③ POP R1 で \'A\' を復元し、呼出元の安全バッファ [0x60..0x61] へ "BA" 保存！',
+        msg: '③ POP R1 で \'A\' をレジスタへ復元し、呼出元の安全領域 [0x60..61] に "BA" を保存！',
       },
       {
         stage: 3,
-        fnTitle: 'clobber()',
-        fnSub: '0xEE ← \'!\'',
-        fnAccent: '#ff7b82',
-        spSlot: 0,
+        fn: 'other()',
+        fnSub: "0xEE ← '!'",
+        fnCol: '#ff9a62',
+        r1: "'!'",
+        r1Col: '#ff9a62',
+        spFrom: 0,
+        spTo: 1,
         slots: [
-          { addr: 'EF', val: 'retC', role: 'main戻', cls: 'normal' },
-          { addr: 'EE', val: "'!'", role: '上書!!', cls: 'clobber' },
-          { addr: 'ED', val: 'retO', role: '旧枠', cls: 'dim' },
-          { addr: 'EC', val: "'B'", role: '旧枠', cls: 'dim' },
+          { addr: 'EF', val: 'retO', role: '戻先', cls: 'normal' },
+          { addr: 'EE', val: "'!'", role: '上書!', cls: 'clobber' },
+          { addr: 'ED', val: '--', role: '旧枠', cls: 'dim' },
+          { addr: 'EC', val: '--', role: '旧枠', cls: 'dim' },
         ],
         buf: ["'B'", "'A'"],
         bufOk: true,
-        msg: '④ 後続関数が旧スタック 0xEE を \'!\' で上書きしても安全領域 "BA" は無傷！',
+        msg: '④ 別の関数が旧スタック 0xEE を \'!\' で上書きしても、安全領域の "BA" はずっと無傷！',
       },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.68);
+    const moveT = easeInOutQuad(Math.max(0, Math.min(1, (phaseT - 0.1) / 0.45)));
+    const flashT = phaseT >= 0.55 ? Math.max(0, 1 - (phaseT - 0.55) / 0.35) : 0;
 
-    // Left: Active Function Box
-    this._chip(ctx, 8, 22, 74, 52, p.fnTitle, p.fnSub, p.fnAccent, true);
-    this._wire(ctx, [[82, 48], [104, 48]], true, p.fnAccent);
+    // Left: Active Function & Live R1 Register
+    this._chip(ctx, 10, 18, 86, 52, p.fn, p.fnSub, p.fnCol, true);
+    ctx.save();
+    ctx.fillStyle = '#122030';
+    this._roundRect(ctx, 10, 88, 86, 56, 9);
+    ctx.fill();
+    ctx.strokeStyle = p.r1Col;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#9ec0db';
+    ctx.font = 'bold 9.5px monospace';
+    ctx.fillText('レジスタ R1', 53, 104);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 21px ui-monospace, Menlo, monospace';
+    ctx.fillText(p.stage === 2 && phaseT < 0.5 ? "'?'" : p.r1, 53, 128);
+    ctx.restore();
 
-    // Center: Hardware Stack (0xEF down to 0xEC)
+    // Center: Hardware Stack (0xEF..0xEC) with smooth gliding SP arrow!
+    const sx = 122;
+    const sy = 14;
+    const sw = 132;
+    const sh = 140;
     ctx.save();
     ctx.fillStyle = '#0d1924';
-    this._roundRect(ctx, 104, 8, 126, 86, 6);
+    this._roundRect(ctx, sx, sy, sw, sh, 10);
     ctx.fill();
-    ctx.strokeStyle = p.stage === 3 ? '#ff7b82' : '#ffd166';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = p.stage === 3 ? '#ff8c94' : 'rgba(255, 209, 102, 0.58)';
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
     ctx.fillStyle = '#ffe39b';
-    ctx.font = 'bold 8px monospace';
+    ctx.font = 'bold 9.5px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('↓STACK (0xEF→0xEC)', 167, 18);
+    ctx.fillText('STACK ↓ (0xEF→EC)', sx + sw / 2, 28);
+
+    const rowY = (idx) => 38 + idx * 27;
+    const curSpIdx = p.spFrom + (p.spTo - p.spFrom) * moveT;
+    const spY = rowY(curSpIdx) + 11.5;
+
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.moveTo(sx - 10, spY - 6);
+    ctx.lineTo(sx - 1, spY);
+    ctx.lineTo(sx - 10, spY + 6);
+    ctx.closePath();
+    ctx.fill();
 
     p.slots.forEach((s, i) => {
-      const y = 24 + i * 16.5;
-      const isSp = p.spSlot === i;
+      const y = rowY(i);
+      const valHiddenBeforeArrive =
+        (p.stage === 0 && i === 1 && phaseT < 0.55) || (p.stage === 3 && i === 1 && phaseT < 0.55);
+      const cls = valHiddenBeforeArrive ? 'dim' : s.cls;
       ctx.fillStyle =
-        s.cls === 'clobber'
-          ? 'rgba(156, 34, 46, 0.85)'
-          : s.cls === 'save'
-            ? 'rgba(20, 108, 78, 0.82)'
-            : s.cls === 'sp'
-              ? 'rgba(130, 88, 18, 0.82)'
-              : '#142230';
-      this._roundRect(ctx, 110, y, 114, 14, 3);
+        cls === 'clobber'
+          ? 'rgba(156, 36, 48, 0.85)'
+          : cls === 'save'
+            ? 'rgba(18, 104, 76, 0.85)'
+            : '#142230';
+      this._roundRect(ctx, sx + 8, y, sw - 16, 23, 5);
       ctx.fill();
       ctx.strokeStyle =
-        s.cls === 'clobber'
-          ? '#ff7b82'
-          : s.cls === 'save'
-            ? '#52e3b6'
-            : isSp
-              ? '#ffd166'
-              : '#304559';
-      ctx.lineWidth = isSp || s.cls === 'clobber' ? 1.3 : 0.9;
+        cls === 'clobber' ? '#ff7b82' : cls === 'save' ? '#52e3b6' : '#30485e';
+      ctx.lineWidth = cls === 'save' || cls === 'clobber' ? 1.5 : 1;
       ctx.stroke();
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = isSp ? '#ffd166' : '#8fb3cf';
-      ctx.font = 'bold 7.5px monospace';
-      ctx.fillText(`${isSp ? '▶' : ' '}0x${s.addr}`, 113, y + 7.2);
+      ctx.fillStyle = '#8db4d4';
+      ctx.font = 'bold 9.5px monospace';
+      ctx.fillText(`0x${s.addr}`, sx + 14, y + 11.8);
 
       ctx.textAlign = 'center';
-      ctx.fillStyle = s.cls === 'dim' ? '#6b8399' : '#ffffff';
-      ctx.font = 'bold 8.5px monospace';
-      ctx.fillText(s.val, 168, y + 7.2);
+      ctx.fillStyle = cls === 'dim' ? '#6c849c' : '#ffffff';
+      ctx.font = 'bold 11.5px monospace';
+      ctx.fillText(valHiddenBeforeArrive ? '--' : s.val, sx + 74, y + 11.8);
 
       ctx.textAlign = 'right';
-      ctx.fillStyle = s.cls === 'clobber' ? '#ffb8bd' : s.cls === 'save' ? '#9cffdc' : '#85a6c2';
-      ctx.font = 'bold 7.5px monospace';
-      ctx.fillText(s.role, 221, y + 7.2);
+      ctx.fillStyle = cls === 'clobber' ? '#ffb8bd' : cls === 'save' ? '#9cffdc' : '#85a6c2';
+      ctx.font = 'bold 8.5px -apple-system, sans-serif';
+      ctx.fillText(valHiddenBeforeArrive ? '' : s.role, sx + sw - 14, y + 11.8);
     });
     ctx.restore();
 
     // Right: Safe Caller Buffer [0x60..0x61]
-    this._wire(ctx, [[230, 48], [250, 48]], p.bufOk, '#52e3b6');
+    const bx = 272;
+    const by = 28;
+    const bw = 78;
+    const bh = 112;
     ctx.save();
-    ctx.fillStyle = p.bufOk ? 'rgba(12, 54, 42, 0.92)' : '#0f1b27';
-    this._roundRect(ctx, 250, 14, 82, 70, 6);
+    ctx.fillStyle = p.bufOk ? 'rgba(14, 58, 46, 0.92)' : '#0f1b27';
+    this._roundRect(ctx, bx, by, bw, bh, 10);
     ctx.fill();
-    ctx.strokeStyle = p.bufOk ? '#52e3b6' : '#3a536b';
-    ctx.lineWidth = p.bufOk ? 1.8 : 1.2;
-    if (p.bufOk) {
-      ctx.shadowColor = '#52e3b6';
-      ctx.shadowBlur = 7;
-    }
+    ctx.strokeStyle = p.bufOk ? '#52e3b6' : '#365068';
+    ctx.lineWidth = p.bufOk ? 2 : 1.3;
     ctx.stroke();
-    ctx.shadowBlur = 0;
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = p.bufOk ? '#9effdd' : '#89a8c4';
-    ctx.font = 'bold 8px monospace';
-    ctx.fillText('安全領域 [R2]', 291, 25);
+    ctx.fillStyle = p.bufOk ? '#9effdd' : '#8da9c4';
+    ctx.font = 'bold 9.5px -apple-system, sans-serif';
+    ctx.fillText('安全領域', bx + bw / 2, 46);
+    ctx.font = 'bold 8.5px monospace';
+    ctx.fillText('0x60..61', bx + bw / 2, 58);
 
     for (let i = 0; i < 2; i++) {
-      const bx = 257 + i * 36;
-      ctx.fillStyle = p.bufOk ? 'rgba(22, 118, 84, 0.88)' : '#172534';
-      this._roundRect(ctx, bx, 33, 32, 26, 4);
+      const cy = 68 + i * 28;
+      ctx.fillStyle = p.bufOk ? 'rgba(24, 120, 88, 0.9)' : '#172534';
+      this._roundRect(ctx, bx + 10, cy, bw - 20, 23, 5);
       ctx.fill();
       ctx.strokeStyle = p.bufOk ? '#7effcf' : '#334b61';
       ctx.lineWidth = 1;
       ctx.stroke();
-      ctx.fillStyle = '#9ac0db';
-      ctx.font = 'bold 7px monospace';
-      ctx.fillText(`0x6${i}`, bx + 16, 41);
       ctx.fillStyle = p.bufOk ? '#ffffff' : '#658099';
-      ctx.font = 'bold 10px monospace';
-      ctx.fillText(p.buf[i], bx + 16, 52);
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(p.buf[i], bx + bw / 2, cy + 12);
+    }
+    ctx.fillStyle = p.bufOk ? '#8fffdc' : '#718da6';
+    ctx.font = 'bold 9px -apple-system, sans-serif';
+    ctx.fillText(p.bufOk ? '✔ 無傷!' : '待機中', bx + bw / 2, 131);
+    ctx.restore();
+
+    // Animated Data Packets traveling between R1, Stack 0xEE, and Buffer!
+    if (p.stage === 0) {
+      this._packet(ctx, [[53, 108], [196, rowY(1) + 12]], moveT, "'A'", '#52e3b6', '#103429');
+      this._flashRect(ctx, sx + 8, rowY(1), sw - 16, 23, 5, flashT, '#52e3b6');
+    } else if (p.stage === 1) {
+      this._packet(ctx, [[53, 44], [53, 118]], moveT, "'B'", '#ff7b82', '#3a1a22');
+      this._flashRect(ctx, 10, 88, 86, 56, 9, flashT, '#ff7b82');
+    } else if (p.stage === 2) {
+      this._packet(ctx, [[196, rowY(1) + 12], [53, 118]], Math.min(1, moveT * 1.1), "'A'", '#52e3b6', '#103429');
+      if (phaseT >= 0.45) {
+        const bT = easeInOutQuad(Math.min(1, (phaseT - 0.45) / 0.32));
+        this._packet(ctx, [[96, 118], [bx + bw / 2, 108]], bT, '"BA"', '#ffd166', '#332814');
+      }
+      this._flashRect(ctx, bx, by, bw, bh, 10, flashT, '#52e3b6');
+    } else {
+      this._packet(ctx, [[53, 44], [196, rowY(1) + 12]], moveT, "'!'", '#ff7b82', '#3a1a22');
+      this._flashRect(ctx, sx + 8, rowY(1), sw - 16, 23, 5, flashT, '#ff7b82');
     }
 
-    ctx.fillStyle = p.bufOk ? '#7effcf' : '#718da6';
-    ctx.font = 'bold 8px monospace';
-    ctx.fillText(p.bufOk ? '✔ CRT "BA"' : '待機中', 291, 73);
-    ctx.restore();
-
-    this._caption(ctx, p.msg, this.stepIdx, 4, p.stage === 3 ? '#52e3b6' : p.fnAccent);
+    this._caption(ctx, p.msg, this.stepIdx, 4, p.stage === 3 ? '#52e3b6' : p.fnCol);
   }
 
-  // 55c: MALLOC_STRDUP — Static Source vs User-Space Heap (malloc / strdup / OOM / free + reuse)
+  // 55c: MALLOC_STRDUP (HI-RES 360×168 Heap Copy / Mutate / OOM Bounce / Free+Reuse)
   _drawCh5MallocStrdup(ctx) {
     const phases = [
-      {
-        stage: 0,
-        c0Used: true,
-        c0Txt: 'OK\\0',
-        c1Used: false,
-        c1Txt: '????',
-        badge: 'p1 = 0x71',
-        accent: '#52e3b6',
-        msg: '① strdup(0x50) ▶ malloc が CHUNK 0 [0x70]=1 を確保し "OK\\0" を複製！',
-      },
-      {
-        stage: 1,
-        c0Used: true,
-        c0Txt: 'MK\\0',
-        c1Used: false,
-        c1Txt: '????',
-        badge: '*p1 ← \'M\'',
-        accent: '#ffd166',
-        msg: '② ヒープ複製側 *p1 だけ \'M\' に改変 ▶ 静的 "OK" は無傷、独立保持！',
-      },
-      {
-        stage: 2,
-        c0Used: true,
-        c0Txt: 'MK\\0',
-        c1Used: true,
-        c1Txt: 'USED',
-        badge: 'OOM → 0 (!)',
-        accent: '#ff7b82',
-        msg: '③ 2区画とも満杯で3回目の malloc ▶ 0 (OOM "!") を返して安全拒否！',
-      },
-      {
-        stage: 3,
-        c0Used: true,
-        c0Txt: 'REUSE!',
-        c1Used: true,
-        c1Txt: 'USED',
-        badge: 'free→p4==p1',
-        accent: '#52e3b6',
-        msg: '④ free(p1) で [0x70]←0 解放 ▶ 次の malloc が 0x71 を再利用 ("R")！',
-      },
+      { stage: 0, c0Used: true, c0Txt: 'OK\\0', c1Used: false, c1Txt: '????', badge: 'p1 = 0x71', accent: '#52e3b6', msg: '① strdup(0x50) ▶ malloc が CHUNK 0 [0x70]=1 を確保し "OK\\0" を複製！' },
+      { stage: 1, c0Used: true, c0Txt: 'MK\\0', c1Used: false, c1Txt: '????', badge: '*p1 ← \'M\'', accent: '#ffd166', msg: '② ヒープ複製側 *p1 だけ \'M\' に改変 ▶ 静的 "OK" は無傷、独立保持！' },
+      { stage: 2, c0Used: true, c0Txt: 'MK\\0', c1Used: true, c1Txt: 'USED', badge: 'OOM → 0 (!)', accent: '#ff7b82', msg: '③ 2区画とも満杯で3回目の malloc ▶ 0 (OOM "!") を返して安全拒否！' },
+      { stage: 3, c0Used: true, c0Txt: 'REUSE!', c1Used: true, c1Txt: 'USED', badge: 'free→p4==p1', accent: '#52e3b6', msg: '④ free(p1) で [0x70]←0 解放 ▶ 次の malloc が 0x71 を再利用 ("R")！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.7);
+    const moveT = this._easeMove(phaseT, 0.1, 0.5);
 
     // Left: Static source string [0x50..0x52]
+    this._box(ctx, 10, 34, 86, 100, 9, '#0f1f2e', '#7ee8ff', 1.6);
     ctx.save();
-    ctx.fillStyle = '#0f1f2e';
-    this._roundRect(ctx, 8, 16, 82, 64, 6);
-    ctx.fill();
-    ctx.strokeStyle = '#7ee8ff';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#9be8ff';
-    ctx.font = 'bold 8px monospace';
-    ctx.fillText('静的 0x50..52', 49, 28);
+    ctx.font = 'bold 9px monospace';
+    ctx.fillText('静的 0x50..52', 53, 52);
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 13px monospace';
-    ctx.fillText('"OK\\0"', 49, 49);
+    ctx.font = 'bold 16px ui-monospace, Menlo, monospace';
+    ctx.fillText('"OK\\0"', 53, 86);
     ctx.fillStyle = '#7effcf';
-    ctx.font = 'bold 8px monospace';
-    ctx.fillText('常に無傷!', 49, 68);
+    ctx.font = 'bold 9.5px -apple-system, sans-serif';
+    ctx.fillText('✔ 常に無傷!', 53, 118);
     ctx.restore();
 
-    // Wire from Static to Heap
-    this._wire(ctx, [[90, 48], [116, 48]], p.stage === 0 || p.stage === 1, p.accent);
+    this._wire(ctx, [[96, 84], [118, 52]], p.stage === 0 || p.stage === 1, p.accent);
 
-    // Center-Right: Heap Pool (Chunk 0 @ 0x70 & Chunk 1 @ 0x80)
     const drawChunk = (y, title, hdrHex, used, payload, highlight, isReuse) => {
-      ctx.save();
-      ctx.fillStyle = used ? 'rgba(20, 68, 56, 0.82)' : '#121d28';
-      if (highlight && p.stage === 1) ctx.fillStyle = 'rgba(104, 70, 18, 0.85)';
-      if (p.stage === 2 && !highlight) ctx.fillStyle = 'rgba(104, 66, 18, 0.82)';
-      this._roundRect(ctx, 116, y, 134, 38, 6);
-      ctx.fill();
-      ctx.strokeStyle = highlight ? p.accent : used ? '#ffd166' : '#3a5066';
-      ctx.lineWidth = highlight ? 1.8 : 1.2;
-      if (highlight) {
-        ctx.shadowColor = p.accent;
-        ctx.shadowBlur = 7;
-      }
-      ctx.stroke();
-      ctx.shadowBlur = 0;
+      const fill = used
+        ? (highlight && p.stage === 1 ? 'rgba(104, 70, 18, 0.85)' : p.stage === 2 && !highlight ? 'rgba(104, 66, 18, 0.82)' : 'rgba(20, 68, 56, 0.85)')
+        : '#121d28';
+      this._box(ctx, 118, y, 146, 58, 9, fill, highlight ? p.accent : used ? '#ffd166' : '#3a5066', highlight ? 2 : 1.3, highlight ? p.accent : '');
 
-      // Header byte badge
-      ctx.fillStyle = used ? (isReuse ? '#1f8a65' : '#9c6318') : '#1c3b36';
-      this._roundRect(ctx, 122, y + 6, 42, 26, 4);
-      ctx.fill();
-      ctx.strokeStyle = used ? (isReuse ? '#7effcf' : '#ffd166') : '#52e3b6';
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      this._box(ctx, 126, y + 10, 48, 38, 6, used ? (isReuse ? '#1f8a65' : '#9c6318') : '#1c3b36', used ? (isReuse ? '#7effcf' : '#ffd166') : '#52e3b6', 1.2);
+      ctx.save();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#dceeff';
-      ctx.font = 'bold 7.5px monospace';
-      ctx.fillText(hdrHex, 143, y + 15);
+      ctx.font = 'bold 9px monospace';
+      ctx.fillText(hdrHex, 150, y + 25);
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 8.5px monospace';
-      ctx.fillText(used ? (isReuse ? '0→1' : 'USED') : 'FREE', 143, y + 26);
+      ctx.font = 'bold 9.5px monospace';
+      ctx.fillText(used ? (isReuse ? '0→1' : 'USED') : 'FREE', 150, y + 40);
 
-      // Payload preview
       ctx.textAlign = 'left';
       ctx.fillStyle = '#9ec0da';
-      ctx.font = 'bold 7.5px monospace';
-      ctx.fillText(title, 170, y + 14);
+      ctx.font = 'bold 8.5px monospace';
+      ctx.fillText(title, 182, y + 23);
       ctx.fillStyle = used ? '#ffffff' : '#657e96';
-      ctx.font = 'bold 10.5px monospace';
-      ctx.fillText(payload, 170, y + 28);
+      ctx.font = 'bold 13.5px monospace';
+      ctx.fillText(payload, 182, y + 42);
       ctx.restore();
     };
 
-    drawChunk(10, 'CHUNK 0 (0x71~)', '0x70', p.c0Used, p.c0Txt, p.stage !== 2, p.stage === 3);
-    drawChunk(54, 'CHUNK 1 (0x81~)', '0x80', p.c1Used, p.c1Txt, p.stage === 2, false);
+    drawChunk(18, 'CHUNK 0 (0x71~)', '0x70', p.c0Used, p.stage === 0 && phaseT < 0.5 ? '....' : p.c0Txt, p.stage !== 2, p.stage === 3);
+    drawChunk(92, 'CHUNK 1 (0x81~)', '0x80', p.c1Used, p.c1Txt, p.stage === 2, false);
 
-    // Right: Result / OOM / Reuse pill
-    this._wire(ctx, [[250, 48], [268, 48]], true, p.accent);
+    this._wire(ctx, [[264, 84], [280, 84]], true, p.accent);
     this._pill(
       ctx,
-      268,
-      20,
-      64,
-      56,
-      `${p.badge}\nCRT\n${p.stage === 0 ? '"OK"' : p.stage === 1 ? 'OK:MK' : p.stage === 2 ? 'OK:MK:!' : 'OK:MK:!R'}`,
+      280,
+      36,
+      72,
+      96,
+      `${p.badge}\n\nCRT\n${p.stage === 0 ? '"OK"' : p.stage === 1 ? 'OK:MK' : p.stage === 2 ? 'OK:MK:!' : 'OK:MK:!R'}`,
       true,
       p.accent
     );
 
+    if (p.stage === 0) {
+      this._packet(ctx, [[53, 84], [210, 48]], moveT, '"OK"', '#52e3b6', '#103429');
+    } else if (p.stage === 1) {
+      this._packet(ctx, [[280, 50], [210, 48]], moveT, "'M'", '#ffd166', '#332814');
+      this._flashRect(ctx, 118, 18, 146, 58, 9, this._pulseFlash(phaseT, 0.58, 0.3), '#ffd166');
+    } else if (p.stage === 2) {
+      const bt = phaseT < 0.45 ? this._easeMove(phaseT, 0.08, 0.34) : 1 - this._easeMove(phaseT, 0.45, 0.32);
+      this._packet(ctx, [[96, 84], [116, 120]], bt, '満杯!', '#ff7b82', '#3a1a22');
+      this._badge(ctx, 142, 76, 98, 16, '✕ OOM拒否 (0)', '#ff7b82', '#31141a');
+    } else {
+      this._packet(ctx, [[280, 50], [150, 48]], moveT, 'free→再利用', '#52e3b6', '#103429');
+      this._flashRect(ctx, 118, 18, 146, 58, 9, this._pulseFlash(phaseT, 0.58, 0.32), '#52e3b6');
+    }
+
     this._caption(ctx, p.msg, this.stepIdx, 4, p.accent);
   }
 
-  // 56: KALLOC_MAP — 4-Slot Physical Bitmap Allocator ([0x60..0x63])
+  // 56: KALLOC_MAP — 4-Slot Physical Bitmap Allocator (HI-RES 360×168 Sweep Cursor)
   _drawCh5KallocMap(ctx) {
     const phases = [
-      { slots: [1, 0, 1, 0], focus: 1, act: 'kalloc()', out: 'SLOT 1', msg: '① 初期ビットマップ [1,0,1,0] ▶ 先頭から空き(0)を走査し SLOT 1 を確保！' },
-      { slots: [1, 1, 1, 0], focus: 3, act: 'kalloc()', out: 'SLOT 3', msg: '② 次の kalloc() ▶ 0..2 は使用中(1)、空き SLOT 3 を発見し 1 に更新！' },
-      { slots: [0, 1, 1, 1], focus: 0, act: 'kfree(0)', out: '0→FREE', msg: '③ kfree(0) ▶ 終了プロセスの SLOT 0 へ 0 を書き戻し再利用可能に！' },
-      { slots: [1, 1, 1, 1], focus: 0, act: 'kalloc()', out: 'SLOT 0!', msg: '④ 再確保 kalloc() ▶ 解放された SLOT 0 を即座に再利用 → CRT "130"！' },
+      { slots: [1, 0, 1, 0], before: 0, focus: 1, act: 'kalloc()', out: 'SLOT 1', msg: '① 初期ビットマップ [1,0,1,0] ▶ 先頭から空き(0)を走査し SLOT 1 を確保！' },
+      { slots: [1, 1, 1, 0], before: 0, focus: 3, act: 'kalloc()', out: 'SLOT 3', msg: '② 次の kalloc() ▶ 0..2 は使用中(1)、空き SLOT 3 を発見し 1 に更新！' },
+      { slots: [0, 1, 1, 1], before: 1, focus: 0, act: 'kfree(0)', out: '0→FREE', msg: '③ kfree(0) ▶ 終了プロセスの SLOT 0 へ 0 を書き戻し再利用可能に！' },
+      { slots: [1, 1, 1, 1], before: 0, focus: 0, act: 'kalloc()', out: 'SLOT 0!', msg: '④ 再確保 kalloc() ▶ 解放された SLOT 0 を即座に再利用 → CRT "130"！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.72);
+    const col = p.act.startsWith('kfree') ? '#56ccf2' : '#52e3b6';
 
-    this._pill(ctx, 8, 28, 74, 34, `${p.act}\n→ ${p.out}`, true, p.act.startsWith('kfree') ? '#56ccf2' : '#52e3b6');
-    this._wire(ctx, [[82, 45], [104, 45]], true, p.act.startsWith('kfree') ? '#56ccf2' : '#ffd166');
+    this._pill(ctx, 10, 56, 82, 56, `${p.act}\n\n→ ${p.out}`, true, col);
+    this._wire(ctx, [[92, 84], [108, 84]], true, col);
 
-    // 4 physical memory slot tiles
+    const scanIdx = Math.min(p.focus, Math.floor((phaseT / 0.56) * (p.focus + 1)));
+    const settled = phaseT >= 0.56;
+
     for (let i = 0; i < 4; i++) {
-      const used = p.slots[i] === 1;
       const isFocus = p.focus === i;
-      const x = 104 + i * 57;
+      const val = isFocus && !settled ? p.before : p.slots[i];
+      const used = val === 1;
+      const x = 108 + i * 62;
+      const scanning = !settled && i === scanIdx;
+      this._box(
+        ctx,
+        x,
+        34,
+        56,
+        96,
+        8,
+        used ? 'rgba(130, 82, 20, 0.85)' : 'rgba(16, 86, 62, 0.88)',
+        scanning ? '#ffffff' : isFocus && settled ? col : used ? '#ffd166' : '#52e3b6',
+        scanning || (isFocus && settled) ? 2.2 : 1.3,
+        scanning || (isFocus && settled) ? col : ''
+      );
       ctx.save();
-      ctx.fillStyle = used ? 'rgba(130, 82, 20, 0.85)' : 'rgba(16, 86, 62, 0.88)';
-      this._roundRect(ctx, x, 14, 52, 64, 6);
-      ctx.fill();
-      ctx.strokeStyle = isFocus ? '#ffffff' : used ? '#ffd166' : '#52e3b6';
-      ctx.lineWidth = isFocus ? 2.2 : 1.3;
-      if (isFocus) {
-        ctx.shadowColor = used ? '#ffd166' : '#52e3b6';
-        ctx.shadowBlur = 9;
-      }
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#d4e8f8';
-      ctx.font = 'bold 8.5px monospace';
-      ctx.fillText(`SLOT ${i}`, x + 26, 26);
+      ctx.font = 'bold 9.5px monospace';
+      ctx.fillText(`SLOT ${i}`, x + 28, 52);
       ctx.fillStyle = used ? '#ffe39b' : '#96ffda';
-      ctx.font = 'bold 11px monospace';
-      ctx.fillText(used ? 'USED' : 'FREE', x + 26, 46);
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText(used ? 'USED' : 'FREE', x + 28, 82);
       ctx.fillStyle = '#99b8d0';
-      ctx.font = 'bold 8px monospace';
-      ctx.fillText(`0x6${i}=${p.slots[i]}`, x + 26, 65);
+      ctx.font = 'bold 9px monospace';
+      ctx.fillText(`0x6${i}=${val}`, x + 28, 112);
       ctx.restore();
+
+      if (scanning) {
+        this._badge(ctx, x + 6, 12, 44, 17, '探索↓', '#ffd166', '#261e12');
+      } else if (isFocus && settled) {
+        this._badge(ctx, x + 4, 12, 48, 17, p.act.startsWith('kfree') ? '解放!' : '確保!', col, '#0e2820');
+      }
     }
 
-    this._caption(ctx, p.msg, this.stepIdx, 4, p.act.startsWith('kfree') ? '#56ccf2' : '#52e3b6');
+    if (settled) {
+      this._flashRect(ctx, 108 + p.focus * 62, 34, 56, 96, 8, this._pulseFlash(phaseT, 0.56, 0.34), col);
+    }
+    this._badge(ctx, 128, 142, 168, 18, `Bitmap: [${p.slots.join(',')}]`, col, '#0f1c2b');
+    this._caption(ctx, p.msg, this.stepIdx, 4, col);
   }
 
-  // 57: HEAP_SBRK — Heap ↑ (BRK) vs ↓ Stack (SP) Collision Guard
+  // 57: HEAP_SBRK — Heap ↑ (BRK) vs ↓ Stack (SP) Collision Guard (HI-RES 360×168)
   _drawCh5HeapSbrk(ctx) {
     const phases = [
-      { brk: 46, sp: 62, req: 6, status: 'ok', msg: '① 初期空間(LIMIT=64): BRK=46, SP=62 (空き16B) ▶ sbrk(+6) を要求！' },
-      { brk: 52, sp: 62, req: 0, status: 'ok', msg: '② 46+6=52 <= SP(62) ▶ 安全なので許可！ BRK=52へ拡張し "H" を書込！' },
-      { brk: 52, sp: 62, req: 14, status: 'oom', msg: '③ sbrk(+14) 要求 ▶ 52+14=66 > SP(62)！ 衝突を検知し OOM拒否("!")！' },
-      { brk: 52, sp: 64, req: 0, status: 'safe', msg: '④ スタック無傷 ▶ POP で退避値 "S" を復元 → CRT "H!S" 安全完了！' },
+      { brkFrom: 46, brkTo: 46, sp: 62, req: 6, status: 'ok', msg: '① 初期空間(LIMIT=64): BRK=46, SP=62 (空き16B) ▶ sbrk(+6) を要求！' },
+      { brkFrom: 46, brkTo: 52, sp: 62, req: 0, status: 'ok', msg: '② 46+6=52 <= SP(62) ▶ 安全なので許可！ BRK=52へ拡張し "H" を書込！' },
+      { brkFrom: 52, brkTo: 52, sp: 62, req: 14, status: 'oom', msg: '③ sbrk(+14) 要求 ▶ 52+14=66 > SP(62)！ 衝突を検知し OOM拒否("!")！' },
+      { brkFrom: 52, brkTo: 52, sp: 64, req: 0, status: 'safe', msg: '④ スタック無傷 ▶ POP で退避値 "S" を復元 → CRT "H!S" 安全完了！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.72);
+    const moveT = this._easeMove(phaseT, 0.1, 0.58);
+    const curBrk = p.brkFrom + (p.brkTo - p.brkFrom) * moveT;
 
-    const barX = 14;
-    const barY = 26;
-    const barW = 312;
-    const barH = 38;
+    const barX = 16;
+    const barY = 52;
+    const barW = 328;
+    const barH = 56;
     const toX = (v) => barX + Math.round((v / 64) * barW);
 
-    ctx.save();
-    // Base 64B sandbox frame
-    ctx.fillStyle = '#0e1925';
-    this._roundRect(ctx, barX, barY, barW, barH, 6);
-    ctx.fill();
-    ctx.strokeStyle = p.status === 'oom' ? '#ff6b72' : '#56ccf2';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-
-    // Code region 0..46
+    this._box(ctx, barX, barY, barW, barH, 8, '#0e1925', p.status === 'oom' ? '#ff6b72' : '#56ccf2', 1.8);
     const codeEnd = toX(46);
+    ctx.save();
     ctx.fillStyle = 'rgba(54, 88, 122, 0.72)';
     ctx.fillRect(barX + 1, barY + 1, codeEnd - barX - 1, barH - 2);
     ctx.fillStyle = '#cce4fa';
-    ctx.font = 'bold 9px monospace';
+    ctx.font = 'bold 11px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('USER CODE (0..45)', (barX + codeEnd) / 2, barY + barH / 2);
 
-    // Heap region 46..brk
-    const brkX = toX(p.brk);
+    const brkX = toX(curBrk);
     if (brkX > codeEnd) {
-      ctx.fillStyle = 'rgba(42, 168, 120, 0.85)';
+      ctx.fillStyle = 'rgba(42, 168, 120, 0.88)';
       ctx.fillRect(codeEnd, barY + 1, brkX - codeEnd, barH - 2);
       ctx.fillStyle = '#ecfff8';
-      ctx.font = 'bold 8.5px monospace';
+      ctx.font = 'bold 9.5px monospace';
       ctx.fillText('HEAP↑', (codeEnd + brkX) / 2, barY + barH / 2);
     }
 
-    // Requested OOM overlay
     if (p.status === 'oom') {
-      const reqEnd = Math.min(barX + barW - 1, toX(Math.min(64, p.brk + p.req)));
-      ctx.fillStyle = 'rgba(220, 48, 64, 0.52)';
+      const reqVal = curBrk + p.req * moveT;
+      const reqEnd = Math.min(barX + barW - 1, toX(Math.min(64, reqVal)));
+      ctx.fillStyle = 'rgba(220, 48, 64, 0.54)';
       ctx.fillRect(brkX, barY + 2, reqEnd - brkX, barH - 4);
       ctx.strokeStyle = '#ff7b82';
-      ctx.setLineDash([3, 2]);
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
       ctx.strokeRect(brkX, barY + 2, reqEnd - brkX, barH - 4);
       ctx.setLineDash([]);
+      if (moveT > 0.5) {
+        this._badge(ctx, barX + barW - 110, 18, 108, 22, '💥 SPと衝突!', '#ff7b82', '#31141a');
+      }
     }
 
-    // Stack region sp..64
     const spX = toX(p.sp);
     if (spX < barX + barW) {
-      ctx.fillStyle = 'rgba(186, 128, 32, 0.82)';
+      ctx.fillStyle = 'rgba(186, 128, 32, 0.86)';
       ctx.fillRect(spX, barY + 1, barX + barW - spX - 1, barH - 2);
-      ctx.fillStyle = '#fff5d1';
-      ctx.font = 'bold 8px monospace';
-      ctx.fillText('↓SP', (spX + barX + barW) / 2, barY + barH / 2);
     }
-
-    // Top markers for BRK & SP
-    ctx.fillStyle = '#52e3b6';
-    ctx.font = 'bold 9px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(`BRK=${p.brk}`, brkX, 16);
-    ctx.fillStyle = '#ffd166';
-    ctx.fillText(`SP=${p.sp}`, Math.min(barX + barW - 18, spX), 76);
-
-    // Status pill
     ctx.restore();
+
+    this._badge(ctx, brkX - 32, 24, 64, 20, `BRK=${Math.round(curBrk)}`, '#52e3b6', '#0e2820');
+    this._badge(ctx, Math.min(barX + barW - 60, spX - 28), 118, 60, 20, `SP=${p.sp}`, '#ffd166', '#28200e');
+
     this._pill(
       ctx,
-      14,
-      70,
-      152,
-      20,
-      p.status === 'oom' ? '🛡 OOM拒否 (BRK+14 > SP!)' : p.status === 'safe' ? '✔ スタック無傷 "H!S"' : `空き領域: ${p.sp - p.brk}B`,
+      16,
+      118,
+      198,
+      30,
+      p.status === 'oom' ? '🛡 OOM拒否 (BRK+14 > SP!)' : p.status === 'safe' ? '✔ スタック無傷 "H!S"' : `空き領域: ${Math.max(0, Math.round(p.sp - curBrk))}B`,
       true,
       p.status === 'oom' ? '#ff6b72' : '#52e3b6'
     );
-
     this._caption(ctx, p.msg, this.stepIdx, 4, p.status === 'oom' ? '#ff7b82' : '#52e3b6');
   }
 
-  // 58: SYSCALL_MUX — Multi-Syscall Dispatcher (1=WRITE, 2=READ, 3=EXIT)
+  // 58: SYSCALL_MUX — Multi-Syscall Dispatcher (HI-RES 360×168)
   _drawCh5SyscallMux(ctx) {
     const phases = [
-      { num: 2, active: 1, detail: 'KB 0xF1 → R1', msg: '① R0=2 (SYS_READ) ▶ キーボード 0xF1 から1文字取得し R1 で返却！' },
-      { num: 1, active: 0, detail: 'R1 → CRT 0xF0', msg: '② R0=1 (SYS_WRITE) ▶ R1 の文字を緑色 CRT 0xF0 へ代行出力し IRET！' },
-      { num: 3, active: 2, detail: 'K=1 安全HALT', msg: '③ R0=3 (SYS_EXIT) ▶ 入力終了(0)を検知 → カーネルが安全に HALT！' },
+      { num: 2, active: 1, msg: '① R0=2 (SYS_READ) ▶ キーボード 0xF1 から1文字取得し R1 で返却！' },
+      { num: 1, active: 0, msg: '② R0=1 (SYS_WRITE) ▶ R1 の文字を緑色 CRT 0xF0 へ代行出力し IRET！' },
+      { num: 3, active: 2, msg: '③ R0=3 (SYS_EXIT) ▶ 入力終了(0)を検知 → カーネルが安全に HALT！' },
     ];
     const p = phases[this.stepIdx % 3];
-
-    this._pill(ctx, 8, 28, 72, 34, `USER K=0\nSYSCALL\nR0 = ${p.num}`, true, '#c89bff');
-    this._wire(ctx, [[80, 45], [108, 45]], true, '#c89bff');
-
-    this._chip(ctx, 108, 16, 76, 58, '0x08 MUX', 'R0 分岐判定', '#7ee8ff', true);
-
+    const phaseT = this._phaseT(0.68);
+    const inT = this._easeMove(phaseT, 0.04, 0.34);
+    const outT = this._easeMove(phaseT, 0.44, 0.38);
     const routes = [
-      { lbl: '1: WRITE → CRT', y: 10, c: '#52e3b6' },
-      { lbl: '2: READ ← KB', y: 36, c: '#ffd166' },
-      { lbl: '3: EXIT → HALT', y: 62, c: '#ff8a7a' },
+      { lbl: '1: WRITE → CRT', y: 24, c: '#52e3b6' },
+      { lbl: '2: READ ← KB', y: 68, c: '#ffd166' },
+      { lbl: '3: EXIT → HALT', y: 112, c: '#ff8a7a' },
     ];
+
+    this._pill(ctx, 10, 52, 82, 64, `USER K=0\nSYSCALL\nR0 = ${p.num}`, true, '#c89bff');
+    this._wire(ctx, [[92, 84], [116, 84]], true, '#c89bff');
+    this._chip(ctx, 116, 40, 82, 88, '0x08 MUX', 'R0 分岐判定', '#7ee8ff', true);
+
     routes.forEach((r, i) => {
       const on = p.active === i;
-      this._wire(ctx, [[184, 28 + i * 17], [216, r.y + 11]], on, r.c);
-      this._pill(ctx, 216, r.y, 116, 22, r.lbl, on, r.c);
+      const pts = [[198, 56 + i * 28], [224, r.y + 18]];
+      this._wire(ctx, pts, on && phaseT >= 0.4, r.c);
+      this._pill(ctx, 224, r.y, 126, 36, r.lbl, on && phaseT >= 0.72, r.c);
     });
+
+    if (phaseT < 0.4) {
+      this._packet(ctx, [[92, 84], [156, 84]], inT, `R0=${p.num}`, '#c89bff', '#2c1c42');
+    } else {
+      const r = routes[p.active];
+      this._packet(ctx, [[198, 56 + p.active * 28], [286, r.y + 18]], outT, String(p.num), r.c, '#152436');
+      this._flashRect(ctx, 224, r.y, 126, 36, 5, this._pulseFlash(phaseT, 0.72, 0.25), r.c);
+    }
 
     this._caption(ctx, p.msg, this.stepIdx, 3, routes[p.active].c);
   }
 
-  // 59: PCB_CTX_SW — PCB Context Switch + vDSO (POP R0; RET) Trampoline
+  // 59: PCB_CTX_SW — PCB Context Switch + vDSO Trampoline (HI-RES 360×168)
   _drawCh5PcbCtx(ctx) {
     const phases = [
       { stage: 0, msg: '① Proc 0 ("A") が YIELD ▶ save_ctx が R0..R3・SP・EPC を PCB 0 へ退避！' },
@@ -2642,24 +3549,34 @@ export class StoryDiagramPlayer {
       { stage: 3, msg: '④ 交互に切替完了 ▶ レジスタもスタックも一切壊さず CRT "A1B2"！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.1, 0.56);
 
     const p0On = p.stage === 0 || p.stage === 3;
     const p1On = p.stage >= 1;
-    this._chip(ctx, 8, 12, 86, 34, 'PCB 0 (A→B)', 'BASE:0x80', '#7ee8ff', p0On);
-    this._chip(ctx, 8, 52, 86, 34, 'PCB 1 (1→2)', 'BASE:0xA4', '#ffd166', p1On);
+    this._chip(ctx, 10, 26, 98, 50, 'PCB 0 (A→B)', 'BASE: 0x80', '#7ee8ff', p0On);
+    this._chip(ctx, 10, 92, 98, 50, 'PCB 1 (1→2)', 'BASE: 0xA4', '#ffd166', p1On);
 
-    this._wire(ctx, [[94, 29], [122, 46]], p.stage === 0, '#7ee8ff');
-    this._wire(ctx, [[94, 69], [122, 52]], p.stage >= 1, '#ffd166');
+    this._wire(ctx, [[108, 51], [134, 72]], p.stage === 0 || p.stage === 3, '#7ee8ff');
+    this._wire(ctx, [[108, 117], [134, 96]], p.stage >= 1, '#ffd166');
 
-    this._chip(ctx, 122, 16, 92, 64, 'CTX SWITCH', p.stage === 0 ? 'save_ctx' : 'MMU+SP切替', '#c89bff', true);
+    this._chip(ctx, 134, 34, 98, 100, 'CTX SWITCH', p.stage === 0 ? 'save_ctx' : 'MMU+SP切替', '#c89bff', true);
+    this._wire(ctx, [[232, 84], [254, 84]], p.stage >= 2, '#52e3b6');
+    this._pill(ctx, 254, 34, 98, 100, p.stage >= 2 ? 'vDSO復帰\n\nPOP R0\nRET → K=0' : '退避・準備\n\n[EPC, R0]\nPUSH完了', p.stage >= 2, '#52e3b6');
 
-    this._wire(ctx, [[214, 48], [238, 48]], p.stage >= 2, '#52e3b6');
-    this._pill(ctx, 238, 18, 94, 58, p.stage >= 2 ? 'vDSO復帰\nPOP R0\nRET → K=0' : '退避・準備\n[EPC, R0]\nPUSH完了', p.stage >= 2, '#52e3b6');
-
+    if (p.stage === 0) {
+      this._packet(ctx, [[183, 84], [59, 51]], moveT, 'save', '#7ee8ff', '#102836');
+    } else if (p.stage === 1) {
+      this._packet(ctx, [[59, 117], [183, 84]], moveT, 'restore', '#ffd166', '#332814');
+    } else if (p.stage === 2) {
+      this._packet(ctx, [[183, 84], [302, 84]], moveT, 'IRET!', '#52e3b6', '#103429');
+    } else {
+      this._packet(ctx, [[59, 51], [183, 84], [59, 117]], (this.time * 0.55) % 1, 'A↔1', '#52e3b6', '#103429');
+    }
     this._caption(ctx, p.msg, this.stepIdx, 4, p.stage >= 2 ? '#52e3b6' : '#c89bff');
   }
 
-  // 60: RR_SCHED — Preemptive Timer IRQ Round-Robin Scheduler
+  // 60: RR_SCHED — Preemptive Timer IRQ Round-Robin Scheduler (HI-RES 360×168)
   _drawCh5RrSched(ctx) {
     const phases = [
       { pid: 0, irq: false, crt: 'W', msg: '① Proc 0 (気象W) 実行中 ▶ 自ら譲らない無限ループでもタイマーが減算！' },
@@ -2668,22 +3585,40 @@ export class StoryDiagramPlayer {
       { pid: 1, irq: true, crt: 'WPWPPP', msg: '④ 一定拍ごとに W ↔ P を自動交代 ▶ 1つのCPUで並列稼働 "WPWPPP"！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.08, 0.56);
 
-    this._chip(ctx, 8, 18, 74, 56, 'TMR_IRQ', p.irq ? '⚡ IRQ=1!' : 'CNT 減算中', '#52e3b6', p.irq);
-    this._wire(ctx, [[82, 46], [108, 46]], p.irq, '#52e3b6');
+    this._chip(ctx, 10, 34, 84, 84, 'TMR_IRQ', p.irq ? '⚡ IRQ=1!' : 'CNT 減算中', '#52e3b6', p.irq);
+    // Live shrinking timer bar underneath TMR_IRQ!
+    const frac = p.irq ? 0.05 : Math.max(0.08, 1 - phaseT * 0.85);
+    this._box(ctx, 14, 126, 76, 12, 6, '#13212f', '#385168', 1);
+    ctx.save();
+    ctx.fillStyle = p.irq ? '#ff7b82' : '#52e3b6';
+    this._roundRect(ctx, 15, 127, Math.max(4, 74 * frac), 10, 5);
+    ctx.fill();
+    ctx.restore();
 
-    this._chip(ctx, 108, 16, 90, 60, 'sched_next', '240 − cur_pcb', '#7ee8ff', true);
+    this._wire(ctx, [[94, 76], [120, 76]], p.irq, '#52e3b6');
+    this._chip(ctx, 120, 36, 94, 80, 'sched_next', '240 − cur_pcb', '#7ee8ff', true);
 
-    this._wire(ctx, [[198, 32], [228, 26]], p.pid === 0, '#7ee8ff');
-    this._wire(ctx, [[198, 60], [228, 66]], p.pid === 1, '#ffd166');
+    this._wire(ctx, [[214, 58], [238, 46]], p.pid === 0, '#7ee8ff');
+    this._wire(ctx, [[214, 94], [238, 106]], p.pid === 1, '#ffd166');
 
-    this._pill(ctx, 228, 12, 104, 28, `P0: 気象 "W"${p.pid === 0 ? ' ◀RUN' : ''}`, p.pid === 0, '#7ee8ff');
-    this._pill(ctx, 228, 52, 104, 28, `P1: 電力 "P"${p.pid === 1 ? ' ◀RUN' : ''}`, p.pid === 1, '#ffd166');
+    this._pill(ctx, 238, 24, 114, 44, `P0: 気象 "W"${p.pid === 0 ? '\n◀ RUN' : ''}`, p.pid === 0, '#7ee8ff');
+    this._pill(ctx, 238, 84, 114, 44, `P1: 電力 "P"${p.pid === 1 ? '\n◀ RUN' : ''}`, p.pid === 1, '#ffd166');
+    this._badge(ctx, 126, 136, 184, 20, `CRT 履歴: "${p.crt}"`, '#52e3b6', '#0e2820');
 
+    if (p.irq) {
+      this._packet(ctx, [[94, 76], [167, 76]], moveT, '⚡IRQ', '#52e3b6', '#103429');
+      this._flashRect(ctx, 120, 36, 94, 80, 6, this._pulseFlash(phaseT, 0.52, 0.3), '#52e3b6');
+    } else {
+      const targetY = p.pid === 0 ? 46 : 106;
+      this._packet(ctx, [[167, 76], [238, targetY]], moveT, p.pid === 0 ? 'W' : 'P', p.pid === 0 ? '#7ee8ff' : '#ffd166', '#152436');
+    }
     this._caption(ctx, p.msg, this.stepIdx, 4, p.irq ? '#52e3b6' : '#7ee8ff');
   }
 
-  // 61: FAULT_ISOLATE — Faulty Process Isolation (Kill Rogue, Keep Survivor Alive!)
+  // 61: FAULT_ISOLATE — Faulty Process Isolation (HI-RES 360×168)
   _drawCh5FaultIsolate(ctx) {
     const phases = [
       { rogueDead: false, fault: true, crt: 'ARB', msg: '① 磁気嵐で暴走した P1 が CRT 0xF0 へ不正攻撃("X") ▶ MMU+PRIVが物理遮断！' },
@@ -2691,32 +3626,38 @@ export class StoryDiagramPlayer {
       { rogueDead: true, fault: false, crt: 'ARB!K', msg: '③ HALTせず sched_next へ復帰 ▶ 無事な生命維持 P0 が完走 → "ARB!K"！' },
     ];
     const p = phases[this.stepIdx % 3];
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.08, 0.5);
 
-    this._chip(ctx, 8, 12, 92, 32, 'P0 生命維持', 'READY/RUN', '#52e3b6', !p.fault);
-    this._chip(
-      ctx,
-      8,
-      52,
-      92,
-      32,
-      p.rogueDead ? 'P1 隔離済' : 'P1 暴走攻撃!',
-      p.rogueDead ? 'DEAD / FREE' : 'STOR [0xF0] X',
-      '#ff7b82',
-      !p.rogueDead
-    );
+    this._chip(ctx, 10, 26, 98, 48, 'P0 生命維持', 'READY / RUN', '#52e3b6', !p.fault);
+    this._chip(ctx, 10, 94, 98, 48, p.rogueDead ? 'P1 隔離済' : 'P1 暴走攻撃!', p.rogueDead ? 'DEAD / FREE' : 'STOR [0xF0] X', '#ff7b82', !p.rogueDead);
 
-    this._wire(ctx, [[100, 68], [134, 54]], p.fault, '#ff7b82');
-    this._wire(ctx, [[100, 28], [134, 38]], !p.fault, '#52e3b6');
+    this._wire(ctx, [[108, 50], [138, 70]], !p.fault, '#52e3b6');
+    this._wire(ctx, [[108, 118], [138, 98]], p.fault, '#ff7b82');
 
-    this._chip(ctx, 134, 16, 94, 62, '0x0C 隔離盾', p.rogueDead ? 'kill + kfree' : 'SAFE=0 遮断', p.fault ? '#ff7b82' : '#52e3b6', true);
+    this._chip(ctx, 138, 34, 100, 100, '0x0C 隔離盾', p.rogueDead ? 'kill + kfree' : 'SAFE=0 遮断', p.fault ? '#ff7b82' : '#52e3b6', true);
+    this._wire(ctx, [[238, 84], [262, 84]], true, p.fault ? '#ffd166' : '#52e3b6');
+    this._pill(ctx, 262, 42, 88, 84, `CRT出力\n\n"${p.crt}"`, true, p.fault ? '#ffd166' : '#52e3b6');
 
-    this._wire(ctx, [[228, 47], [252, 47]], true, p.fault ? '#ff7b82' : '#52e3b6');
-    this._pill(ctx, 252, 22, 80, 48, `CRT出力\n"${p.crt}"`, true, p.fault ? '#ffd166' : '#52e3b6');
-
+    if (this.stepIdx % 3 === 0) {
+      const hitT = Math.min(1, Math.max(0, (phaseT - 0.1) / 0.3));
+      const bT = Math.max(0, Math.min(1, (phaseT - 0.4) / 0.3));
+      if (bT === 0) {
+        this._packet(ctx, [[108, 118], [138, 98]], easeOutCubic(hitT), '"X"', '#ff7b82', '#3a1a22');
+      } else {
+        this._packet(ctx, [[138, 98], [96, 146]], easeOutCubic(bT), '✕ 遮断!', '#ff7b82', '#3a1a22');
+      }
+      this._flashRect(ctx, 138, 34, 100, 100, 6, this._pulseFlash(phaseT, 0.36, 0.28), '#ff7b82');
+    } else if (this.stepIdx % 3 === 1) {
+      this._packet(ctx, [[238, 84], [306, 84]], moveT, '"!"', '#ffd166', '#332814');
+      this._flashRect(ctx, 10, 94, 98, 48, 6, this._pulseFlash(phaseT, 0.5, 0.35), '#ff7b82');
+    } else {
+      this._packet(ctx, [[108, 50], [188, 84], [306, 84]], moveT, '"K"✔', '#52e3b6', '#103429');
+    }
     this._caption(ctx, p.msg, this.stepIdx, 3, p.fault ? '#ff7b82' : '#52e3b6');
   }
 
-  // 62: ARK_KERNEL_CORE — Integrated 4-Pillar ARK-OS Microkernel
+  // 62: ARK_KERNEL_CORE — Integrated 4-Pillar Microkernel (HI-RES 360×168)
   _drawCh5KernelCore(ctx) {
     const phases = [
       { pillar: 0, msg: '① 起動＋確保 ▶ kalloc で Slot0 を確保し DISK 0xF2 から防衛アプリを展開！' },
@@ -2725,25 +3666,29 @@ export class StoryDiagramPlayer {
       { pillar: 3, msg: '④ 統合完結 ▶ 4本柱のマイクロカーネルが 12,588 MOSFET 上で完全稼働！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.1, 0.56);
 
     const pillars = [
-      { x: 8, y: 10, t: 'DISK起動', s: '0xF2→RAM', c: '#ffd166' },
-      { x: 8, y: 54, t: 'kalloc/free', s: 'Slot管理', c: '#52e3b6' },
-      { x: 244, y: 10, t: 'RRマルチ', s: 'IRQ+SYS', c: '#7ee8ff' },
-      { x: 244, y: 54, t: '異常隔離', s: '0x0C防衛', c: '#ff7b82' },
+      { x: 10, y: 24, t: 'DISK起動', s: '0xF2→RAM', c: '#ffd166' },
+      { x: 10, y: 94, t: 'kalloc/free', s: 'Slot管理', c: '#52e3b6' },
+      { x: 256, y: 24, t: 'RRマルチ', s: 'IRQ+SYS', c: '#7ee8ff' },
+      { x: 256, y: 94, t: '異常隔離', s: '0x0C防衛', c: '#ff7b82' },
     ];
 
     pillars.forEach((pl, i) => {
       const on = p.pillar === 3 || p.pillar === i;
-      this._chip(ctx, pl.x, pl.y, 88, 34, pl.t, pl.s, pl.c, on);
-      if (i < 2) {
-        this._wire(ctx, [[96, pl.y + 17], [122, 47]], on, pl.c);
-      } else {
-        this._wire(ctx, [[218, 47], [244, pl.y + 17]], on, pl.c);
+      this._chip(ctx, pl.x, pl.y, 94, 48, pl.t, pl.s, pl.c, on);
+      const pts = i < 2 ? [[104, pl.y + 24], [132, 84]] : [[228, 84], [256, pl.y + 24]];
+      this._wire(ctx, pts, on, pl.c);
+      if (on) {
+        const tok = i === 0 ? 'OS' : i === 1 ? 'MEM' : i === 2 ? 'IRQ' : '🛡';
+        this._packet(ctx, pts, (moveT + i * 0.12) % 1, tok, pl.c, '#152436');
       }
     });
 
-    this._chip(ctx, 122, 16, 96, 62, 'ARK-OS', 'KERNEL CORE', '#c89bff', true);
+    this._chip(ctx, 132, 38, 96, 92, 'ARK-OS', 'KERNEL CORE', '#c89bff', true);
+    this._flashRect(ctx, 132, 38, 96, 92, 6, p.pillar === 3 ? 0.5 + 0.4 * Math.sin(this.time * 5) : this._pulseFlash(phaseT, 0.58, 0.28), p.pillar === 3 ? '#52e3b6' : '#c89bff');
     this._caption(ctx, p.msg, this.stepIdx, 4, p.pillar === 3 ? '#52e3b6' : pillars[p.pillar].c);
   }
 
@@ -2751,7 +3696,7 @@ export class StoryDiagramPlayer {
   // CHAPTER 6 LIVE DIAGRAMS (UNIX ENVIRONMENT ARK-OS, STAGES 63–68)
   // =========================================================================
 
-  // 63: FORK_CLONE — RAM_BANK (0xFA) Bank1 Copy + MMU Dual-PA Isolation (VA 37 -> 0x65 vs 0xA5)
+  // 63: FORK_CLONE — RAM_BANK Copy + MMU Dual-PA Isolation (HI-RES 360×168)
   _drawCh6ForkClone(ctx) {
     const phases = [
       { stage: 0, bank: 1, msg: '① RAM_BANK[0xFA]←1 ▶ Bank1親砂場(0x40..6F)を子砂場(0x80..AF)へ48B複製！' },
@@ -2760,139 +3705,102 @@ export class StoryDiagramPlayer {
       { stage: 3, bank: 1, msg: '④ 親の同じ VA 37 は B1[0x65]=\'A\' のまま無傷！ ▶ CRT "XRK7:ARK7" 実証！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.1, 0.56);
     const copied = p.stage >= 1;
     const mutated = p.stage >= 2;
 
-    this._chip(
-      ctx,
-      8,
-      12,
-      84,
-      36,
-      '親 0x40 (R0=1)',
-      'VA37→0x65 \'A\'',
-      '#7ee8ff',
-      p.stage === 0 || p.stage === 3
-    );
-    this._chip(
-      ctx,
-      8,
-      54,
-      84,
-      36,
-      '子 0x80 (R0=0)',
-      mutated ? 'VA37→0xA5 \'X\'!' : copied ? 'VA37→0xA5 \'A\'' : '未複製(空)',
-      mutated ? '#ffd166' : '#52e3b6',
-      p.stage >= 1
-    );
+    this._chip(ctx, 10, 24, 96, 52, '親 0x40 (R0=1)', "VA37→0x65 'A'", '#7ee8ff', p.stage === 0 || p.stage === 3);
+    this._chip(ctx, 10, 92, 96, 52, '子 0x80 (R0=0)', mutated ? "VA37→0xA5 'X'!" : copied ? "VA37→0xA5 'A'" : '未複製 (空)', mutated ? '#ffd166' : '#52e3b6', p.stage >= 1);
 
-    this._wire(ctx, [[92, 30], [120, 44]], p.stage === 0 || p.stage === 3, '#7ee8ff');
-    this._wire(ctx, [[92, 72], [120, 56]], p.stage >= 1, mutated ? '#ffd166' : '#52e3b6');
+    this._wire(ctx, [[106, 50], [132, 72]], p.stage === 0 || p.stage === 3, '#7ee8ff');
+    this._wire(ctx, [[106, 118], [132, 96]], p.stage >= 1, mutated ? '#ffd166' : '#52e3b6');
 
-    this._chip(
-      ctx,
-      120,
-      16,
-      92,
-      64,
-      'RAM_BANK',
-      p.stage === 0 ? '0xFA=1 複製中' : p.stage === 1 ? '0xFA=0 PCB更新' : 'MMU 物理分離',
-      p.bank ? '#52e3b6' : '#c89bff',
-      true
-    );
-
-    this._wire(ctx, [[212, 48], [238, 48]], p.stage >= 2, '#52e3b6');
+    this._chip(ctx, 132, 34, 98, 100, 'RAM_BANK', p.stage === 0 ? '0xFA=1 複製中' : p.stage === 1 ? '0xFA=0 PCB更新' : 'MMU 物理分離', p.bank ? '#52e3b6' : '#c89bff', true);
+    this._wire(ctx, [[230, 84], [254, 84]], p.stage >= 2, '#52e3b6');
     this._pill(
       ctx,
-      238,
-      14,
-      94,
-      68,
+      254,
+      30,
+      98,
+      108,
       p.stage === 0
         ? 'Bank 1 Copy\n0x40 → 0x80\n48 Bytes'
         : p.stage === 1
-          ? 'fork() 返り値\n親: R0 = 1\n子: R0 = 0'
+          ? 'fork() 返り値\n\n親: R0 = 1\n子: R0 = 0'
           : p.stage === 2
-            ? '子 VA37=\'X\'\nB1[0xA5]←\'X\'\n親0x65は無傷!'
-            : '✔ 物理分離!\n子 "XRK7"\n親 ":ARK7"',
+            ? "子 VA37='X'\nB1[0xA5]←'X'\n親0x65は無傷!"
+            : '✔ 物理分離!\n\n子 "XRK7"\n親 ":ARK7"',
       p.stage >= 2,
       p.stage === 3 ? '#52e3b6' : '#ffd166'
     );
 
+    if (p.stage === 0) {
+      this._packet(ctx, [[58, 50], [181, 84], [58, 118]], moveT, '48B複製', '#7ee8ff', '#102836');
+    } else if (p.stage === 1) {
+      this._packet(ctx, [[181, 84], [58, 50]], moveT, 'R0=1', '#7ee8ff', '#102836');
+      this._packet(ctx, [[181, 84], [58, 118]], moveT, 'R0=0', '#52e3b6', '#103429');
+    } else if (p.stage === 2) {
+      this._packet(ctx, [[58, 118], [302, 84]], moveT, "0xA5←'X'", '#ffd166', '#332814');
+      this._flashRect(ctx, 10, 92, 96, 52, 6, this._pulseFlash(phaseT, 0.56, 0.3), '#ffd166');
+    } else {
+      this._flashRect(ctx, 10, 24, 96, 52, 6, this._pulseFlash(phaseT, 0.5, 0.34), '#7ee8ff');
+    }
     this._caption(ctx, p.msg, this.stepIdx, 4, p.stage === 3 ? '#52e3b6' : p.stage === 2 ? '#ffd166' : '#7ee8ff');
   }
 
-  // 64: WAIT_IO — Blocking read(), WAIT_IO Queue & Delayed Key Wakeup
+  // 64: WAIT_IO — Blocking read(), WAIT_IO Queue & Delayed Key Wakeup (HI-RES 360×168)
   _drawCh6WaitIo(ctx) {
     const phases = [
-      { aState: 'WAIT_IO', bRun: false, kb: '空', crt: '', msg: '① Aが SYS_READ ▶ KB[0xF1]が空なので A を WAIT_IO(2) へ眠らせる！' },
-      { aState: 'WAIT_IO', bRun: true, kb: '空', crt: 'B1', msg: '② AはCPUを占有せず停止 ▶ その間に B が稼働して "B1" を先行出力！' },
-      { aState: 'READY!', bRun: false, kb: '\'K\'着!', crt: 'B1', msg: '③ 遅延キー \'K\',\'!\' 到着 ＋ TMR_IRQ ▶ KB読込→PCB0.r1配達→AをREADY(1)起床！' },
-      { aState: 'RUN→EXIT', bRun: true, kb: '即返却!', crt: 'B1A:K!2', msg: '④ 2文字目\'!\'は即IRET返却 ▶ A完走後にBが"2"を出力 → "B1A:K!2"！' },
+      { aState: 'WAIT_IO', bRun: false, kb: '空', msg: '① Aが SYS_READ ▶ KB[0xF1]が空なので A を WAIT_IO(2) へ眠らせる！' },
+      { aState: 'WAIT_IO', bRun: true, kb: '空', msg: '② AはCPUを占有せず停止 ▶ その間に B が稼働して "B1" を先行出力！' },
+      { aState: 'READY!', bRun: false, kb: "'K'着!", msg: "③ 遅延キー 'K','!' 到着 ＋ TMR_IRQ ▶ KB読込→PCB0.r1配達→AをREADY(1)起床！" },
+      { aState: 'RUN→EXIT', bRun: true, kb: '即返却!', msg: '④ 2文字目\'!\'は即IRET返却 ▶ A完走後にBが"2"を出力 → "B1A:K!2"！' },
     ];
-    const p = phases[this.stepIdx % 4];
     const stIdx = this.stepIdx % 4;
+    const p = phases[stIdx];
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.1, 0.56);
 
-    this._chip(
-      ctx,
-      8,
-      12,
-      92,
-      34,
-      'Proc A (0x40)',
-      p.aState,
-      stIdx <= 1 ? '#c89bff' : '#52e3b6',
-      stIdx === 0 || stIdx >= 2
-    );
-    this._chip(
-      ctx,
-      8,
-      54,
-      92,
-      34,
-      'Proc B (0x80)',
-      p.bRun ? '▶ RUN 演算中' : '待機 (READY)',
-      '#7ee8ff',
-      p.bRun
-    );
+    this._chip(ctx, 10, 24, 98, 52, 'Proc A (0x40)', p.aState, stIdx <= 1 ? '#c89bff' : '#52e3b6', stIdx === 0 || stIdx >= 2);
+    this._chip(ctx, 10, 92, 98, 52, 'Proc B (0x80)', p.bRun ? '▶ RUN 演算中' : '待機 (READY)', '#7ee8ff', p.bRun);
 
-    this._wire(ctx, [[100, 29], [128, 42]], stIdx !== 1, stIdx >= 2 ? '#52e3b6' : '#c89bff');
-    this._wire(ctx, [[100, 71], [128, 56]], p.bRun, '#7ee8ff');
+    this._wire(ctx, [[108, 50], [134, 70]], stIdx !== 1, stIdx >= 2 ? '#52e3b6' : '#c89bff');
+    this._wire(ctx, [[108, 118], [134, 98]], p.bRun, '#7ee8ff');
+    this._chip(ctx, 134, 34, 96, 100, 'KB 0xF1', stIdx >= 2 ? `キー ${p.kb}` : 'キュー空 (0)', stIdx >= 2 ? '#ffd166' : '#88abc8', stIdx >= 2);
 
-    this._chip(
-      ctx,
-      128,
-      16,
-      86,
-      64,
-      'KB 0xF1',
-      stIdx >= 2 ? `キー ${p.kb}` : 'キュー空 (0)',
-      stIdx >= 2 ? '#ffd166' : '#88abc8',
-      stIdx >= 2
-    );
-
-    this._wire(ctx, [[214, 48], [238, 48]], stIdx >= 1, stIdx >= 2 ? '#52e3b6' : '#7ee8ff');
+    this._wire(ctx, [[230, 84], [254, 84]], stIdx >= 1, stIdx >= 2 ? '#52e3b6' : '#7ee8ff');
     this._pill(
       ctx,
-      238,
-      18,
-      94,
-      58,
+      254,
+      30,
+      98,
+      108,
       stIdx === 0
         ? 'PCB0.state=2\nWAIT_IO\nCPUを譲る!'
         : stIdx === 1
-          ? 'A睡眠中にB稼働\nCRT: "B1"'
+          ? 'A睡眠中にB稼働\n\nCRT: "B1"'
           : stIdx === 2
-            ? '⚡IRQ起床!\nPCB0.r1←\'K\'\nstate←1'
-            : '✔ 高速復帰!\nCRT:\n"B1A:K!2"',
+            ? "⚡IRQ起床!\nPCB0.r1←'K'\nstate←1"
+            : '✔ 高速復帰!\n\nCRT:\n"B1A:K!2"',
       stIdx >= 2,
       stIdx === 3 ? '#52e3b6' : stIdx === 2 ? '#ffd166' : '#7ee8ff'
     );
 
+    if (stIdx === 0) {
+      this._badge(ctx, 20, 8, 78, 16, '💤 睡眠へ…', '#c89bff', '#26183a');
+    } else if (stIdx === 1) {
+      this._packet(ctx, [[108, 118], [280, 84]], moveT, '"B1"', '#7ee8ff', '#102836');
+    } else if (stIdx === 2) {
+      this._packet(ctx, [[182, 84], [58, 50]], moveT, "r1='K'", '#ffd166', '#332814');
+      this._flashRect(ctx, 10, 24, 98, 52, 6, this._pulseFlash(phaseT, 0.56, 0.3), '#52e3b6');
+    } else {
+      this._packet(ctx, [[108, 50], [302, 84]], moveT, '"A:K!2"', '#52e3b6', '#103429');
+    }
     this._caption(ctx, p.msg, this.stepIdx, 4, stIdx === 3 ? '#52e3b6' : stIdx === 2 ? '#ffd166' : '#c89bff');
   }
 
-  // 65: EXEC_WAIT — fork() -> Child exec() from Disk -> Parent wait() Wakeup
+  // 65: EXEC_WAIT — fork() -> Child exec() from Disk -> Parent wait() Wakeup (HI-RES 360×168)
   _drawCh6ExecWait(ctx) {
     const phases = [
       { stage: 0, msg: '① 親が "P" 出力→fork→SYS_WAIT ▶ 親PCB0.state←3 (WAIT_CHILD) で待機！' },
@@ -2901,95 +3809,185 @@ export class StoryDiagramPlayer {
       { stage: 3, msg: '④ 子が SYS_EXIT ▶ 待機親PCB0.state←1 起床回収！親が ">OK" → "PEX!>OK"！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.1, 0.56);
 
-    this._chip(
-      ctx,
-      8,
-      12,
-      92,
-      34,
-      '親 PCB0 (0x40)',
-      p.stage === 3 ? 'READY ">OK"' : 'WAIT_CHILD(3)',
-      p.stage === 3 ? '#52e3b6' : '#c89bff',
-      p.stage === 0 || p.stage === 3
-    );
-    this._chip(
-      ctx,
-      8,
-      54,
-      92,
-      34,
-      '子 PCB1 (0x80)',
-      p.stage === 0 ? 'fork直後' : p.stage === 1 ? 'exec展開中' : p.stage === 2 ? 'EPC=0 SP=44' : 'EXITED(0)',
-      '#ffd166',
-      p.stage === 1 || p.stage === 2
-    );
+    this._chip(ctx, 10, 24, 98, 52, '親 PCB0 (0x40)', p.stage === 3 ? 'READY ">OK"' : 'WAIT_CHILD(3)', p.stage === 3 ? '#52e3b6' : '#c89bff', p.stage === 0 || p.stage === 3);
+    this._chip(ctx, 10, 92, 98, 52, '子 PCB1 (0x80)', p.stage === 0 ? 'fork直後' : p.stage === 1 ? 'exec展開中' : p.stage === 2 ? 'EPC=0 SP=44' : 'EXITED(0)', '#ffd166', p.stage === 1 || p.stage === 2);
 
-    this._wire(ctx, [[100, 71], [126, 56]], p.stage === 1 || p.stage === 2, '#ffd166');
-    this._wire(ctx, [[100, 29], [126, 40]], p.stage === 0 || p.stage === 3, '#52e3b6');
+    this._wire(ctx, [[108, 50], [134, 70]], p.stage === 0 || p.stage === 3, '#52e3b6');
+    this._wire(ctx, [[108, 118], [134, 98]], p.stage === 1 || p.stage === 2, '#ffd166');
+    this._chip(ctx, 134, 34, 96, 100, p.stage === 1 ? 'DISK 0x80' : 'SYS_EXEC', p.stage === 1 ? '18B→Bank1' : p.stage === 2 ? '同一PID置換' : p.stage === 3 ? '親を起床!' : 'WAIT登録', p.stage === 3 ? '#52e3b6' : '#7ee8ff', true);
 
-    this._chip(
-      ctx,
-      126,
-      16,
-      90,
-      64,
-      p.stage === 1 ? 'DISK 0x80' : 'SYS_EXEC',
-      p.stage === 1 ? '18B→Bank1' : p.stage === 2 ? '同一PID置換' : p.stage === 3 ? '親を起床!' : 'WAIT登録',
-      p.stage === 3 ? '#52e3b6' : '#7ee8ff',
-      true
-    );
-
-    this._wire(ctx, [[216, 48], [240, 48]], p.stage >= 2, '#52e3b6');
+    this._wire(ctx, [[230, 84], [254, 84]], p.stage >= 2, '#52e3b6');
     this._pill(
       ctx,
-      240,
-      18,
-      92,
-      58,
+      254,
+      30,
+      98,
+      108,
       p.stage === 0
-        ? '親が子待ち\nCRT: "P"'
+        ? '親が子待ち\n\nCRT: "P"'
         : p.stage === 1
           ? 'RAM_BANK=1\nDisk→0x80\n置換コピー!'
           : p.stage === 2
-            ? '新アプリ稼働\nCRT: "PEX!"'
-            : '✔ 親回収!\nCRT:\n"PEX!>OK"',
+            ? '新アプリ稼働\n\nCRT: "PEX!"'
+            : '✔ 親回収!\n\nCRT:\n"PEX!>OK"',
       p.stage >= 2,
       p.stage === 3 ? '#52e3b6' : '#ffd166'
     );
 
+    if (p.stage === 1) {
+      this._packet(ctx, [[182, 84], [58, 118]], moveT, '18B置換', '#ffd166', '#332814');
+      this._flashRect(ctx, 10, 92, 98, 52, 6, this._pulseFlash(phaseT, 0.56, 0.3), '#ffd166');
+    } else if (p.stage === 2) {
+      this._packet(ctx, [[108, 118], [302, 84]], moveT, '"EX!"', '#ffd166', '#332814');
+    } else if (p.stage === 3) {
+      this._packet(ctx, [[182, 84], [58, 50]], moveT, '起床!', '#52e3b6', '#103429');
+      this._flashRect(ctx, 10, 24, 98, 52, 6, this._pulseFlash(phaseT, 0.56, 0.3), '#52e3b6');
+    }
     this._caption(ctx, p.msg, this.stepIdx, 4, p.stage === 3 ? '#52e3b6' : '#ffd166');
   }
 
-  // 66: FS_INODE — open() Dir -> Inode -> Data Block -> FD Table
+  // 66: FS_INODE (HI-RES 360×168 2×2 Physical Lookup Map + Hopping Token + Byte Cursor)
   _drawCh6FsInode(ctx) {
     const phases = [
-      { step: 0, msg: '① Dir [0x00] 検索 ▶ "log" を発見し inodeId=#1 を取得！（未登録なら255返却）' },
-      { step: 1, msg: '② Inode表 [0x20+id×4] ▶ #1 から size=4 と blockAddr=0x40 を読込！' },
-      { step: 2, msg: '③ FD表 [208..] 登録 ▶ used=1, block=0x40, size=4, offset=0 に初期化！' },
-      { step: 3, msg: '④ Data Block [0x40] ▶ "LOG1" 読出完了 ＆ "bad" は255拒否 → "LOG1:E"！' },
+      { step: 0, msg: '① Dir表 [0x00] を名前 "log" で検索 ▶ 対応する管理番号 inode #1 が見つかります。' },
+      { step: 1, msg: '② Inode表 [0x20] の #1 を参照 ▶ 本体の場所 block=0x40 と長さ size=4B を取り出します。' },
+      { step: 2, msg: '③ FD表 [208..] に fd=0 を登録 ▶ used=1, block=0x40, offset=0 を記録して準備完了！' },
+      { step: 3, msg: '④ Data Block [0x40] から1バイトずつ読出 ▶ offset が 0→1→2→3 と進み "LOG1" が読めます！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.72);
+    const hopT = easeInOutQuad(Math.max(0, Math.min(1, (phaseT - 0.12) / 0.48)));
+    const flashT = phaseT >= 0.58 ? Math.max(0, 1 - (phaseT - 0.58) / 0.32) : 0;
 
-    const boxes = [
-      { x: 6, w: 72, t: 'Dir 0x00', s: 'log → #1', c: '#ffd166' },
-      { x: 92, w: 74, t: 'Inode 0x20', s: '4B @0x40', c: '#7ee8ff' },
-      { x: 180, w: 72, t: 'FD 0 表', s: 'off←0登録', c: '#c89bff' },
-      { x: 266, w: 68, t: 'Blk 0x40', s: '"LOG1"', c: '#52e3b6' },
-    ];
-
-    boxes.forEach((b, i) => {
-      const on = p.step === i || p.step === 3;
-      this._chip(ctx, b.x, 20, b.w, 54, b.t, b.s, b.c, on);
-      if (i < boxes.length - 1) {
-        this._wire(ctx, [[b.x + b.w, 47], [boxes[i + 1].x, 47]], p.step >= i + 1, boxes[i + 1].c);
+    const drawCard = (x, y, w, h, title, badge, color, active) => {
+      ctx.save();
+      ctx.fillStyle = active ? '#132433' : '#0d1620';
+      this._roundRect(ctx, x, y, w, h, 10);
+      ctx.fill();
+      ctx.strokeStyle = active ? color : 'rgba(255, 255, 255, 0.12)';
+      ctx.lineWidth = active ? 2 : 1.2;
+      if (active) {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 9;
       }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = active ? color : '#8ea7bf';
+      ctx.font = 'bold 10px -apple-system, sans-serif';
+      ctx.fillText(title, x + 10, y + 16);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#7590aa';
+      ctx.font = 'bold 8.5px monospace';
+      ctx.fillText(badge, x + w - 10, y + 16);
+      ctx.restore();
+    };
+
+    const dirX = 12, dirY = 12, cw = 152, ch = 64;
+    const inoX = 196, inoY = 12;
+    const fdX = 12, fdY = 92;
+    const blkX = 196, blkY = 92;
+
+    this._wire(ctx, [[dirX + cw, dirY + 32], [inoX, inoY + 32]], p.step >= 0, '#ffd166');
+    this._wire(ctx, [[inoX + 76, inoY + ch], [inoX + 76, 84], [fdX + 76, 84], [fdX + 76, fdY]], p.step >= 1, '#7ee8ff');
+    this._wire(ctx, [[fdX + cw, fdY + 32], [blkX, blkY + 32]], p.step >= 2, '#52e3b6');
+
+    drawCard(dirX, dirY, cw, ch, '① Dir表（名前帳）', '0x00', '#ffd166', p.step === 0);
+    ctx.save();
+    ctx.fillStyle = p.step === 0 ? 'rgba(255, 209, 102, 0.16)' : '#111d29';
+    this._roundRect(ctx, dirX + 8, dirY + 25, cw - 16, 17, 4);
+    ctx.fill();
+    ctx.font = 'bold 10px monospace';
+    ctx.fillStyle = p.step === 0 ? '#fff2c2' : '#95b0ca';
+    ctx.textAlign = 'left';
+    ctx.fillText('"log"  →  inode #1', dirX + 14, dirY + 37);
+    ctx.fillStyle = '#5e768d';
+    ctx.fillText('"sys"  →  inode #0', dirX + 14, dirY + 54);
+    ctx.restore();
+
+    drawCard(inoX, inoY, cw, ch, '② Inode表（索引）', '0x20', '#7ee8ff', p.step === 1);
+    ctx.save();
+    ctx.fillStyle = p.step === 1 ? 'rgba(126, 232, 255, 0.15)' : '#111d29';
+    this._roundRect(ctx, inoX + 8, inoY + 25, cw - 16, 17, 4);
+    ctx.fill();
+    ctx.font = 'bold 10px monospace';
+    ctx.fillStyle = p.step === 1 ? '#d8f9ff' : '#95b0ca';
+    ctx.textAlign = 'left';
+    ctx.fillText('#1: 0x40  size=4B', inoX + 14, inoY + 37);
+    ctx.fillStyle = '#5e768d';
+    ctx.fillText('#0: 0x30  size=2B', inoX + 14, inoY + 54);
+    ctx.restore();
+
+    drawCard(fdX, fdY, cw, ch, '③ FD表（開いた棚）', '208..', '#c89bff', p.step === 2);
+    ctx.save();
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'left';
+    if (p.step >= 2) {
+      ctx.fillStyle = '#edd9ff';
+      ctx.fillText('fd=0  used=1', fdX + 14, fdY + 37);
+      ctx.fillStyle = '#9effdd';
+      const curOff = p.step === 3 ? Math.min(3, Math.floor(phaseT * 4)) : 0;
+      ctx.fillText(`blk=0x40  off=${curOff}`, fdX + 14, fdY + 54);
+    } else {
+      ctx.fillStyle = '#627a92';
+      ctx.fillText('fd=0  （空き・待機）', fdX + 14, fdY + 44);
+    }
+    ctx.restore();
+
+    drawCard(blkX, blkY, cw, ch, '④ 実データ領域', '0x40', '#52e3b6', p.step === 3);
+    const bytes = ['L', 'O', 'G', '1'];
+    const readIdx = p.step === 3 ? Math.min(3, Math.floor(phaseT * 4)) : -1;
+    bytes.forEach((chTxt, bi) => {
+      const bx = blkX + 10 + bi * 34;
+      const by = blkY + 26;
+      const lit = p.step === 3 && bi <= readIdx;
+      const cur = p.step === 3 && bi === readIdx;
+      ctx.save();
+      ctx.fillStyle = cur ? 'rgba(82, 227, 182, 0.35)' : lit ? 'rgba(30, 96, 74, 0.65)' : '#111d29';
+      this._roundRect(ctx, bx, by, 30, 29, 5);
+      ctx.fill();
+      ctx.strokeStyle = cur ? '#9effdd' : lit ? '#52e3b6' : '#2f455a';
+      ctx.lineWidth = cur ? 1.8 : 1;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = lit ? '#ffffff' : '#7c96b0';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText(chTxt, bx + 15, by + 16);
+      ctx.fillStyle = cur ? '#ffd166' : '#5e768e';
+      ctx.font = 'bold 7.5px monospace';
+      ctx.fillText(`+${bi}`, bx + 15, by + 26);
+      ctx.restore();
     });
 
-    this._caption(ctx, p.msg, this.stepIdx, 4, boxes[p.step].c);
+    if (p.step === 0) {
+      this._packet(ctx, [[dirX + 112, dirY + 34], [inoX + 26, inoY + 34]], hopT, '#1', '#ffd166', '#332814');
+      this._flashRect(ctx, inoX, inoY, cw, ch, 10, flashT, '#ffd166');
+    } else if (p.step === 1) {
+      this._packet(
+        ctx,
+        [[inoX + 76, inoY + 42], [inoX + 76, 84], [fdX + 76, 84], [fdX + 76, fdY + 26]],
+        hopT,
+        '0x40',
+        '#7ee8ff',
+        '#112e3b'
+      );
+      this._flashRect(ctx, fdX, fdY, cw, ch, 10, flashT, '#7ee8ff');
+    } else if (p.step === 2) {
+      this._packet(ctx, [[fdX + cw - 12, fdY + 36], [blkX + 24, blkY + 36]], hopT, 'fd=0', '#c89bff', '#2c1c42');
+      this._flashRect(ctx, blkX, blkY, cw, ch, 10, flashT, '#c89bff');
+    } else {
+      const targetX = blkX + 25 + readIdx * 34;
+      this._packet(ctx, [[blkX + 25, blkY + 40], [targetX, blkY + 40]], 1, bytes[readIdx], '#52e3b6', '#113a2d', true);
+    }
+
+    const colors = ['#ffd166', '#7ee8ff', '#c89bff', '#52e3b6'];
+    this._caption(ctx, p.msg, this.stepIdx, 4, colors[p.step]);
   }
 
-  // 67: FS_RW_CLOSE — Sequential read/write/close + Cold Reboot Persistence
+  // 67: FS_RW_CLOSE — Read/Write/Close + Cold Reboot Persistence (HI-RES 360×168)
   _drawCh6FsRwClose(ctx) {
     const phases = [
       { stage: 0, msg: '① read(fd)連続実行 ▶ block+offset を読込み offset: 0→1→2 進行（"AB"）！' },
@@ -2998,55 +3996,50 @@ export class StoryDiagramPlayer {
       { stage: 3, msg: '④ 🔌 電源断(RAM全消去)→再起動 ▶ DISK[0x50] から "OK" が蘇る永続化実証！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.7);
+    const moveT = this._easeMove(phaseT, 0.1, 0.56);
 
-    this._chip(
-      ctx,
-      8,
-      16,
-      92,
-      62,
-      'FD 0 (RAM0)',
-      p.stage === 0 ? 'off: 0→1→2' : p.stage === 1 ? 'used←0 閉鎖!' : p.stage === 2 ? 'tag書込中' : '電源断→全消去',
-      p.stage === 1 ? '#ff7b82' : p.stage === 3 ? '#88abc8' : '#7ee8ff',
-      p.stage !== 3
-    );
+    this._chip(ctx, 10, 34, 98, 98, 'FD 0 (RAM)', p.stage === 0 ? 'off: 0→1→2' : p.stage === 1 ? 'used←0 閉鎖!' : p.stage === 2 ? 'tag書込中' : '電源断→全消去', p.stage === 1 ? '#ff7b82' : p.stage === 3 ? '#88abc8' : '#7ee8ff', p.stage !== 3);
+    this._wire(ctx, [[108, 83], [136, 83]], p.stage === 0 || p.stage === 2, p.stage === 2 ? '#ffd166' : '#7ee8ff');
 
-    this._wire(ctx, [[100, 47], [130, 47]], p.stage === 0 || p.stage === 2, p.stage === 2 ? '#ffd166' : '#7ee8ff');
+    this._chip(ctx, 136, 34, 100, 98, 'DISK 不揮発', p.stage >= 2 ? '0x50: "OK"!' : '0x40: "ABXY"', p.stage >= 2 ? '#52e3b6' : '#ffd166', true);
+    this._wire(ctx, [[236, 83], [262, 83]], p.stage >= 2, '#52e3b6');
 
-    this._chip(
-      ctx,
-      130,
-      16,
-      94,
-      62,
-      'DISK 不揮発',
-      p.stage >= 2 ? '0x50: "OK"!' : '0x40: "ABXY"',
-      p.stage >= 2 ? '#52e3b6' : '#ffd166',
-      true
-    );
-
-    this._wire(ctx, [[224, 47], [248, 47]], p.stage >= 2, '#52e3b6');
     this._pill(
       ctx,
-      248,
-      16,
-      84,
-      62,
+      262,
+      34,
+      90,
+      98,
       p.stage === 0
-        ? '連続read\n"A" → "B"'
+        ? '連続read\n\n"A" → "B"'
         : p.stage === 1
-          ? 'close後read\n→ 255 "!"'
+          ? 'close後read\n\n→ 255 "!"'
           : p.stage === 2
-            ? 'Pass 1完了\n"AB!W"'
+            ? 'Pass 1完了\n\n"AB!W"'
             : '🔌 再起動!\nDisk復元:\n"OK" ✔',
-      p.stage === 3 || p.stage === 2,
+      p.stage >= 2,
       p.stage === 3 ? '#52e3b6' : p.stage === 1 ? '#ff7b82' : '#ffd166'
     );
 
+    if (p.stage === 0) {
+      this._packet(ctx, [[186, 83], [59, 83]], moveT, '"AB"', '#7ee8ff', '#102836');
+    } else if (p.stage === 1) {
+      const bt = phaseT < 0.45 ? this._easeMove(phaseT, 0.08, 0.34) : 1 - this._easeMove(phaseT, 0.45, 0.32);
+      this._packet(ctx, [[136, 83], [104, 83]], bt, '255!', '#ff7b82', '#3a1a22');
+      this._flashRect(ctx, 10, 34, 98, 98, 6, this._pulseFlash(phaseT, 0.38, 0.25), '#ff7b82');
+    } else if (p.stage === 2) {
+      this._packet(ctx, [[59, 83], [186, 83]], moveT, '"OK"', '#ffd166', '#332814');
+      this._flashRect(ctx, 136, 34, 100, 98, 6, this._pulseFlash(phaseT, 0.56, 0.3), '#52e3b6');
+    } else {
+      this._packet(ctx, [[186, 83], [306, 83]], moveT, '"OK"復活', '#52e3b6', '#103429');
+      this._badge(ctx, 16, 138, 86, 17, 'RAM消去済', '#88abc8', '#14202c');
+      this._badge(ctx, 142, 138, 88, 17, 'DISK保持!', '#52e3b6', '#0e2820');
+    }
     this._caption(ctx, p.msg, this.stepIdx, 4, p.stage === 3 ? '#52e3b6' : p.stage === 1 ? '#ff7b82' : '#ffd166');
   }
 
-  // 68: ARKSH_CAT — GRAND FINALE: Interactive UNIX Shell `arksh` Running `cat log`
+  // 68: ARKSH_CAT — GRAND FINALE: Interactive UNIX Shell `arksh` (HI-RES 360×168)
   _drawCh6ArkshCat(ctx) {
     const phases = [
       { stage: 0, msg: '① arksh(PID 0)起動 ▶ "$ " 表示 → キーボードから "cat log\\n" を読込！' },
@@ -3055,62 +4048,60 @@ export class StoryDiagramPlayer {
       { stage: 3, msg: '④ 親arksh起床 ▶ 次の "$ " を表示！ 全8系統UNIX完全統合 "$ ARK7\\n$ "！' },
     ];
     const p = phases[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.7);
+    const moveT = this._easeMove(phaseT, 0.1, 0.56);
 
-    this._chip(
-      ctx,
-      8,
-      12,
-      90,
-      34,
-      'PID 0: arksh',
-      p.stage === 0 ? 'read "cat log"' : p.stage === 3 ? '起床→"$ "' : 'WAIT_CHILD(3)',
-      '#52e3b6',
-      p.stage === 0 || p.stage === 3
-    );
-    this._chip(
-      ctx,
-      8,
-      54,
-      90,
-      34,
-      'PID 1: cat',
-      p.stage === 0 ? '待機(0)' : p.stage === 1 ? 'exec 0x80!' : p.stage === 2 ? 'open/read/cls' : 'EXITED(0)',
-      '#ffd166',
-      p.stage === 1 || p.stage === 2
-    );
+    this._chip(ctx, 10, 24, 96, 52, 'PID 0: arksh', p.stage === 0 ? 'read "cat log"' : p.stage === 3 ? '起床→"$ "' : 'WAIT_CHILD(3)', '#52e3b6', p.stage === 0 || p.stage === 3);
+    this._chip(ctx, 10, 92, 96, 52, 'PID 1: cat', p.stage === 0 ? '待機 (0)' : p.stage === 1 ? 'exec 0x80!' : p.stage === 2 ? 'open/read/cls' : 'EXITED(0)', '#ffd166', p.stage === 1 || p.stage === 2);
 
-    this._wire(ctx, [[98, 29], [126, 40]], p.stage === 0 || p.stage === 3, '#52e3b6');
-    this._wire(ctx, [[98, 71], [126, 56]], p.stage === 1 || p.stage === 2, '#ffd166');
+    this._wire(ctx, [[106, 50], [132, 70]], p.stage === 0 || p.stage === 3, '#52e3b6');
+    this._wire(ctx, [[106, 118], [132, 98]], p.stage === 1 || p.stage === 2, '#ffd166');
+    this._chip(ctx, 132, 34, 94, 100, 'ARK-OS', '8系統 SYSCALL', '#7ee8ff', true);
+    this._wire(ctx, [[226, 84], [248, 84]], true, '#52e3b6');
 
-    this._chip(
-      ctx,
-      126,
-      16,
-      90,
-      64,
-      'ARK-OS',
-      '8系統SYSCALL',
-      '#7ee8ff',
-      true
-    );
+    // Crisp mini green CRT terminal on right!
+    this._box(ctx, 248, 22, 104, 124, 9, '#071411', '#52e3b6', 1.8, p.stage === 3 ? '#52e3b6' : '');
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#52e3b6';
+    ctx.font = 'bold 8.5px monospace';
+    ctx.fillText('● ARK-CRT', 258, 37);
+    ctx.strokeStyle = 'rgba(82,227,182,0.28)';
+    ctx.beginPath();
+    ctx.moveTo(254, 44);
+    ctx.lineTo(346, 44);
+    ctx.stroke();
 
-    this._wire(ctx, [[216, 48], [238, 48]], true, '#52e3b6');
-    this._pill(
-      ctx,
-      238,
-      14,
-      94,
-      68,
-      p.stage === 0
-        ? '$ cat log\n(KB 0xF1)'
-        : p.stage === 1
-          ? 'fork → wait\nexec cat\n(Disk 0x80)'
-          : p.stage === 2
-            ? '$ ARK7\nFD1→CRT\nclose+exit'
-            : '$ ARK7\n$ ▌\n🏆 UNIX完成!',
-      p.stage >= 2,
-      '#52e3b6'
-    );
+    ctx.font = 'bold 10.5px ui-monospace, Menlo, monospace';
+    ctx.fillStyle = '#9effdd';
+    const curOn = Math.floor(this.time * 2.5) % 2 === 0;
+    ctx.fillText('$ cat log', 258, 66);
+    if (p.stage === 1) {
+      ctx.fillStyle = '#ffd166';
+      ctx.fillText('exec 0x80…', 258, 86);
+    }
+    if (p.stage >= 2) {
+      ctx.fillStyle = '#d6fff2';
+      ctx.fillText('ARK7', 258, 88);
+    }
+    if (p.stage === 3) {
+      ctx.fillStyle = '#52e3b6';
+      ctx.fillText(`$ ${curOn ? '▌' : ' '}`, 258, 108);
+      ctx.font = 'bold 9.5px -apple-system, sans-serif';
+      ctx.fillStyle = '#ffd166';
+      ctx.fillText('🏆 UNIX完成!', 258, 130);
+    }
+    ctx.restore();
+
+    if (p.stage === 0) {
+      this._packet(ctx, [[106, 50], [178, 84]], moveT, 'cat log', '#52e3b6', '#103429');
+    } else if (p.stage === 1) {
+      this._packet(ctx, [[178, 84], [58, 118]], moveT, 'fork/exec', '#ffd166', '#332814');
+    } else if (p.stage === 2) {
+      this._packet(ctx, [[106, 118], [280, 84]], moveT, '"ARK7"', '#52e3b6', '#103429');
+    } else {
+      this._packet(ctx, [[178, 84], [58, 50]], moveT, '"$ "', '#52e3b6', '#103429');
+    }
 
     this._caption(ctx, p.msg, this.stepIdx, 4, p.stage === 3 ? '#52e3b6' : p.stage === 1 ? '#ffd166' : '#7ee8ff');
   }
@@ -3139,15 +4130,17 @@ export class StoryDiagramGroup {
       player.canvas = canvas;
       player.ctx = canvas.getContext('2d');
       player.kind = kind;
+      const reduced = prefersReducedMotion();
+      player.paused = reduced;
+      player.autoAdvance = !reduced;
+      player._deck = buildDiagramDeckDom(player, canvas);
       player._onClick = (e) => {
         e.stopPropagation();
-        player.stepIdx++;
-        player.stepTimer = 0;
-        sound.playSwitch(true);
-        player._render();
+        player.stepBy(1, { lockPage: true });
       };
       canvas.addEventListener('click', player._onClick);
       player._render();
+      player._syncDeckProgress();
       this.items.push(player);
     });
 
@@ -3162,13 +4155,9 @@ export class StoryDiagramGroup {
         const r = p.canvas.getBoundingClientRect();
         // Only tick & repaint canvases currently visible on screen
         if (r.width > 0 && r.bottom >= -40 && r.top <= vh + 40) {
-          p.time += dt;
-          p.stepTimer += dt;
-          if (p.stepTimer >= STEP_PERIOD_SEC) {
-            p.stepTimer = 0;
-            p.stepIdx++;
-          }
+          p._advanceTick(dt);
           p._render();
+          p._syncDeckProgress();
         }
       }
       this._raf = requestAnimationFrame(loop);
@@ -3185,6 +4174,9 @@ export class StoryDiagramGroup {
       if (p.canvas && p._onClick) {
         p.canvas.removeEventListener('click', p._onClick);
       }
+      destroyDiagramDeckDom(p._deck);
+      p._deck = null;
+      p._captionMeta = null;
       p.canvas = null;
       p.ctx = null;
     }
