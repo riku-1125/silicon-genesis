@@ -10,9 +10,9 @@
  *   - `reboot`                -> Stage 67/68 real cold boot (RAM wiped, DISK kept)
  */
 
-import { svgIcon } from './icons.js?v=52';
+import { svgIcon } from './icons.js?v=53';
 
-const QUICK_COMMANDS = ['cat log', 'cat sos', 'write HI', 'reboot', 'cat tag', 'help'];
+const QUICK_COMMANDS = ['cat log', 'cat sos', 'write OK', 'write HI', 'reboot', 'cat tag'];
 const VALID_CAT_TARGETS = new Set(['log', 'sos', 'tag']);
 const MAX_LINES = 200;
 const MAX_HISTORY = 64;
@@ -118,6 +118,9 @@ export class ArkshTerminal {
         this.close();
       } else if (action === 'run-real') {
         this.callbacks.onRunRealBinary?.();
+      } else if (action === 'clear') {
+        this.lines = [];
+        this._renderScreen();
       }
     };
 
@@ -200,7 +203,7 @@ export class ArkshTerminal {
       .map((cmd) => `<button type="button" class="arksh-chip" data-arksh-cmd="${esc(cmd)}">${esc(cmd)}</button>`)
       .join('');
 
-    this.hostEl.innerHTML = `<div class="arksh-term-drawer" role="dialog" aria-label="arksh 対話シェル端末"><div class="arksh-term-head"><div class="arksh-term-title">${svgIcon('shell', 'xs')}<span>arksh</span><span class="arksh-disk-badge" aria-label="実機ステータス"></span></div><div class="arksh-head-actions">${runRealHtml}<button type="button" class="arksh-head-btn arksh-close-btn" data-arksh-action="close" aria-label="arksh端末を閉じる" title="閉じる">${svgIcon('x', 'xs')}</button></div></div><div class="arksh-term-screen" role="log" aria-live="polite" aria-label="arksh 端末出力"></div><div class="arksh-quick-chips" role="toolbar" aria-label="クイックコマンド">${chipsHtml}</div><form class="arksh-term-input-row" autocomplete="off"><span class="arksh-prompt" aria-hidden="true">arksh$</span><input type="text" class="arksh-term-input" name="arksh-cmd" placeholder="cat log, cat sos, write HI, reboot, help" enterkeyhint="send" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="arksh コマンド入力" /><button type="submit" class="arksh-send-btn" aria-label="コマンド実行" title="実行">${svgIcon('chevronRight', 'xs')}</button></form></div>`;
+    this.hostEl.innerHTML = `<div class="arksh-term-drawer" role="dialog" aria-label="arksh 実機コマンド端末"><div class="arksh-term-head"><div class="arksh-term-title">${svgIcon('shell', 'xs')}<span>arksh</span><span class="arksh-disk-badge" aria-label="実機ステータス"></span></div><div class="arksh-head-actions">${runRealHtml}<button type="button" class="arksh-head-btn" data-arksh-action="clear" aria-label="ログを消去" title="ログを消去">消去</button><button type="button" class="arksh-head-btn arksh-close-btn" data-arksh-action="close" aria-label="arksh端末を閉じる" title="閉じる">${svgIcon('x', 'xs')}</button></div></div><div class="arksh-hw-note">実機: ARK8_OS_HW (19,446 MOSFET) ／ 外付け模擬: CRT 0xF0・KB 0xF1・DISK 0xF2（描画・入力・永続媒体はJS）</div><div class="arksh-term-screen" role="log" aria-live="polite" aria-label="arksh 端末出力"></div><div class="arksh-quick-chips" role="toolbar" aria-label="実機コマンド">${chipsHtml}</div></div>`;
 
     if (!this._mounted && typeof this.hostEl.addEventListener === 'function') {
       this.hostEl.addEventListener('click', this._onClick);
@@ -287,28 +290,6 @@ export class ArkshTerminal {
     const firstSpace = trimmed.search(/\s/);
     const cmd = firstSpace === -1 ? trimmed : trimmed.slice(0, firstSpace);
     const rest = firstSpace === -1 ? '' : trimmed.slice(firstSpace + 1).trim();
-
-    if (cmd === 'clear') {
-      this.lines = [];
-      this._renderScreen();
-      return '';
-    }
-
-    if (cmd === 'help') {
-      const lines = [
-        `Real ARK8_OS_HW commands (${HW_SPEC_LABEL}):`,
-        '  cat log       run Stage 68 real cat binary on "log"',
-        '  cat sos       run Stage 68 real cat binary on "sos"',
-        '  cat tag       read Stage 67 real DISK[0x50] tag',
-        '  write <2ch>   write 2 ASCII chars to DISK[0x50] (Stage 67, default: OK)',
-        '  reboot        cold-boot ARK8_OS_HW (RAM wiped, DISK[0x50] kept)',
-        '  clear         clear local CRT scrollback',
-        'Not built in Ch.1-6 yet: ls, echo, touch, rm, ps, mem, uname, C binaries.',
-      ];
-      this._appendLines('out', lines);
-      this._renderScreen();
-      return lines.join('\n');
-    }
 
     if (cmd === 'cat') {
       const target = rest.split(/\s+/)[0].toLowerCase();

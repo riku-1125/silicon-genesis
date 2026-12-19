@@ -11998,6 +11998,15 @@ textarea:focus-visible {
 }
 
 /* Free Lab Modals: Presets, Slots, Pin Config & Truth Table */
+.arksh-hw-note {
+  padding: 5px 10px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: #8ea9be;
+  background: rgba(8, 16, 24, 0.72);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
 .lab-modal-list {
   display: flex;
   flex-direction: column;

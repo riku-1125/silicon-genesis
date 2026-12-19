@@ -4,8 +4,8 @@
  * Campaign Map, CS History Codex, and Custom Chip Internal Schematic Inspector.
  */
 
-import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=52';
-import { CODEX_ENTRIES } from '../data/codex.js?v=52';
+import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=53';
+import { CODEX_ENTRIES } from '../data/codex.js?v=53';
 import {
   ARK4_ISA_TABLE,
   ARK8_ISA_TABLE,
@@ -14,7 +14,7 @@ import {
   stageUsesIsaTable,
   stageUsesArk8IsaTable,
   stageUsesArk8OsIsaTable,
-} from '../data/symbolReference.js?v=52';
+} from '../data/symbolReference.js?v=53';
 import {
   GLOSSARY_TERMS,
   MODULE_ENCYCLOPEDIA_IDS,
@@ -23,11 +23,11 @@ import {
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=52';
+} from '../data/glossary.js?v=53';
 import { PRIMITIVE_CHIPS, getChipDef, computeCircuitMetrics, parsePinSpec } from '../engine/circuit.js';
-import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=52';
-import { hasPinGuide } from '../engine/pinGuide.js?v=52';
-import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=52';
+import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=53';
+import { hasPinGuide } from '../engine/pinGuide.js?v=53';
+import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=53';
 import {
   isStageUnlocked,
   isChapter1Cleared,
@@ -41,12 +41,12 @@ import {
   isChapter5Cleared,
   isChapter6Unlocked,
   isChapter6Cleared,
-} from '../state/storage.js?v=52';
-import { sound } from '../audio/sound.js?v=52';
-import { StoryDiagramGroup } from './storyDiagram.js?v=52';
-import { glossaryPopover } from './glossaryPopover.js?v=52';
-import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=52';
-import { svgIcon } from './icons.js?v=52';
+} from '../state/storage.js?v=53';
+import { sound } from '../audio/sound.js?v=53';
+import { StoryDiagramGroup } from './storyDiagram.js?v=53';
+import { glossaryPopover } from './glossaryPopover.js?v=53';
+import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=53';
+import { svgIcon } from './icons.js?v=53';
 
 function resolveSiliconStats(defOrMetrics, circuit = null, customChips = {}) {
   const calc = circuit ? computeCircuitMetrics(circuit, customChips) : null;
