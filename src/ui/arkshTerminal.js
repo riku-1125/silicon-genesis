@@ -10,7 +10,7 @@
  *   - `reboot`                -> Stage 67/68 real cold boot (RAM wiped, DISK kept)
  */
 
-import { svgIcon } from './icons.js?v=55';
+import { svgIcon } from './icons.js?v=56';
 
 const QUICK_COMMANDS = ['cat log', 'cat sos', 'write OK', 'write HI', 'reboot', 'cat tag'];
 const VALID_CAT_TARGETS = new Set(['log', 'sos', 'tag']);

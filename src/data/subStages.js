@@ -142,6 +142,7 @@ export const SUB_STAGES = [
       color: '#8a5a18',
       accent: '#ffd166',
     },
+    codexUnlock: ['ascii_encoding'],
   },
 
   // =========================================================================
@@ -255,6 +256,7 @@ export const SUB_STAGES = [
       color: '#187058',
       accent: '#52e3b6',
     },
+    codexUnlock: ['font_rom_vram_crt'],
   },
 
   // =========================================================================
@@ -364,5 +366,6 @@ export const SUB_STAGES = [
       color: '#1b6d7c',
       accent: '#7ee8ff',
     },
+    codexUnlock: ['font_rom_vram_crt'],
   },
 ];

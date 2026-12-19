@@ -2,7 +2,7 @@
  * SILICON GENESIS — Main Application Orchestrator
  */
 
-import { STAGES, SUB_STAGES, ACTS, getStageById } from './data/stages.js?v=55';
+import { STAGES, SUB_STAGES, ACTS, getStageById } from './data/stages.js?v=56';
 import {
   buildChapter1EndingSteps,
   buildChapter2EndingSteps,
@@ -10,7 +10,7 @@ import {
   buildChapter4EndingSteps,
   buildChapter5EndingSteps,
   buildChapter6EndingSteps,
-} from './data/endings.js?v=55';
+} from './data/endings.js?v=56';
 import {
   PRIMITIVE_CHIPS,
   getChipDef,
@@ -31,8 +31,8 @@ import {
   provisionStandardChips,
   hasStarterBoard,
   buildStarterCircuit,
-} from './engine/blueprints.js?v=55';
-import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=55';
+} from './engine/blueprints.js?v=56';
+import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=56';
 import {
   loadSaveData,
   persistSaveData,
@@ -47,7 +47,7 @@ import {
   isChapter6Unlocked,
   upsertLabSlot,
   deleteLabSlot,
-} from './state/storage.js?v=55';
+} from './state/storage.js?v=56';
 import {
   SANDBOX_PIN_PROFILES,
   CIRCUIT_LAB_PRESETS,
@@ -55,23 +55,23 @@ import {
   ARK8_LAB_PRESETS,
   ARKOS_LAB_PRESETS,
   buildSandboxStageConfig,
-} from './data/sandboxPresets.js?v=55';
-import { runArk8OsProgram, makeArk8OsInstruction } from './engine/osHwRunner.js?v=55';
-import { sound } from './audio/sound.js?v=55';
-import { SceneCanvas } from './ui/sceneCanvas.js?v=55';
-import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=55';
-import { PhysicsLabCanvas } from './ui/physicsLab.js?v=55';
-import { AssemblyIdePanel } from './ui/assemblyIde.js?v=55';
-import { Ark8IdePanel } from './ui/ark8Ide.js?v=55';
-import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=55';
-import { LabToolbar } from './ui/labBar.js?v=55';
-import { ArkshTerminal } from './ui/arkshTerminal.js?v=55';
-import { DialogueController } from './ui/dialogue.js?v=55';
-import { ModalManager } from './ui/modals.js?v=55';
-import { PrologueOverlay } from './ui/prologue.js?v=55';
-import { glossaryPopover } from './ui/glossaryPopover.js?v=55';
-import { LiquidGlassMenu } from './ui/glassMenu.js?v=55';
-import { svgIcon } from './ui/icons.js?v=55';
+} from './data/sandboxPresets.js?v=56';
+import { runArk8OsProgram, makeArk8OsInstruction } from './engine/osHwRunner.js?v=56';
+import { sound } from './audio/sound.js?v=56';
+import { SceneCanvas } from './ui/sceneCanvas.js?v=56';
+import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=56';
+import { PhysicsLabCanvas } from './ui/physicsLab.js?v=56';
+import { AssemblyIdePanel } from './ui/assemblyIde.js?v=56';
+import { Ark8IdePanel } from './ui/ark8Ide.js?v=56';
+import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=56';
+import { LabToolbar } from './ui/labBar.js?v=56';
+import { ArkshTerminal } from './ui/arkshTerminal.js?v=56';
+import { DialogueController } from './ui/dialogue.js?v=56';
+import { ModalManager } from './ui/modals.js?v=56';
+import { PrologueOverlay } from './ui/prologue.js?v=56';
+import { glossaryPopover } from './ui/glossaryPopover.js?v=56';
+import { LiquidGlassMenu } from './ui/glassMenu.js?v=56';
+import { svgIcon } from './ui/icons.js?v=56';
 
 class SiliconGenesisApp {
   constructor() {
@@ -3665,7 +3665,7 @@ class SiliconGenesisApp {
         }
       });
       navigator.serviceWorker
-        .register('./sw.js?v=55', { updateViaCache: 'none' })
+        .register('./sw.js?v=56', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     }
