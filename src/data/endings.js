@@ -939,3 +939,50 @@ export function buildChapter6EndingSteps(rawStats = {}) {
     },
   ];
 }
+
+/**
+ * CHAPTER VII TRUE GRAND FINALE ENDING — Clearing Stage 74 (stage_74, ARK_CC_LS: Self-Hosting cc & UNIX ls!)
+ */
+export function buildChapter7EndingSteps(rawStats = {}) {
+  const s = formatStats(rawStats);
+  return [
+    {
+      scene: './assets/scene_ending_arkos.jpg',
+      canvasScene: 'fx_hub_awaken',
+      dateline: '2095.01.18 14:22 // ホライズン統合電算センター・全アーク中枢端末',
+      mood: 'dawn',
+      speaker: 'hako',
+      text: `『……全系統オールグリーン！！ ディスク 0x70 のミニCソースを、実機 ${s.bankedBoardSw} MOSFET 上の自作コンパイラ【cc】が 16ビット機械語へ翻訳──対話シェル【arksh】が今この場で本物の【ls】を起動し、エメラルドCRTに【$ log sos】を灯したぞ！！』`,
+    },
+    {
+      scene: './assets/scene_ark_network.jpg',
+      canvasScene: 'fx_bluesky_breeze',
+      dateline: '2095.01.18 14:24 // 1973年 UNIX V4 の奇跡、2095年に再び',
+      mood: 'bluesky',
+      speaker: 'kagari',
+      text: `見届けてくれ、最高主任技師！ 1973年に人類が C言語で UNIX と ls コマンドを書き直した歴史的革命を、君は1粒の砂から自分の手だけで再現したのだ！\n砂(MOSFET) → プルアップ抵抗 → NAND → 論理ゲート → クロック → ARK-4 → ARK-8 → ARK8_OS_HW → OSカーネル → UNIX(arksh) → セルフホスト・アセンブラ → ミニCコンパイラ【cc】→ 本物の【ls】！！`,
+    },
+    {
+      scene: './assets/scene_ending_arkos.jpg',
+      canvasScene: 'fx_bluesky_breeze',
+      dateline: '2095.01.18 14:26 // 言葉を取り戻した文明',
+      mood: 'dawn',
+      speaker: 'mina',
+      text: 'もう物理ボタンで1行ずつ機械語を打たなくても、医療班も気象観測所も、みんな自分の言葉（ミニC）でプログラムを書いて、その場でコンパイルして動かせるようになったんだよ……！ 全IDEの「直打ち」も、arksh の本物の「ls」も、ぜんぶごまかしゼロで私たちの手の中に揃ったね！',
+    },
+    {
+      scene: './assets/scene_ending_arkos.jpg',
+      canvasScene: 'fx_bluesky_breeze',
+      dateline: 'SILICON GENESIS · ALL 7 CHAPTERS COMPLETE // 全79ステージ真・完全制覇',
+      mood: 'bluesky',
+      sfx: 'powerup',
+      chapterCard: {
+        roman: 'SILICON GENESIS · TRUE GRAND COMPLETE',
+        title: '全7章・全79ステージ 真・完全制覇',
+        sub: `1粒の砂 → CPU → OS → UNIX → セルフホスト・アセンブラ → ミニCコンパイラ cc ＆ ls（${s.bankedBoardSw} Board MOSFET）`,
+      },
+      speaker: null,
+      text: `1粒の砂のスイッチから、トランジスタ、CPU、OS、UNIX、そして自分の上で動くアセンブラとCコンパイラ【cc】、本物の【ls】コマンドまで──コンピュータサイエンスのすべての階層を1行のごまかしもなく貫き通しました。\n『SILICON GENESIS』全7章・真の完全制覇、本当におめでとうございます！ これからは自由実験室で、自作チップ・直打ちアセンブリ・そして本物の arksh（cat / write / reboot / ls）を思う存分使いこなしてください！`,
+    },
+  ];
+}

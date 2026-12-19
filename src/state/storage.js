@@ -25,6 +25,7 @@ export function createDefaultSave() {
     chapter4Unlocked: false,
     chapter5Unlocked: false,
     chapter6Unlocked: false,
+    chapter7Unlocked: false,
     seenIntroStages: [],
     seenTheaterStages: [],    // stage IDs whose full-screen Story Theater has been shown at least once
     soundEnabled: true,
@@ -213,6 +214,24 @@ export function isChapter6Unlocked(save) {
 export function isChapter6Cleared(save) {
   const cleared = Array.isArray(save?.clearedStages) ? save.clearedStages : [];
   return cleared.includes('stage_68');
+}
+
+/**
+ * Chapter 7 (Language Liberation: Self-Hosting Assembler & Mini-C) unlocks upon
+ * clearing Chapter 6 (STAGE 68) or if any Chapter 7 stage is already cleared.
+ */
+export function isChapter7Unlocked(save) {
+  if (isChapter6Cleared(save)) return true;
+  const cleared = Array.isArray(save?.clearedStages) ? save.clearedStages : [];
+  return cleared.some((id) => (STAGES.find((s) => s.id === id)?.chapter || 1) >= 7);
+}
+
+/**
+ * Returns true once the player has cleared Chapter 7 True Grand Finale (STAGE 74 / id: stage_74).
+ */
+export function isChapter7Cleared(save) {
+  const cleared = Array.isArray(save?.clearedStages) ? save.clearedStages : [];
+  return cleared.includes('stage_74');
 }
 
 /**

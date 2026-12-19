@@ -3,9 +3,9 @@
  */
 
 import { CHARACTERS } from '../data/characters.js';
-import { PROLOGUE_STEPS } from '../data/prologue.js?v=56';
-import { STAGES, SUB_STAGES } from '../data/stages.js?v=56';
-import { collectTermIdsFromTexts } from '../data/glossary.js?v=56';
+import { PROLOGUE_STEPS } from '../data/prologue.js?v=57';
+import { STAGES, SUB_STAGES } from '../data/stages.js?v=57';
+import { collectTermIdsFromTexts } from '../data/glossary.js?v=57';
 import {
   isChapter1Cleared,
   isChapter2Unlocked,
@@ -18,16 +18,18 @@ import {
   isChapter5Cleared,
   isChapter6Unlocked,
   isChapter6Cleared,
-} from '../state/storage.js?v=56';
-import { sound } from '../audio/sound.js?v=56';
+  isChapter7Unlocked,
+  isChapter7Cleared,
+} from '../state/storage.js?v=57';
+import { sound } from '../audio/sound.js?v=57';
 import {
   mountRichText,
   updateRichTextProgress,
   bindGlossaryDelegation,
   glossaryPopover,
-} from './glossaryPopover.js?v=56';
-import { EndingSceneCanvas } from './endingCanvas.js?v=56';
-import { svgIcon } from './icons.js?v=56';
+} from './glossaryPopover.js?v=57';
+import { EndingSceneCanvas } from './endingCanvas.js?v=57';
+import { svgIcon } from './icons.js?v=57';
 
 export class PrologueOverlay {
   constructor(
@@ -40,6 +42,7 @@ export class PrologueOverlay {
       onStartChapter4,
       onStartChapter5,
       onStartChapter6,
+      onStartChapter7,
       onReplayEnding1,
       onReplayEnding2,
       onReplayEnding3,
@@ -56,6 +59,7 @@ export class PrologueOverlay {
     this.onStartChapter4 = onStartChapter4;
     this.onStartChapter5 = onStartChapter5;
     this.onStartChapter6 = onStartChapter6;
+    this.onStartChapter7 = onStartChapter7;
     this.onReplayEnding1 = onReplayEnding1;
     this.onReplayEnding2 = onReplayEnding2;
     this.onReplayEnding3 = onReplayEnding3;
@@ -73,6 +77,7 @@ export class PrologueOverlay {
     this.btnChapter4 = rootEl.querySelector('#btn-title-chapter4');
     this.btnChapter5 = rootEl.querySelector('#btn-title-chapter5');
     this.btnChapter6 = rootEl.querySelector('#btn-title-chapter6');
+    this.btnChapter7 = rootEl.querySelector('#btn-title-chapter7');
     this.btnReplayPrologue = rootEl.querySelector('#btn-title-prologue');
     this.endingReplaysWrap = rootEl.querySelector('#title-ending-replays');
     this.btnReplayEnd1 = rootEl.querySelector('#btn-title-end1');
@@ -184,6 +189,17 @@ export class PrologueOverlay {
       sound.playPowerUp();
       this.hide();
       this.onStartChapter6?.();
+    });
+
+    this.btnChapter7?.addEventListener('click', () => {
+      if (this.btnChapter7.classList.contains('locked')) {
+        sound.playSwitch(false);
+        this.onStartChapter7?.();
+        return;
+      }
+      sound.playPowerUp();
+      this.hide();
+      this.onStartChapter7?.();
     });
 
     this.btnReplayPrologue.addEventListener('click', () => {
@@ -333,6 +349,14 @@ export class PrologueOverlay {
         icon: 'shell',
         name: '第六章：UNIX / ARK-OS',
         firstCode: '63',
+      },
+      {
+        btn: this.btnChapter7,
+        open: isChapter7Unlocked(save),
+        chapter: 7,
+        icon: 'terminal',
+        name: '第七章：アセンブラ＆ミニC',
+        firstCode: '69',
       },
     ];
 

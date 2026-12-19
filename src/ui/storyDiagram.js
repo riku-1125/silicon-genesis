@@ -9,7 +9,7 @@
  * without advancing the story dialogue.
  */
 
-import { sound } from '../audio/sound.js?v=56';
+import { sound } from '../audio/sound.js?v=57';
 
 const W = 340;
 const H = 126;
@@ -1134,6 +1134,24 @@ export class StoryDiagramPlayer {
       case 'goal_crt_core':
       case 'crt_core':
         this._drawSubCrtCore(ctx);
+        break;
+      case 'ch7_lex_token':
+        this._drawCh7LexToken(ctx);
+        break;
+      case 'ch7_asm_self':
+        this._drawCh7AsmSelf(ctx);
+        break;
+      case 'ch7_expr_calc':
+        this._drawCh7ExprCalc(ctx);
+        break;
+      case 'ch7_mini_c_var':
+        this._drawCh7MiniCVar(ctx);
+        break;
+      case 'ch7_mini_c_loop':
+        this._drawCh7MiniCLoop(ctx);
+        break;
+      case 'ch7_ark_cc_ls':
+        this._drawCh7ArkCcLs(ctx);
         break;
       default:
         if (GOAL_SPECS[this.kind]) {
@@ -4274,6 +4292,156 @@ export class StoryDiagramPlayer {
     }
 
     this._caption(ctx, s.msg, this.stepIdx, 4, this.stepIdx % 4 === 3 ? '#52e3b6' : '#7ee8ff');
+  }
+
+  // 69: LEX_TOKEN — Skip whitespace & ASCII digits -> binary integer
+  _drawCh7LexToken(ctx) {
+    const steps = [
+      { tok: '"  "', acc: 0, msg: '① 空白(32)を ADDI 224 で判定してスキップ！' },
+      { tok: '"6"(54)', acc: 6, msg: '② "6" - 48 = 6 ▶ acc = 0×10 + 6 = 6' },
+      { tok: '"5"(53)', acc: 65, msg: '③ "5" - 48 = 5 ▶ acc = 6×10 + 5 = 65！' },
+      { tok: '65→"A"', acc: 65, msg: '④ 数値 65 を CRT[0xF0] へ出力 ▶ "A" 点灯！' },
+    ];
+    const s = steps[this.stepIdx % 4];
+    const moveT = this._easeMove(this._phaseT(0.68), 0.1, 0.56);
+    this._pill(ctx, 12, 46, 86, 36, s.tok, true, '#ffd166');
+    this._wire(ctx, [[98, 64], [132, 64]], true, '#ffd166');
+    this._chip(ctx, 132, 34, 96, 62, 'LEX_TOKEN', 'atoi (×10+d)', '#7ee8ff', true);
+    this._wire(ctx, [[228, 64], [258, 64]], true, '#52e3b6');
+    this._pill(ctx, 258, 46, 88, 36, `R0 = ${s.acc}`, this.stepIdx % 4 >= 2, '#52e3b6');
+    this._packet(ctx, [[98, 64], [132, 64]], moveT, s.tok.slice(0, 4), '#ffd166', '#2e220c');
+    this._packet(ctx, [[228, 64], [258, 64]], moveT, String(s.acc), '#52e3b6', '#0d2d22');
+    this._caption(ctx, s.msg, this.stepIdx, 4, '#7ee8ff');
+  }
+
+  // 70: ASM_SELF — Self-Hosting Assembler (Text -> RAM[0x80] -> CALL 64)
+  _drawCh7AsmSelf(ctx) {
+    const steps = [
+      { src: 'L 65;', bytes: '[65, 04]', msg: '① "L 65;" ▶ 機械語 [65, 0x04] (LDI R1, 65) を RAM[0x80]へ生成！' },
+      { src: 'P;', bytes: '[F0, 51]', msg: '② "P;" ▶ 機械語 [240, 0x51] (STOR R1,[240]) を生成！' },
+      { src: 'H;', bytes: '[00, 90]', msg: '③ "H;" ▶ 機械語 [0, 0x90] (RET) を生成！' },
+      { src: 'CALL 64', bytes: 'EXEC!', msg: '④ CALL 64 で生成バイト列を実機実行 ▶ CRTに "A" 点灯！' },
+    ];
+    const s = steps[this.stepIdx % 4];
+    const moveT = this._easeMove(this._phaseT(0.68), 0.1, 0.56);
+    this._pill(ctx, 10, 46, 80, 36, s.src, true, '#ffd166');
+    this._wire(ctx, [[90, 64], [122, 64]], true, '#ffd166');
+    this._chip(ctx, 122, 34, 104, 62, 'ASM_SELF', 'RAM[0x80]生成', '#ffd166', true);
+    this._wire(ctx, [[226, 64], [252, 64]], true, '#52e3b6');
+    this._chip(ctx, 252, 34, 96, 62, this.stepIdx % 4 === 3 ? 'CRT: "A"' : 'RAM[0x80]', s.bytes, '#52e3b6', this.stepIdx % 4 === 3);
+    this._packet(ctx, [[90, 64], [122, 64]], moveT, s.src, '#ffd166', '#2e220c');
+    this._packet(ctx, [[226, 64], [252, 64]], moveT, s.bytes, '#52e3b6', '#0d2d22');
+    this._caption(ctx, s.msg, this.stepIdx, 4, '#ffd166');
+  }
+
+  // 71: EXPR_CALC — Hardware Stack RPN Evaluator
+  _drawCh7ExprCalc(ctx) {
+    const steps = [
+      { tok: '8, 9', stack: '[ 8, 9 ]', msg: '① 数字 8・9 をハードウェアスタック(SP)へ PUSH！' },
+      { tok: '*', stack: '[ 72 ]', msg: '② "*" で 2個 POP → 8×9=72 を再び PUSH！' },
+      { tok: '3, +', stack: '[ 75 ]', msg: '③ 3 を PUSH → "+" で 72+3=75 を PUSH！' },
+      { tok: 'POP→CRT', stack: '"K"(75)', msg: '④ 終端で POP R0 → CRT[0xF0] に "K" (75) 点灯！' },
+    ];
+    const s = steps[this.stepIdx % 4];
+    const moveT = this._easeMove(this._phaseT(0.68), 0.1, 0.56);
+    this._pill(ctx, 12, 46, 82, 36, s.tok, true, '#7ee8ff');
+    this._wire(ctx, [[94, 64], [130, 64]], true, '#7ee8ff');
+    this._chip(ctx, 130, 32, 98, 66, 'STACK (SP)', s.stack, '#52e3b6', true);
+    this._wire(ctx, [[228, 64], [258, 64]], true, '#52e3b6');
+    this._pill(ctx, 258, 46, 88, 36, this.stepIdx % 4 === 3 ? 'CRT: "K"' : 'CALC...', this.stepIdx % 4 === 3, '#52e3b6');
+    this._packet(ctx, [[94, 64], [130, 64]], moveT, s.tok, '#7ee8ff', '#102636');
+    this._caption(ctx, s.msg, this.stepIdx, 4, '#52e3b6');
+  }
+
+  // 72: MINI_C_VAR — Mini-C Symbol Table & Code Generation
+  _drawCh7MiniCVar(ctx) {
+    const steps = [
+      { code: 'a=65;', asm: 'LDI/STOR [D8]', msg: '① "a=65;" ▶ 変数a=0xD8 へ LDI 65 + STOR 生成！' },
+      { code: 'b=a+1;', asm: 'LOAD+ADDI 1', msg: '② "b=a+1;" ▶ LOAD[D8]+ADDI 1+STOR[D9] 生成！' },
+      { code: 'p(b);', asm: 'STOR R1,[F0]', msg: '③ "p(b);" ▶ LOAD R1,[D9]+STOR R1,[240] 生成！' },
+      { code: 'CALL 80', asm: 'CRT: "B"', msg: '④ CALL 80 でコンパイル結果を実行 ▶ "B"(66) 点灯！' },
+    ];
+    const s = steps[this.stepIdx % 4];
+    const moveT = this._easeMove(this._phaseT(0.68), 0.1, 0.56);
+    this._pill(ctx, 10, 46, 84, 36, s.code, true, '#9bb5ff');
+    this._wire(ctx, [[94, 64], [126, 64]], true, '#9bb5ff');
+    this._chip(ctx, 126, 32, 102, 66, 'MINI_C_VAR', 'Sym: a→0xD8', '#9bb5ff', true);
+    this._wire(ctx, [[228, 64], [252, 64]], true, '#52e3b6');
+    this._chip(ctx, 252, 32, 98, 66, 'RAM[0xA0]', s.asm, '#52e3b6', this.stepIdx % 4 === 3);
+    this._packet(ctx, [[94, 64], [126, 64]], moveT, s.code, '#9bb5ff', '#181c36');
+    this._caption(ctx, s.msg, this.stepIdx, 4, '#9bb5ff');
+  }
+
+  // 73: MINI_C_LOOP — While Loop & JNZ Back-Branch Codegen
+  _drawCh7MiniCLoop(ctx) {
+    const steps = [
+      { code: 'w(n){', st: 'PUSH PC93', msg: '① "w(n){" ▶ 現在の生成PC(93)をスタックへ退避！' },
+      { code: 'p(65);n-;', st: 'CRT + ADDI-1', msg: '② 本体 "p(65);n-;" の機械語を RAM[0xB8..] へ生成！' },
+      { code: '}', st: 'JNZ R0, 93', msg: '③ "}" ▶ POP した先頭PCへ戻る JNZ(HI=48) を自動生成！' },
+      { code: 'CALL 92', st: 'CRT: "AAA"', msg: '④ CALL 92 で実機実行 ▶ ループが3回回り "AAA" 点灯！' },
+    ];
+    const s = steps[this.stepIdx % 4];
+    const moveT = this._easeMove(this._phaseT(0.68), 0.1, 0.56);
+    this._pill(ctx, 10, 46, 88, 36, s.code, true, '#ff8cb0');
+    this._wire(ctx, [[98, 64], [128, 64]], true, '#ff8cb0');
+    this._chip(ctx, 128, 32, 100, 66, 'MINI_C_LOOP', s.st, '#ff8cb0', true);
+    this._wire(ctx, [[228, 64], [254, 64]], true, '#52e3b6');
+    this._pill(ctx, 254, 46, 94, 36, this.stepIdx % 4 === 3 ? '"AAA"' : 'PC 92..', this.stepIdx % 4 === 3, '#52e3b6');
+    this._packet(ctx, [[98, 64], [128, 64]], moveT, s.code, '#ff8cb0', '#331424');
+    this._caption(ctx, s.msg, this.stepIdx, 4, '#ff8cb0');
+  }
+
+  // 74: ARK_CC_LS — Grand Finale: arksh + cc compiles `ls` from Disk -> executes `ls`!
+  _drawCh7ArkCcLs(ctx) {
+    const steps = [
+      { stage: 0, msg: '① arksh "$ " ▶ KBから "ls" を受信 → DISK[0x70]のミニCソースを読込！' },
+      { stage: 1, msg: '② オンボード cc ▶ ミニCソースを実機16bit機械語へ翻訳(RAM[0xB0]=PC88)！' },
+      { stage: 2, msg: '③ CALL 88 実行 ▶ 生成された ls が Diskディレクトリ(0x00/0x04)を走査！' },
+      { stage: 3, msg: '④ "$ log sos\\n$ " 点灯！ 自作Cコンパイラが生んだ本物の ls 稼働！！' },
+    ];
+    const s = steps[this.stepIdx % 4];
+    const moveT = this._easeMove(this._phaseT(0.68), 0.1, 0.56);
+
+    this._chip(ctx, 10, 26, 90, 48, 'DISK[0x70]', 'ls.c ソース', '#ffd166', s.stage === 0);
+    this._chip(ctx, 10, 86, 90, 48, 'DISK[0x00]', 'log / sos', '#7ee8ff', s.stage === 2);
+    this._wire(ctx, [[100, 50], [128, 72]], s.stage <= 1, '#ffd166');
+    this._wire(ctx, [[100, 110], [128, 94]], s.stage >= 2, '#7ee8ff');
+
+    this._chip(ctx, 128, 34, 96, 96, 'cc → ls', s.stage <= 1 ? 'コンパイル中' : 'PC 88 実行!', '#52e3b6', true);
+    this._wire(ctx, [[224, 82], [248, 82]], true, '#52e3b6');
+
+    this._box(ctx, 248, 26, 104, 112, 8, '#071411', '#52e3b6', 1.8, s.stage === 3 ? '#52e3b6' : '');
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#52e3b6';
+    ctx.font = 'bold 8.5px monospace';
+    ctx.fillText('● ARK-OS cc', 258, 42);
+    ctx.font = 'bold 10.5px ui-monospace, Menlo, monospace';
+    ctx.fillStyle = '#9effdd';
+    ctx.fillText('$ ls', 258, 66);
+    if (s.stage === 1) {
+      ctx.fillStyle = '#ffd166';
+      ctx.fillText('cc -> PC88', 258, 86);
+    }
+    if (s.stage >= 2) {
+      ctx.fillStyle = '#d6fff2';
+      ctx.fillText('log sos', 258, 88);
+    }
+    if (s.stage === 3) {
+      ctx.fillStyle = '#52e3b6';
+      ctx.fillText('$ ▌', 258, 108);
+      ctx.fillStyle = '#ffd166';
+      ctx.font = 'bold 9.5px -apple-system, sans-serif';
+      ctx.fillText('全7章完結!', 258, 128);
+    }
+    ctx.restore();
+
+    if (s.stage <= 1) {
+      this._packet(ctx, [[100, 50], [176, 82]], moveT, 'ls.c', '#ffd166', '#2e220c');
+    } else {
+      this._packet(ctx, [[176, 82], [280, 82]], moveT, 'log sos', '#52e3b6', '#0d2d22');
+    }
+    this._caption(ctx, s.msg, this.stepIdx, 4, s.stage === 3 ? '#52e3b6' : '#ffd166');
   }
 }
 

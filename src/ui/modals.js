@@ -4,8 +4,8 @@
  * Campaign Map, CS History Codex, and Custom Chip Internal Schematic Inspector.
  */
 
-import { ACTS, STAGES, SUB_STAGES, SANDBOX_STAGE } from '../data/stages.js?v=56';
-import { CODEX_ENTRIES } from '../data/codex.js?v=56';
+import { ACTS, STAGES, SUB_STAGES, SANDBOX_STAGE } from '../data/stages.js?v=57';
+import { CODEX_ENTRIES } from '../data/codex.js?v=57';
 import {
   ARK4_ISA_TABLE,
   ARK8_ISA_TABLE,
@@ -14,7 +14,7 @@ import {
   stageUsesIsaTable,
   stageUsesArk8IsaTable,
   stageUsesArk8OsIsaTable,
-} from '../data/symbolReference.js?v=56';
+} from '../data/symbolReference.js?v=57';
 import {
   GLOSSARY_TERMS,
   MODULE_ENCYCLOPEDIA_IDS,
@@ -23,11 +23,11 @@ import {
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=56';
+} from '../data/glossary.js?v=57';
 import { PRIMITIVE_CHIPS, getChipDef, computeCircuitMetrics, parsePinSpec } from '../engine/circuit.js';
-import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=56';
-import { hasPinGuide } from '../engine/pinGuide.js?v=56';
-import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=56';
+import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=57';
+import { hasPinGuide } from '../engine/pinGuide.js?v=57';
+import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=57';
 import {
   isStageUnlocked,
   countClearedMainStages,
@@ -43,12 +43,14 @@ import {
   isChapter5Cleared,
   isChapter6Unlocked,
   isChapter6Cleared,
-} from '../state/storage.js?v=56';
-import { sound } from '../audio/sound.js?v=56';
-import { StoryDiagramGroup } from './storyDiagram.js?v=56';
-import { glossaryPopover } from './glossaryPopover.js?v=56';
-import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=56';
-import { svgIcon } from './icons.js?v=56';
+  isChapter7Unlocked,
+  isChapter7Cleared,
+} from '../state/storage.js?v=57';
+import { sound } from '../audio/sound.js?v=57';
+import { StoryDiagramGroup } from './storyDiagram.js?v=57';
+import { glossaryPopover } from './glossaryPopover.js?v=57';
+import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=57';
+import { svgIcon } from './icons.js?v=57';
 
 function resolveSiliconStats(defOrMetrics, circuit = null, customChips = {}) {
   const calc = circuit ? computeCircuitMetrics(circuit, customChips) : null;
@@ -851,10 +853,36 @@ export class ModalManager {
     const metricPull = metrics?.pullCount ?? (stage.id === 'stage_00' ? 1 : metrics?.nandCount || 0);
 
     const isCh5Finale = Boolean(stage.isChapter5Finale || stage.id === 'stage_62');
-    const isCh6Finale = Boolean(stage.isGrandFinale || stage.isChapter6Finale || stage.id === 'stage_68');
+    const isCh6Finale = Boolean(stage.isChapter6Finale || stage.id === 'stage_68');
+    const isCh7Finale = Boolean(stage.isChapter7Finale || stage.id === 'stage_74');
 
     let finaleBanner = '';
-    if (isCh6Finale) {
+    if (isCh7Finale) {
+      const osNand = journeyStats?.ark8OsNandCount ?? metrics.nandCount ?? 6294;
+      const boardSw = journeyStats?.bankedBoardSwCount ?? 19446;
+      const boardNand = journeyStats?.bankedBoardNandCount ?? 9723;
+      const forgedCount = journeyStats?.forgedChipCount ?? 45;
+      const clearedCount = journeyStats?.clearedCount ?? STAGES.length;
+      finaleBanner = `
+        <div class="victory-cert-card grand-finale">
+          <div class="vcert-eyebrow">${svgIcon('trophy', 'xs')} SILICON GENESIS // TRUE GRAND FINALE — ALL 7 CHAPTERS COMPLETE!!</div>
+          <div class="vcert-title">全7章・全${STAGES.length}ステージ真・完全制覇 — 自作Cコンパイラ cc ＆ 本物の UNIX ls 稼働！！</div>
+          <p class="vcert-desc">1粒の砂（MOSFET物理スイッチ）から CPU・OS・UNIX 対話シェル <code>arksh</code>、そして自分の上で動くセルフホスト・アセンブラとミニCコンパイラ <code>cc</code>・本物の <code>ls</code> コマンドまで、計算機科学の全階層をごまかしゼロで完全制覇しました！ 自由実験室の <code>arksh</code> にも本物の実機 <code>ls</code> が解禁されました！</p>
+          <div class="vcert-grid">
+            <div class="vcert-stat"><span class="vcert-lbl">真・最高称号</span><strong>シリコン＆言語創世・最高アーキテクト</strong></div>
+            <div class="vcert-stat"><span class="vcert-lbl">実機シリコン</span><strong>${boardSw.toLocaleString()} FET</strong><small>CPU ${osNand.toLocaleString()}N · 拡張基板 ${boardNand.toLocaleString()}N</small></div>
+            <div class="vcert-stat"><span class="vcert-lbl">真・完全制覇</span><strong>${clearedCount} / ${STAGES.length}</strong><small>全7章 · 自作チップ ${forgedCount}種</small></div>
+          </div>
+          <div class="vcert-chain">砂(MOSFET) → NAND → CPU → OS → UNIX(arksh) → セルフホストASM → ミニC(cc) → ${svgIcon('terminal', 'xs')}ls</div>
+          ${
+            onExportSilicon
+              ? `<div class="vcert-export-row">
+                  <button type="button" class="btn-silicon-pill cert" id="btn-victory-cert-verilog">${svgIcon('save', 'xs')} 完全制覇 ARK-OS 実シリコン設計図 (Verilog HDL) を書き出す</button>
+                </div>`
+              : ''
+          }
+        </div>`;
+    } else if (isCh6Finale) {
       const osNand = journeyStats?.ark8OsNandCount ?? metrics.nandCount ?? 6294;
       const boardSw = journeyStats?.bankedBoardSwCount ?? 19446;
       const boardNand = journeyStats?.bankedBoardNandCount ?? 9723;
@@ -1160,6 +1188,7 @@ export class ModalManager {
       onReplayEnding4,
       onReplayEnding5,
       onReplayEnding6,
+      onReplayEnding7,
       onGoHome,
       onResetSave,
     }
@@ -1171,6 +1200,7 @@ export class ModalManager {
       4: isChapter4Unlocked(save),
       5: isChapter5Unlocked(save),
       6: isChapter6Unlocked(save),
+      7: isChapter7Unlocked(save),
     };
     const clearedSet = new Set(save.clearedStages || []);
 
@@ -1276,7 +1306,7 @@ export class ModalManager {
         id: 6,
         short: '第6章',
         range: '63〜68',
-        title: '第六章：UNIX環境 ARK-OS（最終章）',
+        title: '第六章：UNIX環境 ARK-OS',
         color: '#ffd166',
         actIds: [14, 15],
         btnId: 'btn-map-jump-ch6',
@@ -1284,10 +1314,28 @@ export class ModalManager {
         ed: {
           id: 'btn-map-end6',
           code: 'ED 6',
-          title: '最終章グランドエンディング「新生シリコン文明の夜明け」',
+          title: '第六章エンディング「新生シリコン文明の夜明け」',
           lockedSub: 'STAGE 68 クリアで解放',
           unlocked: isChapter6Cleared(save),
           handler: () => onReplayEnding6?.(),
+        },
+      },
+      {
+        id: 7,
+        short: '第7章',
+        range: '69〜74',
+        title: '第七章：言葉の解放・アセンブラ＆ミニC（真・最終章）',
+        color: '#ff8cb0',
+        actIds: [16, 17],
+        btnId: 'btn-map-jump-ch7',
+        cls: 'ch7',
+        ed: {
+          id: 'btn-map-end7',
+          code: 'ED 7',
+          title: '真・最終章エンディング「言葉を取り戻した文明」',
+          lockedSub: 'STAGE 74 クリアで解放',
+          unlocked: isChapter7Cleared(save),
+          handler: () => onReplayEnding7?.(),
         },
       },
     ];
@@ -1761,6 +1809,14 @@ export class ModalManager {
         color: '#ffd166',
         actIds: [14, 15],
         actLabels: ['ACT XIV', 'ACT XV'],
+      },
+      {
+        id: 7,
+        short: '第7章',
+        title: '第七章：アセンブラ＆ミニC',
+        color: '#ff8cb0',
+        actIds: [16, 17],
+        actLabels: ['ACT XVI', 'ACT XVII'],
       },
     ];
 

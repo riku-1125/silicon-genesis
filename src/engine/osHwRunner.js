@@ -3421,5 +3421,75 @@ export function evaluateArk8OsStage(stage, slots = {}, customChips = {}, options
     };
   }
 
+  // Chapter 7 (Stages 69–74): Self-Hosting Assembler, Stack Evaluator, Mini-C Compiler & On-Board `cc` -> `ls`!
+  if (
+    stage.id === 'stage_69' ||
+    stage.id === 'stage_70' ||
+    stage.id === 'stage_71' ||
+    stage.id === 'stage_72' ||
+    stage.id === 'stage_73' ||
+    stage.id === 'stage_74'
+  ) {
+    const targetCrt = spec.targetCrt || '';
+    const altCrt = spec.altCrt || '';
+    if (!run.haltedNormally || run.stats.faultCount !== 0 || run.final.crtText !== targetCrt) {
+      return {
+        passed: false,
+        message: `実行結果が「${run.final.crtText || '(空)'}」（FAULT=${run.stats.faultCount}）です（目標:「${targetCrt}」）。${stage.incidentBrief?.shortRule || '命令と番地を確認しよう！'}`,
+        run,
+        trace: run.trace,
+      };
+    }
+
+    // For self-hosting compiler/assembler stages (70, 72, 73, 74), verify the CPU actually
+    // emitted real machine code into RAM and jumped into the compiled code buffer!
+    const compiledEntryPc =
+      stage.id === 'stage_70' ? 64
+      : stage.id === 'stage_72' ? 80
+      : stage.id === 'stage_73' ? 92
+      : stage.id === 'stage_74' ? 88
+      : null;
+    if (compiledEntryPc !== null) {
+      const ranCompiled = run.trace.some((step) => step.pcBefore === compiledEntryPc);
+      if (!ranCompiled) {
+        return {
+          passed: false,
+          message: `生成された機械語（PC ${compiledEntryPc} 番地）が実行されていません！ 直書きではなく、実機生成したコードを CALL ${compiledEntryPc} で実行しよう！`,
+          run,
+          trace: run.trace,
+        };
+      }
+    }
+
+    // Alternate verification run (anti-shortcut)
+    const run2Opts = { hw: sharedHw, fast: true };
+    if (spec.altInitialRam) run2Opts.initialRam = spec.altInitialRam;
+    if (spec.altKeys !== undefined) run2Opts.initialKeys = spec.altKeys;
+    if (spec.altDiskFs) run2Opts.diskFs = spec.altDiskFs;
+    const run2 = runArk8OsProgram(stage, slots, customChips, run2Opts);
+    if (run2.unstable || !run2.haltedNormally || run2.stats.faultCount !== 0 || run2.final.crtText !== altCrt) {
+      return {
+        passed: false,
+        message: `別入力の汎用検証（目標:「${altCrt}」）に失敗しました（実測:「${run2.final.crtText || '(空)'}」）。固定値の直書きではなく汎用的に解析・生成しよう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    if (stage.id === 'stage_74') {
+      return {
+        passed: true,
+        message: `全七章・真の完全制覇！！自作オンボードCコンパイラ cc がディスクのミニCソースを実機 19,446 MOSFET 上で機械語へ翻訳し、arksh から本物の「ls」（"$ log sos" ＆ "$ ark ok"）を完全実行しました！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    return {
+      passed: true,
+      message: `合格！主検証「${targetCrt}」＆別入力検証「${altCrt}」を実機 ARK8_OS_HW 上で完全実行しました！`,
+      run,
+      trace: run.trace,
+    };
+  }
+
   return { passed: true, message: 'ARK8-OS ハードウェア検証完了！', run, trace: run.trace };
 }

@@ -10,7 +10,7 @@
  *   - `reboot`                -> Stage 67/68 real cold boot (RAM wiped, DISK kept)
  */
 
-import { svgIcon } from './icons.js?v=56';
+import { svgIcon } from './icons.js?v=57';
 
 const QUICK_COMMANDS = ['cat log', 'cat sos', 'write OK', 'write HI', 'reboot', 'cat tag'];
 const VALID_CAT_TARGETS = new Set(['log', 'sos', 'tag']);
@@ -217,8 +217,10 @@ export class ArkshTerminal {
     this._inputEl = this.hostEl.querySelector?.('.arksh-term-input') || null;
     this._diskBadgeEl = this.hostEl.querySelector?.('.arksh-disk-badge') || null;
     this._hwNoteEl = this.hostEl.querySelector?.('.arksh-hw-note') || null;
+    this._chipsEl = this.hostEl.querySelector?.('.arksh-quick-chips') || null;
 
     this._renderHwNote();
+    this._renderQuickChips();
     this._renderDiskBadge();
     this._renderScreen();
   }
@@ -231,9 +233,21 @@ export class ArkshTerminal {
       this.hostEl.setAttribute?.('aria-hidden', 'false');
     }
     this._renderHwNote();
+    this._renderQuickChips();
     this._renderDiskBadge();
     this._renderScreen();
     this._focusInput();
+  }
+
+  _renderQuickChips() {
+    if (!this._chipsEl) return;
+    const p = typeof this.callbacks.getPeripheralStatus === 'function'
+      ? (this.callbacks.getPeripheralStatus() || {})
+      : {};
+    const cmds = p.ls ? ['ls', ...QUICK_COMMANDS] : QUICK_COMMANDS;
+    this._chipsEl.innerHTML = cmds
+      .map((cmd) => `<button type="button" class="arksh-chip ${cmd === 'ls' ? 'is-cc' : ''}" data-arksh-cmd="${esc(cmd)}">${esc(cmd)}</button>`)
+      .join('');
   }
 
   _renderHwNote() {
@@ -310,6 +324,14 @@ export class ArkshTerminal {
     const firstSpace = trimmed.search(/\s/);
     const cmd = firstSpace === -1 ? trimmed : trimmed.slice(0, firstSpace);
     const rest = firstSpace === -1 ? '' : trimmed.slice(firstSpace + 1).trim();
+
+    if (cmd === 'ls') {
+      return this._runHwCommand('ls', '', {
+        prefix: 'HW-LS',
+        stageLabel: 'Stage 74',
+        onSuccess: () => 'cc→ls compiled & ran on ARK8_OS_HW',
+      });
+    }
 
     if (cmd === 'cat') {
       const target = rest.split(/\s+/)[0].toLowerCase();

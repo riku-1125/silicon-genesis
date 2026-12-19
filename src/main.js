@@ -2,7 +2,7 @@
  * SILICON GENESIS — Main Application Orchestrator
  */
 
-import { STAGES, SUB_STAGES, ACTS, getStageById } from './data/stages.js?v=56';
+import { STAGES, SUB_STAGES, ACTS, getStageById } from './data/stages.js?v=57';
 import {
   buildChapter1EndingSteps,
   buildChapter2EndingSteps,
@@ -10,7 +10,8 @@ import {
   buildChapter4EndingSteps,
   buildChapter5EndingSteps,
   buildChapter6EndingSteps,
-} from './data/endings.js?v=56';
+  buildChapter7EndingSteps,
+} from './data/endings.js?v=57';
 import {
   PRIMITIVE_CHIPS,
   getChipDef,
@@ -31,8 +32,8 @@ import {
   provisionStandardChips,
   hasStarterBoard,
   buildStarterCircuit,
-} from './engine/blueprints.js?v=56';
-import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=56';
+} from './engine/blueprints.js?v=57';
+import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=57';
 import {
   loadSaveData,
   persistSaveData,
@@ -45,9 +46,10 @@ import {
   isChapter4Unlocked,
   isChapter5Unlocked,
   isChapter6Unlocked,
+  isChapter7Unlocked,
   upsertLabSlot,
   deleteLabSlot,
-} from './state/storage.js?v=56';
+} from './state/storage.js?v=57';
 import {
   SANDBOX_PIN_PROFILES,
   CIRCUIT_LAB_PRESETS,
@@ -55,23 +57,23 @@ import {
   ARK8_LAB_PRESETS,
   ARKOS_LAB_PRESETS,
   buildSandboxStageConfig,
-} from './data/sandboxPresets.js?v=56';
-import { runArk8OsProgram, makeArk8OsInstruction } from './engine/osHwRunner.js?v=56';
-import { sound } from './audio/sound.js?v=56';
-import { SceneCanvas } from './ui/sceneCanvas.js?v=56';
-import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=56';
-import { PhysicsLabCanvas } from './ui/physicsLab.js?v=56';
-import { AssemblyIdePanel } from './ui/assemblyIde.js?v=56';
-import { Ark8IdePanel } from './ui/ark8Ide.js?v=56';
-import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=56';
-import { LabToolbar } from './ui/labBar.js?v=56';
-import { ArkshTerminal } from './ui/arkshTerminal.js?v=56';
-import { DialogueController } from './ui/dialogue.js?v=56';
-import { ModalManager } from './ui/modals.js?v=56';
-import { PrologueOverlay } from './ui/prologue.js?v=56';
-import { glossaryPopover } from './ui/glossaryPopover.js?v=56';
-import { LiquidGlassMenu } from './ui/glassMenu.js?v=56';
-import { svgIcon } from './ui/icons.js?v=56';
+} from './data/sandboxPresets.js?v=57';
+import { runArk8OsProgram, makeArk8OsInstruction } from './engine/osHwRunner.js?v=57';
+import { sound } from './audio/sound.js?v=57';
+import { SceneCanvas } from './ui/sceneCanvas.js?v=57';
+import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=57';
+import { PhysicsLabCanvas } from './ui/physicsLab.js?v=57';
+import { AssemblyIdePanel } from './ui/assemblyIde.js?v=57';
+import { Ark8IdePanel } from './ui/ark8Ide.js?v=57';
+import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=57';
+import { LabToolbar } from './ui/labBar.js?v=57';
+import { ArkshTerminal } from './ui/arkshTerminal.js?v=57';
+import { DialogueController } from './ui/dialogue.js?v=57';
+import { ModalManager } from './ui/modals.js?v=57';
+import { PrologueOverlay } from './ui/prologue.js?v=57';
+import { glossaryPopover } from './ui/glossaryPopover.js?v=57';
+import { LiquidGlassMenu } from './ui/glassMenu.js?v=57';
+import { svgIcon } from './ui/icons.js?v=57';
 
 class SiliconGenesisApp {
   constructor() {
@@ -133,6 +135,9 @@ class SiliconGenesisApp {
       },
       onStartChapter6: () => {
         this.startChapter6();
+      },
+      onStartChapter7: () => {
+        this.startChapter7();
       },
       onReplayEnding1: () => {
         this._playChapterEnding(1, {
@@ -364,6 +369,7 @@ class SiliconGenesisApp {
       getPeripheralStatus: () => ({
         crt: Boolean(this.save?.customChips?.CRT_CORE && !this.save.customChips.CRT_CORE.provisioned),
         kb: Boolean(this.save?.customChips?.KEY_ASCII && !this.save.customChips.KEY_ASCII.provisioned),
+        ls: Boolean(this.save?.clearedStages?.includes('stage_74')),
       }),
       onRunRealBinary: () => this._runArkshRealBinary(),
       onClose: () => this._syncLabBar(),
@@ -483,6 +489,12 @@ class SiliconGenesisApp {
         },
         onReplayEnding6: () => {
           this._playChapterEnding(6, {
+            endBtnLabel: '作業台へ戻る ▸',
+            onComplete: () => sound.setBgmTrack(this._getStageWorkBgm(this.stage)),
+          });
+        },
+        onReplayEnding7: () => {
+          this._playChapterEnding(7, {
             endBtnLabel: '作業台へ戻る ▸',
             onComplete: () => sound.setBgmTrack(this._getStageWorkBgm(this.stage)),
           });
@@ -1237,7 +1249,8 @@ class SiliconGenesisApp {
       this._getActiveIde(this.stage).setStage(
         this.stage,
         this.save.physicsDrafts?.[this._getDraftKey(this.stage)] || null,
-        this.save.customChips
+        this.save.customChips,
+        { allowTextMode: Boolean(this.save?.clearedStages?.includes('stage_70')) }
       );
     } else if (isPhysicsCanvas) {
       this._renderPalette();
@@ -2152,14 +2165,17 @@ class SiliconGenesisApp {
     const isCh4Finale = this.stage.id === 'stage_54';
     const isCh5Finale = this.stage.id === 'stage_62' || Boolean(this.stage.isChapter5Finale);
     const isCh6Finale =
-      this.stage.id === 'stage_68' || Boolean(this.stage.isChapter6Finale || this.stage.isGrandFinale);
+      this.stage.id === 'stage_68' || Boolean(this.stage.isChapter6Finale);
+    const isCh7Finale =
+      this.stage.id === 'stage_74' || Boolean(this.stage.isChapter7Finale);
     sound.setBgmTrack(
       this.stage.isFinale ||
         this.stage.isChapter2Finale ||
         this.stage.isChapter3Finale ||
         this.stage.isChapter4Finale ||
         isCh5Finale ||
-        isCh6Finale
+        isCh6Finale ||
+        isCh7Finale
         ? 'finale'
         : 'story'
     );
@@ -2173,6 +2189,7 @@ class SiliconGenesisApp {
       isCh4Finale ||
       isCh5Finale ||
       isCh6Finale ||
+      isCh7Finale ||
       this.stage.id === 'stage_21' ||
       this.stage.id === 'stage_40' ||
       this.stage.id === 'stage_52' ||
@@ -2193,20 +2210,22 @@ class SiliconGenesisApp {
               })
           : null,
         onReplayEnding:
-          isCh1Finale || isCh2Finale || isCh3Finale || isCh4Finale || isCh5Finale || isCh6Finale
+          isCh1Finale || isCh2Finale || isCh3Finale || isCh4Finale || isCh5Finale || isCh6Finale || isCh7Finale
             ? () =>
                 this._playChapterEnding(
-                  isCh6Finale
-                    ? 6
-                    : isCh5Finale
-                      ? 5
-                      : isCh4Finale
-                        ? 4
-                        : isCh3Finale
-                          ? 3
-                          : isCh2Finale
-                            ? 2
-                            : 1,
+                  isCh7Finale
+                    ? 7
+                    : isCh6Finale
+                      ? 6
+                      : isCh5Finale
+                        ? 5
+                        : isCh4Finale
+                          ? 4
+                          : isCh3Finale
+                            ? 3
+                            : isCh2Finale
+                              ? 2
+                              : 1,
                   {
                     endBtnLabel: '達成レコードへ戻る ▸',
                     onComplete: () => openCeremony(),
@@ -2268,9 +2287,16 @@ class SiliconGenesisApp {
         onComplete: openCeremony,
       });
     } else if (isCh6Finale) {
-      this.dialogue.showGoal(`全6章完結：${this.stage.revealedTitle}`, 'hako');
+      this.dialogue.showGoal(`第六章完結：${this.stage.revealedTitle}`, 'hako');
       this._playChapterEnding(6, {
-        endBtnLabel: '最終章・完全制覇認定証へ ▸',
+        endBtnLabel: '第六章・達成認定証へ ▸',
+        metrics,
+        onComplete: openCeremony,
+      });
+    } else if (isCh7Finale) {
+      this.dialogue.showGoal(`全7章・真の完結：${this.stage.revealedTitle}`, 'hako');
+      this._playChapterEnding(7, {
+        endBtnLabel: '真・完全制覇認定証へ ▸',
         metrics,
         onComplete: openCeremony,
       });
@@ -2463,8 +2489,10 @@ class SiliconGenesisApp {
   _playChapterEnding(chapterNum, { endBtnLabel = '次へ ▸', metrics = null, onComplete = null } = {}) {
     const stats = this._collectEndingStats(metrics);
     const steps =
-      chapterNum === 6
-        ? buildChapter6EndingSteps(stats)
+      chapterNum === 7
+        ? buildChapter7EndingSteps(stats)
+        : chapterNum === 6
+          ? buildChapter6EndingSteps(stats)
         : chapterNum === 5
           ? buildChapter5EndingSteps(stats)
           : chapterNum === 4
@@ -3156,6 +3184,29 @@ class SiliconGenesisApp {
       const chips = this.save.customChips || {};
       const boardFetCount = (run) => run?.hw?.siliconStats?.bankedBoardSwCount ?? 19446;
 
+      if (kind === 'ls') {
+        const stage74 = STAGES.find((s) => s.id === 'stage_74');
+        if (!stage74) {
+          return { ok: false, crt: '', cycles: 0, pc: 0, halted: false, detail: '', error: 'stage_74 missing' };
+        }
+        const run = runArk8OsProgram(stage74, this._buildIdealOsSlots(stage74), chips, {
+          fast: true,
+          initialKeys: 'ls\n',
+        });
+        const ok = !run.unstable && Boolean(run.haltedNormally);
+        const cycles = run.stats?.cycles ?? 0;
+        return {
+          ok,
+          crt: run.final?.crtText ?? '',
+          cycles,
+          pc: run.final?.pc ?? 0,
+          halted: Boolean(run.haltedNormally),
+          stage: 'Stage 74',
+          detail: `Stage 74 cc→ls 実機コンパイル＆実行 · ${cycles} cycles · ${boardFetCount(run)} MOSFET`,
+          error: run.unstable ? 'Circuit oscillation detected' : undefined,
+        };
+      }
+
       if (kind === 'cat') {
         const target = String(arg || '').trim().toLowerCase();
         if (target === 'tag') {
@@ -3446,6 +3497,28 @@ class SiliconGenesisApp {
     requestAnimationFrame(() => this._fitActiveCanvas());
   }
 
+  startChapter7() {
+    if (!isChapter7Unlocked(this.save)) {
+      sound.playSwitch(false);
+      this.showToast('第六章（STAGE 68：対話シェル arksh）をクリアすると第七章『言葉の解放』が解放されます！');
+      return;
+    }
+    this._ensureChipsForChapter6();
+    this.save.chapter7Unlocked = true;
+    const ch7Stages = STAGES.filter((s) => s.chapter === 7);
+    const clearedSet = new Set(this.save.clearedStages || []);
+    const curIsCh7 = ch7Stages.some((s) => s.id === this.save.currentStageId);
+    const firstUnclearedCh7 = ch7Stages.find((s) => !clearedSet.has(s.id));
+    const targetId = curIsCh7
+      ? this.save.currentStageId
+      : firstUnclearedCh7
+        ? firstUnclearedCh7.id
+        : 'stage_69';
+
+    this.loadStage(targetId, { autoIntro: true });
+    requestAnimationFrame(() => this._fitActiveCanvas());
+  }
+
   startChapter3() {
     if (!isChapter3Unlocked(this.save)) {
       sound.playSwitch(false);
@@ -3462,6 +3535,28 @@ class SiliconGenesisApp {
       : firstUnclearedCh3
         ? firstUnclearedCh3.id
         : 'stage_27';
+
+    this.loadStage(targetId, { autoIntro: true });
+    requestAnimationFrame(() => this._fitActiveCanvas());
+  }
+
+  startChapter7() {
+    if (!isChapter7Unlocked(this.save)) {
+      sound.playSwitch(false);
+      this.showToast('第六章（STAGE 68：対話シェル arksh）をクリアすると第七章『言葉の解放』が解放されます！');
+      return;
+    }
+    this._ensureChipsForChapter6();
+    this.save.chapter7Unlocked = true;
+    const ch7Stages = STAGES.filter((s) => s.chapter === 7);
+    const clearedSet = new Set(this.save.clearedStages || []);
+    const curIsCh7 = ch7Stages.some((s) => s.id === this.save.currentStageId);
+    const firstUnclearedCh7 = ch7Stages.find((s) => !clearedSet.has(s.id));
+    const targetId = curIsCh7
+      ? this.save.currentStageId
+      : firstUnclearedCh7
+        ? firstUnclearedCh7.id
+        : 'stage_69';
 
     this.loadStage(targetId, { autoIntro: true });
     requestAnimationFrame(() => this._fitActiveCanvas());
@@ -3488,6 +3583,28 @@ class SiliconGenesisApp {
     requestAnimationFrame(() => this._fitActiveCanvas());
   }
 
+  startChapter7() {
+    if (!isChapter7Unlocked(this.save)) {
+      sound.playSwitch(false);
+      this.showToast('第六章（STAGE 68：対話シェル arksh）をクリアすると第七章『言葉の解放』が解放されます！');
+      return;
+    }
+    this._ensureChipsForChapter6();
+    this.save.chapter7Unlocked = true;
+    const ch7Stages = STAGES.filter((s) => s.chapter === 7);
+    const clearedSet = new Set(this.save.clearedStages || []);
+    const curIsCh7 = ch7Stages.some((s) => s.id === this.save.currentStageId);
+    const firstUnclearedCh7 = ch7Stages.find((s) => !clearedSet.has(s.id));
+    const targetId = curIsCh7
+      ? this.save.currentStageId
+      : firstUnclearedCh7
+        ? firstUnclearedCh7.id
+        : 'stage_69';
+
+    this.loadStage(targetId, { autoIntro: true });
+    requestAnimationFrame(() => this._fitActiveCanvas());
+  }
+
   startChapter5() {
     if (!isChapter5Unlocked(this.save)) {
       sound.playSwitch(false);
@@ -3509,6 +3626,28 @@ class SiliconGenesisApp {
     requestAnimationFrame(() => this._fitActiveCanvas());
   }
 
+  startChapter7() {
+    if (!isChapter7Unlocked(this.save)) {
+      sound.playSwitch(false);
+      this.showToast('第六章（STAGE 68：対話シェル arksh）をクリアすると第七章『言葉の解放』が解放されます！');
+      return;
+    }
+    this._ensureChipsForChapter6();
+    this.save.chapter7Unlocked = true;
+    const ch7Stages = STAGES.filter((s) => s.chapter === 7);
+    const clearedSet = new Set(this.save.clearedStages || []);
+    const curIsCh7 = ch7Stages.some((s) => s.id === this.save.currentStageId);
+    const firstUnclearedCh7 = ch7Stages.find((s) => !clearedSet.has(s.id));
+    const targetId = curIsCh7
+      ? this.save.currentStageId
+      : firstUnclearedCh7
+        ? firstUnclearedCh7.id
+        : 'stage_69';
+
+    this.loadStage(targetId, { autoIntro: true });
+    requestAnimationFrame(() => this._fitActiveCanvas());
+  }
+
   startChapter6() {
     if (!isChapter6Unlocked(this.save)) {
       sound.playSwitch(false);
@@ -3525,6 +3664,28 @@ class SiliconGenesisApp {
       : firstUnclearedCh6
         ? firstUnclearedCh6.id
         : 'stage_63';
+
+    this.loadStage(targetId, { autoIntro: true });
+    requestAnimationFrame(() => this._fitActiveCanvas());
+  }
+
+  startChapter7() {
+    if (!isChapter7Unlocked(this.save)) {
+      sound.playSwitch(false);
+      this.showToast('第六章（STAGE 68：対話シェル arksh）をクリアすると第七章『言葉の解放』が解放されます！');
+      return;
+    }
+    this._ensureChipsForChapter6();
+    this.save.chapter7Unlocked = true;
+    const ch7Stages = STAGES.filter((s) => s.chapter === 7);
+    const clearedSet = new Set(this.save.clearedStages || []);
+    const curIsCh7 = ch7Stages.some((s) => s.id === this.save.currentStageId);
+    const firstUnclearedCh7 = ch7Stages.find((s) => !clearedSet.has(s.id));
+    const targetId = curIsCh7
+      ? this.save.currentStageId
+      : firstUnclearedCh7
+        ? firstUnclearedCh7.id
+        : 'stage_69';
 
     this.loadStage(targetId, { autoIntro: true });
     requestAnimationFrame(() => this._fitActiveCanvas());
@@ -3665,7 +3826,7 @@ class SiliconGenesisApp {
         }
       });
       navigator.serviceWorker
-        .register('./sw.js?v=56', { updateViaCache: 'none' })
+        .register('./sw.js?v=57', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     }

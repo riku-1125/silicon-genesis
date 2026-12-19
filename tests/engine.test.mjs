@@ -12,6 +12,7 @@ import {
   buildChapter4EndingSteps,
   buildChapter5EndingSteps,
   buildChapter6EndingSteps,
+  buildChapter7EndingSteps,
 } from '../src/data/endings.js';
 import { CHARACTERS, SCENES } from '../src/data/characters.js';
 import {
@@ -44,6 +45,8 @@ import {
   isChapter5Cleared,
   isChapter6Unlocked,
   isChapter6Cleared,
+  isChapter7Unlocked,
+  isChapter7Cleared,
 } from '../src/state/storage.js';
 import { createEmptyCircuit, cloneCircuit, connectWire, computeCircuitMetrics } from '../src/engine/circuit.js';
 import { compileCircuit } from '../src/engine/simulator.js';
@@ -128,7 +131,7 @@ function registerChip(customChips, stage, circuit) {
 }
 
 test('Full 73-stage campaign (Ch.1 + Ch.2 + Ch.3 + Ch.4 + Ch.5 + Ch.6): circuit stages 00-C (NAND) through 23 (ROM_4W) compile and pass bottom-up', () => {
-  assert.equal(STAGES.length, 73);
+  assert.equal(STAGES.length, 79);
   assert.equal(STAGES[0].id, 'stage_00a');
   assert.equal(STAGES[1].id, 'stage_00b');
   const customChips = {};
@@ -912,7 +915,7 @@ test('Story Glossary tokenizer: longest-match, ASCII boundaries, round-trip pres
   assert.ok(animKeys.size >= 30, `Expected 30+ distinct live story & goal diagrams across all 20 stages, got ${animKeys.size}`);
 
   // 4. Every module in MODULE_ENCYCLOPEDIA_IDS exists and has a live animated diagram (`anim`)
-  assert.equal(MODULE_ENCYCLOPEDIA_IDS.length, 71);
+  assert.equal(MODULE_ENCYCLOPEDIA_IDS.length, 77);
   for (const modId of MODULE_ENCYCLOPEDIA_IDS) {
     const entry = getGlossaryTerm(modId);
     assert.ok(entry, `Missing module encyclopedia entry '${modId}'`);
@@ -1993,7 +1996,7 @@ test('v39 Chapter 3 6-Chapter Continuity: zero stale 16-bit CPU/RAM rebuild text
   for (const relPath of ['index.html', 'sw.js', 'src/main.js', 'src/ui/modals.js', 'src/ui/ark8Ide.js']) {
     const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
     assert.equal(/\?v=38|silicon-genesis-v38/.test(src), false, `Leftover v38 cache string in ${relPath}`);
-    assert.equal(/\?v=(?:39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56)|silicon-genesis-v(?:39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56)/.test(src), true, `Missing v39+ cache string in ${relPath}`);
+    assert.equal(/\?v=(?:39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)|silicon-genesis-v(?:39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)/.test(src), true, `Missing v39+ cache string in ${relPath}`);
   }
 });
 
@@ -2295,8 +2298,8 @@ test('v40 Chapter 4: OS-Ready PC Hardware (ARK8_OS_HW 12,588 MOSFETs), ARK5_CRT,
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.match(swSrc, /portrait_ren\.jpg/);
   assert.match(swSrc, /scene_ark5_station\.jpg/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
   for (const relPath of [
     'index.html',
     'sw.js',
@@ -2310,7 +2313,7 @@ test('v40 Chapter 4: OS-Ready PC Hardware (ARK8_OS_HW 12,588 MOSFETs), ARK5_CRT,
   ]) {
     const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
     assert.equal(/\?v=39|silicon-genesis-v39/.test(src), false, `Leftover v39 cache string in ${relPath}`);
-    assert.equal(/\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56)|silicon-genesis-v(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56)/.test(src), true, `Missing v40+ cache string in ${relPath}`);
+    assert.equal(/\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)|silicon-genesis-v(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)/.test(src), true, `Missing v40+ cache string in ${relPath}`);
   }
 });
 
@@ -2615,17 +2618,17 @@ test('v41 Chapter 5: OS Kernel Core (Stages 55–62) — Live 18,880-MOSFET Exec
 
   // 6. index.html, sw.js (silicon-genesis-v41/42, scene_storm_core.jpg, chapter5Stages.js) & ZERO leftover v=40 across codebase
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
   assert.match(indexHtml, /id="btn-title-chapter5"/);
   assert.match(indexHtml, /id="btn-title-end5"/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56)/);
+  assert.match(swSrc, /silicon-genesis-v(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
   assert.match(swSrc, /scene_storm_core\.jpg/);
   assert.match(swSrc, /chapter5Stages\.js/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -2830,13 +2833,13 @@ test('v42 Chapter 5 Complete: STACK_ABI, MALLOC_STRDUP & RAM Write-Blame Observa
   assert.match(ideSrc, /os-dual-gutter/);
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56)/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56)/);
+  assert.match(swSrc, /silicon-genesis-v(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -3328,18 +3331,18 @@ test('v44 Chapter 6 Grand Finale: UNIX Environment ARK-OS — RAM_BANK, fork, wa
   assert.match(bpCh6.verilog, /19,446 MOSFET/);
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
   assert.match(indexHtml, /id="btn-title-chapter6"/);
   assert.match(indexHtml, /id="btn-title-end6"/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:44|45|46|47|48|49|50|51|52|53|54|55|56)/);
+  assert.match(swSrc, /silicon-genesis-v(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
   assert.match(swSrc, /chapter6Stages\.js/);
   assert.match(swSrc, /scene_ark_network\.jpg/);
   assert.match(swSrc, /scene_ending_arkos\.jpg/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -3597,19 +3600,19 @@ test('v45 Universal Pin Navigation (48 Circuit Stages) & Stage 50-52 Starter Boa
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(indexHtml, /id="pin-guide-bar"/);
-  assert.match(indexHtml, /styles\/main\.css\?v=56/);
-  assert.match(indexHtml, /src\/main\.js\?v=56/);
+  assert.match(indexHtml, /styles\/main\.css\?v=57/);
+  assert.match(indexHtml, /src\/main\.js\?v=57/);
 
   const canvasSrc = readFileSync(new URL('../src/ui/workbenchCanvas.js', import.meta.url), 'utf8');
   assert.match(canvasSrc, /\bsetPinGuide\s*\(/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v56/);
+  assert.match(swSrc, /silicon-genesis-v57/);
   assert.match(swSrc, /pinGuide\.js/);
-  assert.match(swSrc, /pinGuide\.js\?v=56/);
-  assert.match(swSrc, /blueprints\.js\?v=56/);
-  assert.match(swSrc, /glassMenu\.js\?v=56/);
-  assert.match(swSrc, /icons\.js\?v=56/);
+  assert.match(swSrc, /pinGuide\.js\?v=57/);
+  assert.match(swSrc, /blueprints\.js\?v=57/);
+  assert.match(swSrc, /glassMenu\.js\?v=57/);
+  assert.match(swSrc, /icons\.js\?v=57/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -3748,8 +3751,8 @@ test('v52 Anti-Cheapness UI Polish, 4-Mode Free Lab & Pure Real-HW arksh Termina
   const labBarSrc = readFileSync(new URL('../src/ui/labBar.js', import.meta.url), 'utf8');
   const presetsSrc = readFileSync(new URL('../src/data/sandboxPresets.js', import.meta.url), 'utf8');
 
-  assert.match(swSrc, /silicon-genesis-v56/);
-  for (const asset of ['sandboxPresets.js?v=56', 'labBar.js?v=56', 'arkshTerminal.js?v=56']) {
+  assert.match(swSrc, /silicon-genesis-v57/);
+  for (const asset of ['sandboxPresets.js?v=57', 'labBar.js?v=57', 'arkshTerminal.js?v=57']) {
     assert.ok(swSrc.includes(asset), `sw.js missing ${asset}`);
   }
   for (const token of ['labSlots', 'labState', 'upsertLabSlot', 'deleteLabSlot']) {
@@ -3770,7 +3773,7 @@ test('v52 Anti-Cheapness UI Polish, 4-Mode Free Lab & Pure Real-HW arksh Termina
 });
 
 test('v55 Optional Peripheral Sub-Missions (EX-1 KEY_ASCII, EX-2 FONT_ROM, EX-3 CRT_CORE)', () => {
-  assert.equal(STAGES.length, 73, 'Main campaign stage count must remain 73');
+  assert.equal(STAGES.length, 79, 'Main campaign stage count must be 79 (Ch.1-7)');
   assert.equal(SUB_STAGES.length, 3, 'Expected 3 optional peripheral sub-missions');
 
   // Unlock isolation: locked before Stage 44 (MMIO_DEC), unlocked after Stage 44
@@ -3818,5 +3821,37 @@ test('v55 Optional Peripheral Sub-Missions (EX-1 KEY_ASCII, EX-2 FONT_ROM, EX-3 
   }
   for (const cid of ['ascii_encoding', 'font_rom_vram_crt']) {
     assert.ok(CODEX_ENTRIES[cid], `Missing codex entry ${cid}`);
+  }
+});
+
+test('v57 Chapter 7: Self-Hosting Assembler, Stack Evaluator, Mini-C Compiler & On-Board cc -> ls (Stages 69-74)', () => {
+  assert.equal(ACTS.length, 18);
+  const ch7Stages = STAGES.filter((s) => s.chapter === 7);
+  assert.equal(ch7Stages.length, 6);
+
+  // Progression guards: Ch.7 unlocks strictly on Stage 68, clears on Stage 74
+  assert.equal(isChapter7Unlocked({ clearedStages: ['stage_67'] }), false);
+  assert.equal(isChapter7Unlocked({ clearedStages: ['stage_68'] }), true);
+  assert.equal(isChapter7Cleared({ clearedStages: ['stage_73'] }), false);
+  assert.equal(isChapter7Cleared({ clearedStages: ['stage_74'] }), true);
+
+  // Live 19,446-MOSFET execution & primary + alternate verification of all 6 stages
+  const chips = provisionStandardChips({}, { includeChapter4Hardware: true });
+  for (const st of ch7Stages) {
+    const slots = {};
+    for (const r of st.asmProgramSpec.rows) slots[r.slotId] = r.ideal;
+    const res = evaluateArk8OsStage(st, slots, chips);
+    assert.equal(res.passed, true, `${st.id} failed on live MOSFETs: ${res.message}`);
+  }
+
+  // Chapter 7 Ending, Module Encyclopedia & CS History Codex
+  const endSteps = buildChapter7EndingSteps({ bankedBoardSwCount: 19446, forgedChipCount: 48 });
+  assert.ok(Array.isArray(endSteps) && endSteps.length >= 4);
+  for (const modId of ['lex_token', 'asm_self', 'expr_calc', 'mini_c_var', 'mini_c_loop', 'ark_cc_ls']) {
+    assert.ok(MODULE_ENCYCLOPEDIA_IDS.includes(modId), `Missing ${modId} in MODULE_ENCYCLOPEDIA_IDS`);
+    assert.ok(GLOSSARY_TERMS[modId]?.anim, `Missing anim for ${modId}`);
+  }
+  for (const cid of ['lexer_atoi', 'self_hosting_assembler', 'stack_machine_rpn', 'mini_c_compiler', 'unix_v4_c_rewrite']) {
+    assert.ok(CODEX_ENTRIES[cid], `Missing Ch.7 codex entry ${cid}`);
   }
 });

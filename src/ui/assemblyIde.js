@@ -29,8 +29,8 @@ import {
   evaluateRomStage,
   formatProgramText,
   assembleProgramText,
-} from '../engine/romRunner.js?v=56';
-import { svgIcon } from './icons.js?v=56';
+} from '../engine/romRunner.js?v=57';
+import { svgIcon } from './icons.js?v=57';
 
 const EDITABLE_OPCODES = ['LDI', 'ADD', 'SUB', 'JNZ'];
 const FALLBACK_OPCODES = {
@@ -210,10 +210,14 @@ export class AssemblyIdePanel {
     };
   }
 
-  setStage(stage, savedSlots = null, customChips = null) {
+  setStage(stage, savedSlots = null, customChips = null, opts = {}) {
     const rawRows = stage?.asmProgramSpec?.rows || [];
     this.stage = this._normalizeStage(stage);
     if (customChips) this.customChips = customChips;
+    if (opts && Object.prototype.hasOwnProperty.call(opts, 'allowTextMode')) {
+      this.allowTextMode = Boolean(opts.allowTextMode);
+    }
+    if (!this.allowTextMode) this.editorMode = 'visual';
     this.awaitingFinalClock = false;
     this.showFuseMatrix = false;
     this.editorMode = 'visual';
@@ -969,6 +973,14 @@ export class AssemblyIdePanel {
               <span class="asm-file-range">ROM 0〜${rows.length - 1}番地</span>
             </div>
             <div class="asm-editor-actions">
+              ${
+                this.allowTextMode
+                  ? `<div class="asm-mode-toggle" role="group" aria-label="入力モード（Stage 70 ASM_SELF 解禁）">
+                      <button type="button" class="asm-mode-btn ${this.editorMode === 'visual' ? 'active' : ''}" id="btn-asm-mode-visual">行入力</button>
+                      <button type="button" class="asm-mode-btn ${this.editorMode === 'text' ? 'active' : ''}" id="btn-asm-mode-text" title="Stage 70 自作セルフホスト・アセンブラで解禁">直打ち</button>
+                    </div>`
+                  : ''
+              }
               <button type="button" class="asm-clear-btn ${this._clearArmed ? 'armed' : ''}" id="btn-asm-clear" title="${this._clearArmed ? 'もう1回押すと全消去' : 'プログラムを全消去'}" aria-label="プログラムを全消去">${this._clearArmed ? '消去?' : svgIcon('x', 'xs')}</button>
             </div>
           </div>

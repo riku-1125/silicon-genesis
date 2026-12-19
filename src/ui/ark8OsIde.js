@@ -33,8 +33,8 @@ import {
   getRamWriterAtStep,
   runArk8OsProgram,
   evaluateArk8OsStage,
-} from '../engine/osHwRunner.js?v=56';
-import { svgIcon } from './icons.js?v=56';
+} from '../engine/osHwRunner.js?v=57';
+import { svgIcon } from './icons.js?v=57';
 
 const CLEAR_ARM_MSG = 'もう一度「消去?」を押すと編集可能な命令をクリアします';
 
@@ -391,9 +391,12 @@ export class Ark8OsIdePanel {
     };
   }
 
-  setStage(stage, savedSlots = null, customChips = null) {
+  setStage(stage, savedSlots = null, customChips = null, opts = {}) {
     this.stage = stage;
     if (customChips) this.customChips = customChips;
+    if (opts && Object.prototype.hasOwnProperty.call(opts, 'allowTextMode')) {
+      this.allowTextMode = Boolean(opts.allowTextMode);
+    }
     this.editorMode = 'visual';
     this.activeViewTab = 'main';
     const isBanked = Boolean(stage?.asmProgramSpec?.bankedRam);
@@ -2742,6 +2745,14 @@ export class Ark8OsIdePanel {
               <span class="asm-file-range" title="1命令=2バイト（PC×2 が物理RAM番地）">PC ${addrMin}〜${addrMax} · ${fmtHex2((addrMin << 1) & 0xff)}〜${fmtHex2(((addrMax << 1) + 1) & 0xff)}</span>
             </div>
             <div class="asm-editor-actions">
+              ${
+                this.allowTextMode
+                  ? `<div class="asm-mode-toggle" role="group" aria-label="入力モード（Stage 70 ASM_SELF 解禁）">
+                      <button type="button" class="asm-mode-btn ${this.editorMode === 'visual' ? 'active' : ''}" id="btn-asm-mode-visual" title="物理キーエンコーダ (ASM_ENC8) パレット入力">行入力</button>
+                      <button type="button" class="asm-mode-btn ${this.editorMode === 'text' ? 'active' : ''}" id="btn-asm-mode-text" title="Stage 70 自作セルフホスト・アセンブラ(ASM_SELF)で解禁された直打ち入力">直打ち</button>
+                    </div>`
+                  : ''
+              }
               <button type="button" class="asm-clear-btn ${this._clearArmed ? 'armed' : ''}" id="btn-asm-clear" title="${this._clearArmed ? 'もう1回押すと編集行を消去' : '編集可能な命令をクリア'}" aria-label="編集可能な命令をクリア">${this._clearArmed ? '消去?' : svgIcon('x', 'xs')}</button>
             </div>
           </div>
