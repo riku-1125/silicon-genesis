@@ -9,7 +9,7 @@
  * without advancing the story dialogue.
  */
 
-import { sound } from '../audio/sound.js?v=54';
+import { sound } from '../audio/sound.js?v=55';
 
 const W = 340;
 const H = 126;
@@ -1122,6 +1122,18 @@ export class StoryDiagramPlayer {
         break;
       case 'ch6_arksh_cat':
         this._drawCh6ArkshCat(ctx);
+        break;
+      case 'goal_key_ascii':
+      case 'key_ascii':
+        this._drawSubKeyAscii(ctx);
+        break;
+      case 'goal_font_rom':
+      case 'font_rom':
+        this._drawSubFontRom(ctx);
+        break;
+      case 'goal_crt_core':
+      case 'crt_core':
+        this._drawSubCrtCore(ctx);
         break;
       default:
         if (GOAL_SPECS[this.kind]) {
@@ -4109,6 +4121,159 @@ export class StoryDiagramPlayer {
     }
 
     this._caption(ctx, p.msg, this.stepIdx, 4, p.stage === 3 ? '#52e3b6' : p.stage === 1 ? '#ffd166' : '#7ee8ff');
+  }
+
+  // EX-1: KEY_ASCII — Physical key switches -> 8-bit ASCII code
+  _drawSubKeyAscii(ctx) {
+    const keys = [
+      { label: 'K_A', ch: 'A', dec: 65, hex: '0x41', bin: '0100 0001', msg: '① キー "A" 押下 ▶ bit6(英大文字)+bit0 = 65 (0x41), VALID=1' },
+      { label: 'K_R', ch: 'R', dec: 82, hex: '0x52', bin: '0101 0010', msg: '② キー "R" 押下 ▶ bit6+bit4+bit1 = 82 (0x52), VALID=1' },
+      { label: 'K_K', ch: 'K', dec: 75, hex: '0x4B', bin: '0100 1011', msg: '③ キー "K" 押下 ▶ bit6+bit3+bit1+bit0 = 75 (0x4B), VALID=1' },
+      { label: 'K_!', ch: '!', dec: 33, hex: '0x21', bin: '0010 0001', msg: '④ キー "!" 押下 ▶ bit5(記号)+bit0 = 33 (0x21), VALID=1' },
+    ];
+    const k = keys[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.1, 0.56);
+
+    keys.forEach((item, idx) => {
+      const y = 20 + idx * 33;
+      const on = idx === this.stepIdx % 4;
+      this._pill(ctx, 12, y, 58, 25, `[ ${item.ch} ]`, on, '#ffd166');
+      this._wire(ctx, [[70, y + 12], [126, 78]], on, '#ffd166');
+    });
+
+    this._chip(ctx, 126, 36, 98, 86, 'KEY_ASCII', 'OR×6 (18N)', '#ffd166', true);
+    this._wire(ctx, [[224, 68], [248, 68]], true, '#52e3b6');
+    this._wire(ctx, [[224, 102], [248, 102]], true, '#7ee8ff');
+
+    this._box(ctx, 248, 34, 102, 54, 8, '#0b1820', '#52e3b6', 1.6);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#52e3b6';
+    ctx.font = 'bold 11px ui-monospace, Menlo, monospace';
+    ctx.fillText(`${k.dec} (${k.hex})`, 299, 55);
+    ctx.fillStyle = '#bfe9ff';
+    ctx.font = 'bold 9.5px ui-monospace, Menlo, monospace';
+    ctx.fillText(k.bin, 299, 75);
+    ctx.restore();
+
+    this._pill(ctx, 258, 94, 82, 24, 'VALID = 1', true, '#7ee8ff');
+
+    const activeY = 32 + (this.stepIdx % 4) * 33;
+    this._packet(ctx, [[70, activeY], [126, 78]], moveT, k.ch, '#ffd166', '#2e220c');
+    this._packet(ctx, [[224, 68], [248, 68]], moveT, String(k.dec), '#52e3b6', '#0d2d22');
+    this._caption(ctx, k.msg, this.stepIdx, 4, '#ffd166');
+  }
+
+  // EX-2: FONT_ROM — Character + Row -> 4x4 Dot Matrix scanline
+  _drawSubFontRom(ctx) {
+    const glyphs = [
+      { ch: 'A', cBits: '01', rows: [6, 9, 15, 9] },
+      { ch: 'R', cBits: '10', rows: [14, 9, 14, 9] },
+      { ch: 'K', cBits: '11', rows: [9, 12, 12, 9] },
+    ];
+    const gIdx = Math.floor(this.stepIdx / 4) % glyphs.length;
+    const row = this.stepIdx % 4;
+    const g = glyphs[gIdx];
+    const pix = g.rows[row];
+    const bin4 = pix.toString(2).padStart(4, '0');
+
+    this._pill(ctx, 12, 34, 78, 28, `C=${g.cBits} (${g.ch})`, true, '#ffd166');
+    this._pill(ctx, 12, 82, 78, 28, `ROW = ${row}`, true, '#7ee8ff');
+    this._wire(ctx, [[90, 48], [128, 64]], true, '#ffd166');
+    this._wire(ctx, [[90, 96], [128, 86]], true, '#7ee8ff');
+
+    this._chip(ctx, 128, 34, 96, 84, 'FONT_ROM', 'MUX4_4B×4', '#52e3b6', true);
+    this._wire(ctx, [[224, 76], [250, 76]], true, '#52e3b6');
+
+    // 4x4 live dot matrix preview on right
+    this._box(ctx, 250, 22, 98, 108, 8, '#071411', '#52e3b6', 1.6);
+    const gx = 263;
+    const gy = 30;
+    const cell = 18;
+    for (let r = 0; r < 4; r += 1) {
+      const val = g.rows[r];
+      const isScan = r === row;
+      if (isScan) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(126, 232, 255, 0.16)';
+        ctx.fillRect(gx - 4, gy + r * cell - 2, cell * 4 + 8, cell);
+        ctx.restore();
+      }
+      for (let c = 0; c < 4; c += 1) {
+        const bit = (val >> (3 - c)) & 1;
+        ctx.save();
+        ctx.fillStyle = bit ? (isScan ? '#9effdd' : '#3eb890') : 'rgba(255,255,255,0.07)';
+        ctx.fillRect(gx + c * cell, gy + r * cell, 13, 13);
+        ctx.restore();
+      }
+    }
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#9effdd';
+    ctx.font = 'bold 9.5px ui-monospace, Menlo, monospace';
+    ctx.fillText(`PIX = ${bin4} (${pix})`, 299, 122);
+    ctx.restore();
+
+    this._caption(ctx, `文字 "${g.ch}"(${g.cBits}) の ${row}行目を走査 ▶ PIX[3:0] = ${bin4} (${pix})`, this.stepIdx % 12, 12, '#52e3b6');
+  }
+
+  // EX-3: CRT_CORE — VRAM (SRAM_16B) + Cursor (PC_8B) + FONT_ROM
+  _drawSubCrtCore(ctx) {
+    const glyphs = {
+      A: [6, 9, 15, 9],
+      R: [14, 9, 14, 9],
+      K: [9, 12, 12, 9],
+    };
+    const steps = [
+      { written: ['A'], cur: 1, msg: '① WE=1, DATA=65("A") ▶ VRAM[0]へ書込、カーソル CUR 0→1！' },
+      { written: ['A', 'R'], cur: 2, msg: '② WE=1, DATA=82("R") ▶ VRAM[1]へ書込、カーソル CUR 1→2！' },
+      { written: ['A', 'R', 'K'], cur: 3, msg: '③ WE=1, DATA=75("K") ▶ VRAM[2]へ書込、カーソル CUR 2→3！' },
+      { written: ['A', 'R', 'K'], cur: 3, msg: '④ WE=0 走査 ▶ VRAM[COL] → FONT_ROM → 自作CRTに「ARK」点灯！' },
+    ];
+    const s = steps[this.stepIdx % 4];
+    const phaseT = this._phaseT(0.68);
+    const moveT = this._easeMove(phaseT, 0.1, 0.56);
+
+    this._chip(ctx, 10, 26, 76, 48, 'PC_8B', `CUR = ${s.cur}`, '#ffd166', this.stepIdx % 4 < 3);
+    this._chip(ctx, 10, 84, 76, 48, 'SRAM_16B', '16B VRAM', '#52e3b6', true);
+    this._wire(ctx, [[86, 50], [108, 98]], true, '#ffd166');
+    this._wire(ctx, [[86, 108], [116, 108]], true, '#52e3b6');
+
+    this._chip(ctx, 116, 56, 84, 64, 'FONT_ROM', '4×4ドット', '#7ee8ff', true);
+    this._wire(ctx, [[200, 88], [220, 88]], true, '#52e3b6');
+
+    // Mini 3-character dot-matrix CRT on right
+    this._box(ctx, 220, 26, 130, 104, 8, '#071411', '#52e3b6', 1.6, this.stepIdx % 4 === 3 ? '#52e3b6' : '');
+    ctx.save();
+    ctx.fillStyle = '#52e3b6';
+    ctx.font = 'bold 8.5px ui-monospace, Menlo, monospace';
+    ctx.fillText('● 自作CRT (CRT_CORE)', 230, 42);
+    ctx.restore();
+
+    for (let idx = 0; idx < 3; idx += 1) {
+      const ch = s.written[idx];
+      const rows = ch ? glyphs[ch] : [0, 0, 0, 0];
+      const ox = 232 + idx * 37;
+      const oy = 56;
+      for (let r = 0; r < 4; r += 1) {
+        for (let c = 0; c < 4; c += 1) {
+          const on = (rows[r] >> (3 - c)) & 1;
+          ctx.save();
+          ctx.fillStyle = on ? '#8fffe0' : 'rgba(255,255,255,0.06)';
+          ctx.fillRect(ox + c * 7, oy + r * 7, 5, 5);
+          ctx.restore();
+        }
+      }
+    }
+
+    if (this.stepIdx % 4 < 3) {
+      this._packet(ctx, [[86, 108], [116, 88]], moveT, s.written[s.written.length - 1], '#ffd166', '#2e220c');
+    } else {
+      this._packet(ctx, [[200, 88], [228, 88]], moveT, 'PIX', '#52e3b6', '#0d2d22');
+    }
+
+    this._caption(ctx, s.msg, this.stepIdx, 4, this.stepIdx % 4 === 3 ? '#52e3b6' : '#7ee8ff');
   }
 }
 

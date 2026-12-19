@@ -12273,3 +12273,43 @@ textarea:focus-visible {
   gap: 3px;
   flex: 0 0 auto;
 }
+
+/* Optional Peripheral Sub-Missions (EX-1..EX-3) & Forged CRT/KB Badges */
+.os-hw-forged-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  margin-left: 5px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #8fffe0;
+  background: rgba(24, 112, 88, 0.38);
+  border: 1px solid rgba(82, 227, 182, 0.45);
+  vertical-align: middle;
+}
+.os-hw-forged-pill.kb {
+  color: #ffe399;
+  background: rgba(138, 90, 24, 0.34);
+  border-color: rgba(255, 209, 102, 0.45);
+}
+.map-sub-prog {
+  color: #ffd166;
+  font-weight: 700;
+  margin-left: 4px;
+}
+.map-act-group.is-sub {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(255, 209, 102, 0.24);
+}
+.map-sub-code {
+  color: #ffd166 !important;
+  border-color: rgba(255, 209, 102, 0.34) !important;
+}
+.cdx-metric-pill.is-sub {
+  color: #ffd166;
+  background: rgba(255, 209, 102, 0.12);
+  border-color: rgba(255, 209, 102, 0.32);
+}

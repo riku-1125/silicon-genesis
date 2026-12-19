@@ -4,8 +4,8 @@
  * Campaign Map, CS History Codex, and Custom Chip Internal Schematic Inspector.
  */
 
-import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=54';
-import { CODEX_ENTRIES } from '../data/codex.js?v=54';
+import { ACTS, STAGES, SUB_STAGES, SANDBOX_STAGE } from '../data/stages.js?v=55';
+import { CODEX_ENTRIES } from '../data/codex.js?v=55';
 import {
   ARK4_ISA_TABLE,
   ARK8_ISA_TABLE,
@@ -14,7 +14,7 @@ import {
   stageUsesIsaTable,
   stageUsesArk8IsaTable,
   stageUsesArk8OsIsaTable,
-} from '../data/symbolReference.js?v=54';
+} from '../data/symbolReference.js?v=55';
 import {
   GLOSSARY_TERMS,
   MODULE_ENCYCLOPEDIA_IDS,
@@ -23,13 +23,15 @@ import {
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=54';
+} from '../data/glossary.js?v=55';
 import { PRIMITIVE_CHIPS, getChipDef, computeCircuitMetrics, parsePinSpec } from '../engine/circuit.js';
-import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=54';
-import { hasPinGuide } from '../engine/pinGuide.js?v=54';
-import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=54';
+import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=55';
+import { hasPinGuide } from '../engine/pinGuide.js?v=55';
+import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=55';
 import {
   isStageUnlocked,
+  countClearedMainStages,
+  countClearedSubStages,
   isChapter1Cleared,
   isChapter2Unlocked,
   isChapter2Cleared,
@@ -41,12 +43,12 @@ import {
   isChapter5Cleared,
   isChapter6Unlocked,
   isChapter6Cleared,
-} from '../state/storage.js?v=54';
-import { sound } from '../audio/sound.js?v=54';
-import { StoryDiagramGroup } from './storyDiagram.js?v=54';
-import { glossaryPopover } from './glossaryPopover.js?v=54';
-import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=54';
-import { svgIcon } from './icons.js?v=54';
+} from '../state/storage.js?v=55';
+import { sound } from '../audio/sound.js?v=55';
+import { StoryDiagramGroup } from './storyDiagram.js?v=55';
+import { glossaryPopover } from './glossaryPopover.js?v=55';
+import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=55';
+import { svgIcon } from './icons.js?v=55';
 
 function resolveSiliconStats(defOrMetrics, circuit = null, customChips = {}) {
   const calc = circuit ? computeCircuitMetrics(circuit, customChips) : null;
@@ -1297,12 +1299,15 @@ export class ModalManager {
       return found ? found.id : 1;
     };
 
-    const currentStageObj = STAGES.find((s) => s.id === currentStageId) || null;
+    const currentStageObj = STAGES.find((s) => s.id === currentStageId)
+      || SUB_STAGES.find((s) => s.id === currentStageId)
+      || null;
     const currentChapter = currentStageObj ? getStageChapter(currentStageObj) : 'all';
     let selectedChapter = currentChapter;
 
     const sandboxUnlocked = isStageUnlocked(save, 'sandbox');
-    const clearedTotal = save.clearedStages.length;
+    const clearedTotal = countClearedMainStages(save);
+    const clearedSubTotal = countClearedSubStages(save);
     const progressPct = Math.round((clearedTotal / Math.max(1, STAGES.length)) * 100);
 
     const chapterPillsHtml = mapChapters
@@ -1331,7 +1336,9 @@ export class ModalManager {
       bodyHtml: `
         <div class="map-progress-wrap">
           <div class="map-progress-meta">
-            <span>復興進捗 <b>${clearedTotal} / ${STAGES.length}</b> ステージ</span>
+            <span>復興進捗 <b>${clearedTotal} / ${STAGES.length}</b> ステージ${
+              clearedSubTotal > 0 ? ` <small class="map-sub-prog">＋ 任意サブ ${clearedSubTotal}/${SUB_STAGES.length}</small>` : ''
+            }</span>
             <span class="mono emerald bold">${progressPct}%</span>
           </div>
           <div class="map-progress-track"><div class="map-progress-fill" style="width:${progressPct}%"></div></div>
@@ -1517,7 +1524,61 @@ export class ModalManager {
             `
             : '';
 
-          return `${bannerHtml}${opHtml}${actsHtml}${edHtml}`;
+          const subStagesInCh = SUB_STAGES.filter((s) => s.chapter === ch.id);
+          const subHtml = subStagesInCh.length
+            ? (() => {
+                const subCleared = subStagesInCh.filter((s) => clearedSet.has(s.id)).length;
+                const subCards = subStagesInCh
+                  .map((st) => {
+                    const unlocked = isStageUnlocked(save, st.id);
+                    const cleared = clearedSet.has(st.id);
+                    const active = st.id === currentStageId;
+                    const nandBest = save.bestNandCounts[st.id];
+                    const chipObj = st.rewardChip?.id ? save.customChips?.[st.rewardChip.id] : null;
+                    const rightMetric = cleared
+                      ? `${(nandBest ?? chipObj?.nandCount ?? '?').toLocaleString()} N`
+                      : unlocked
+                        ? '任意'
+                        : null;
+                    const subText = cleared
+                      ? `自作換装済 · ${st.rewardChip?.name || st.code}`
+                      : unlocked
+                        ? '任意挑戦可 · 本編進行には不要'
+                        : st.unlockHint || '条件を満たすと解放';
+                    return `
+                      <button
+                        type="button"
+                        class="map-stage-btn is-sub ${cleared ? 'cleared' : ''} ${active ? 'active' : ''} ${!unlocked ? 'locked' : ''}"
+                        data-stage-id="${st.id}"
+                        ${!unlocked ? 'disabled' : ''}
+                      >
+                        <span class="map-code map-sub-code">${st.code}</span>
+                        <span class="map-info">
+                          <span class="map-name">${esc(cleared ? st.revealedTitle : st.title)}</span>
+                          <span class="map-sub">${esc(subText)}</span>
+                        </span>
+                        <span class="map-row-right">
+                          <span class="cdx-metric-pill ${cleared ? 'is-ok' : unlocked ? 'is-sub' : ''}">${rightMetric === null ? svgIcon('lock', 'xs') : esc(rightMetric)}</span>
+                          ${unlocked ? '<span class="cdx-chevron">›</span>' : ''}
+                        </span>
+                      </button>
+                    `;
+                  })
+                  .join('');
+                return `
+                  <div class="map-act-group is-sub">
+                    <div class="map-act-header is-sub" style="border-left-color:#ffd166">
+                      <span class="map-act-roman" style="color:#ffd166">EXTRA</span>
+                      <span class="map-act-title">任意サブミッション：周辺機器の自作（${subCleared}/${subStagesInCh.length}）</span>
+                      <span class="map-act-sub">キーボードASCII・フォントROM・VRAM/CRTを完全自作</span>
+                    </div>
+                    <div class="map-stage-list">${subCards}</div>
+                  </div>
+                `;
+              })()
+            : '';
+
+          return `${bannerHtml}${opHtml}${actsHtml}${subHtml}${edHtml}`;
         })
         .join('');
 
@@ -3188,7 +3249,7 @@ export class ModalManager {
   ) {
     const volPct = Math.round((save.soundVolume ?? 0.8) * 100);
     const bgmPct = Math.round((save.bgmVolume ?? 0.55) * 100);
-    const clearedCount = save.clearedStages?.length || 0;
+    const clearedCount = countClearedMainStages(save);
     const chipCount = Object.keys(save.customChips || {}).length;
 
     this.open({

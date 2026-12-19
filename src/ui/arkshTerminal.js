@@ -10,7 +10,7 @@
  *   - `reboot`                -> Stage 67/68 real cold boot (RAM wiped, DISK kept)
  */
 
-import { svgIcon } from './icons.js?v=54';
+import { svgIcon } from './icons.js?v=55';
 
 const QUICK_COMMANDS = ['cat log', 'cat sos', 'write OK', 'write HI', 'reboot', 'cat tag'];
 const VALID_CAT_TARGETS = new Set(['log', 'sos', 'tag']);
@@ -96,6 +96,7 @@ export class ArkshTerminal {
     this._screenEl = null;
     this._inputEl = null;
     this._diskBadgeEl = null;
+    this._hwNoteEl = null;
 
     this._onClick = (event) => {
       const target = event?.target;
@@ -215,7 +216,9 @@ export class ArkshTerminal {
     this._screenEl = this.hostEl.querySelector?.('.arksh-term-screen') || null;
     this._inputEl = this.hostEl.querySelector?.('.arksh-term-input') || null;
     this._diskBadgeEl = this.hostEl.querySelector?.('.arksh-disk-badge') || null;
+    this._hwNoteEl = this.hostEl.querySelector?.('.arksh-hw-note') || null;
 
+    this._renderHwNote();
     this._renderDiskBadge();
     this._renderScreen();
   }
@@ -227,9 +230,26 @@ export class ArkshTerminal {
       this.hostEl.classList?.remove('hidden');
       this.hostEl.setAttribute?.('aria-hidden', 'false');
     }
+    this._renderHwNote();
     this._renderDiskBadge();
     this._renderScreen();
     this._focusInput();
+  }
+
+  _renderHwNote() {
+    if (!this._hwNoteEl) return;
+    const p = typeof this.callbacks.getPeripheralStatus === 'function'
+      ? (this.callbacks.getPeripheralStatus() || {})
+      : {};
+    if (p.crt && p.kb) {
+      this._hwNoteEl.textContent = '実機: ARK8_OS_HW (19,446 MOSFET) ＋ 自作CRT / 自作KB 換装済 ／ 永続媒体: DISK 0xF2';
+    } else if (p.crt) {
+      this._hwNoteEl.textContent = '実機: ARK8_OS_HW (19,446 MOSFET) ＋ 自作CRT 換装済 ／ 外付け模擬: KB 0xF1・DISK 0xF2';
+    } else if (p.kb) {
+      this._hwNoteEl.textContent = '実機: ARK8_OS_HW (19,446 MOSFET) ＋ 自作KB 換装済 ／ 外付け模擬: CRT 0xF0・DISK 0xF2';
+    } else {
+      this._hwNoteEl.textContent = '実機: ARK8_OS_HW (19,446 MOSFET) ／ 外付け模擬: CRT 0xF0・KB 0xF1・DISK 0xF2（描画・入力・永続媒体はJS）';
+    }
   }
 
   close() {

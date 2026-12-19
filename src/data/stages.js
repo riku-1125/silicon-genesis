@@ -7,6 +7,9 @@ import { CHAPTER3_STAGES } from './chapter3Stages.js';
 import { CHAPTER4_STAGES } from './chapter4Stages.js';
 import { CHAPTER5_STAGES } from './chapter5Stages.js';
 import { CHAPTER6_STAGES } from './chapter6Stages.js';
+import { SUB_STAGES } from './subStages.js';
+
+export { SUB_STAGES };
 
 function bits4(n) {
   const v = ((n % 16) + 16) % 16;
@@ -3425,5 +3428,5 @@ export const SANDBOX_STAGE = {
 
 export function getStageById(id) {
   if (id === 'sandbox') return SANDBOX_STAGE;
-  return STAGES.find((s) => s.id === id) || STAGES[0];
+  return STAGES.find((s) => s.id === id) || SUB_STAGES.find((s) => s.id === id) || STAGES[0];
 }

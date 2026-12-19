@@ -9,7 +9,7 @@
  * and drives real-time signal animation through the compiled logic engine!
  */
 
-import { STAGES } from '../data/stages.js?v=54';
+import { STAGES, SUB_STAGES } from '../data/stages.js?v=55';
 import { PRIMITIVE_CHIPS, getChipDef, getChipPorts, getPinWidth, packBusVector } from '../engine/circuit.js';
 import { compileCircuit } from '../engine/simulator.js';
 
@@ -188,7 +188,8 @@ export function startMiniSchematicLoop(
   const stage =
     chipType === 'NAND'
       ? STAGES.find((s) => s.id === 'stage_00')
-      : STAGES.find((s) => s.rewardChip?.id === chipType);
+      : STAGES.find((s) => s.rewardChip?.id === chipType)
+        || SUB_STAGES.find((s) => s.rewardChip?.id === chipType);
 
   const hasLiveInputs =
     Array.isArray(liveInputs) && liveInputs.length === circuit.inputs.length;

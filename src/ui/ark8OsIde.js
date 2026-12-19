@@ -33,8 +33,8 @@ import {
   getRamWriterAtStep,
   runArk8OsProgram,
   evaluateArk8OsStage,
-} from '../engine/osHwRunner.js?v=54';
-import { svgIcon } from './icons.js?v=54';
+} from '../engine/osHwRunner.js?v=55';
+import { svgIcon } from './icons.js?v=55';
 
 const CLEAR_ARM_MSG = 'もう一度「消去?」を押すと編集可能な命令をクリアします';
 
@@ -2383,7 +2383,15 @@ export class Ark8OsIdePanel {
         <!-- LIVE GLOWING EMERALD PHOSPHOR ASCII CRT SCREEN (MMIO 0xF0) -->
         <div class="os-crt-monitor ${isArksh ? 'unix-term' : ''}" role="region" aria-label="緑色蛍光ASCII CRTモニタ (MMIO 0xF0)">
           <div class="os-crt-head">
-            <span>${svgIcon(isArksh ? 'shell' : 'terminal', 'xs')} ${isArksh ? 'ARK-OS UNIX TERMINAL · CRT 0xF0' : 'CRT 0xF0 · EMERALD PHOSPHOR'}</span>
+            <span>${svgIcon(isArksh ? 'shell' : 'terminal', 'xs')} ${isArksh ? 'ARK-OS UNIX TERMINAL · CRT 0xF0' : 'CRT 0xF0 · EMERALD PHOSPHOR'}${
+              this.customChips?.CRT_CORE && !this.customChips.CRT_CORE.provisioned
+                ? ' <span class="os-hw-forged-pill" title="EX-3 自作CRT_CORE (5,712 NAND) + FONT_ROM 換装済">自作CRT</span>'
+                : ''
+            }${
+              this.customChips?.KEY_ASCII && !this.customChips.KEY_ASCII.provisioned
+                ? ' <span class="os-hw-forged-pill kb" title="EX-1 自作KEY_ASCII (18 NAND) 換装済">自作KB</span>'
+                : ''
+            }</span>
             ${
               targetCrt
                 ? `<span class="os-crt-target-pill ${crtHit ? 'hit' : ''}">${crtHit ? `${svgIcon('check', 'xs')} ` : '目標: '}"${escapeHtml(targetCrtDisp)}"</span>`

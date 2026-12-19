@@ -3,9 +3,9 @@
  */
 
 import { CHARACTERS } from '../data/characters.js';
-import { PROLOGUE_STEPS } from '../data/prologue.js?v=54';
-import { STAGES } from '../data/stages.js?v=54';
-import { collectTermIdsFromTexts } from '../data/glossary.js?v=54';
+import { PROLOGUE_STEPS } from '../data/prologue.js?v=55';
+import { STAGES, SUB_STAGES } from '../data/stages.js?v=55';
+import { collectTermIdsFromTexts } from '../data/glossary.js?v=55';
 import {
   isChapter1Cleared,
   isChapter2Unlocked,
@@ -18,16 +18,16 @@ import {
   isChapter5Cleared,
   isChapter6Unlocked,
   isChapter6Cleared,
-} from '../state/storage.js?v=54';
-import { sound } from '../audio/sound.js?v=54';
+} from '../state/storage.js?v=55';
+import { sound } from '../audio/sound.js?v=55';
 import {
   mountRichText,
   updateRichTextProgress,
   bindGlossaryDelegation,
   glossaryPopover,
-} from './glossaryPopover.js?v=54';
-import { EndingSceneCanvas } from './endingCanvas.js?v=54';
-import { svgIcon } from './icons.js?v=54';
+} from './glossaryPopover.js?v=55';
+import { EndingSceneCanvas } from './endingCanvas.js?v=55';
+import { svgIcon } from './icons.js?v=55';
 
 export class PrologueOverlay {
   constructor(
@@ -259,8 +259,10 @@ export class PrologueOverlay {
     const hasProgress = Boolean(
       save.seenPrologue || (save.clearedStages && save.clearedStages.length > 0)
     );
-    const clearedCount = save.clearedStages?.length || 0;
-    const curStage = STAGES.find((s) => s.id === save.currentStageId) || STAGES[0];
+    const clearedCount = STAGES.filter((s) => (save.clearedStages || []).includes(s.id)).length;
+    const curStage = STAGES.find((s) => s.id === save.currentStageId)
+      || SUB_STAGES.find((s) => s.id === save.currentStageId)
+      || STAGES[0];
     const allChips = Object.values(save.customChips || {});
     const provisionedCount = allChips.filter((c) => c?.provisioned).length;
     const forgedCount = allChips.length - provisionedCount;

@@ -1119,6 +1119,126 @@ export const STANDARD_BLUEPRINTS = {
       [np('amwe', 0), out(6)], [np('priv', 0), out(7)], [np('priv', 3), out(8)], [np('ahlt', 0), out(9)],
     ],
   },
+
+  // =========================================================================
+  // OPTIONAL SUB-MISSIONS (EX-1..EX-3): KEY_ASCII, FONT_ROM, CRT_CORE
+  // =========================================================================
+  sub_key_ascii: {
+    nodes: [
+      { id: 'z0', type: 'CONST_0', x: 110, y: 310 },
+      { id: 'o0a', type: 'OR', x: 180, y: 60 },
+      { id: 'o0b', type: 'OR', x: 300, y: 60 },
+      { id: 'o1', type: 'OR', x: 240, y: 145 },
+      { id: 'o6a', type: 'OR', x: 180, y: 230 },
+      { id: 'o6b', type: 'OR', x: 300, y: 230 },
+      { id: 'ov', type: 'OR', x: 430, y: 270 },
+      { id: 'jl', type: 'JOIN4', x: 430, y: 90 },
+      { id: 'jh', type: 'JOIN4', x: 430, y: 185 },
+      { id: 'j8', type: 'JOIN8', x: 560, y: 135 },
+    ],
+    wires: [
+      // b0 = K_A | K_K | K_BANG
+      [inp(0), np('o0a', 0)], [inp(2), np('o0a', 1)],
+      [np('o0a', 0), np('o0b', 0)], [inp(3), np('o0b', 1)],
+      // b1 = K_R | K_K
+      [inp(1), np('o1', 0)], [inp(2), np('o1', 1)],
+      // b6 = K_A | K_R | K_K
+      [inp(0), np('o6a', 0)], [inp(1), np('o6a', 1)],
+      [np('o6a', 0), np('o6b', 0)], [inp(2), np('o6b', 1)],
+      // VALID = b6 | K_BANG
+      [np('o6b', 0), np('ov', 0)], [inp(3), np('ov', 1)],
+      // L[3:0] = [b0, b1, 0, K_K]
+      [np('o0b', 0), np('jl', 0)], [np('o1', 0), np('jl', 1)],
+      [np('z0', 0), np('jl', 2)], [inp(2), np('jl', 3)],
+      // H[3:0] = [K_R, K_BANG, b6, 0]
+      [inp(1), np('jh', 0)], [inp(3), np('jh', 1)],
+      [np('o6b', 0), np('jh', 2)], [np('z0', 0), np('jh', 3)],
+      // ASCII[7:0] = JOIN8(L, H), VALID = ov
+      [np('jl', 0), np('j8', 0)], [np('jh', 0), np('j8', 1)],
+      [np('j8', 0), out(0)], [np('ov', 0), out(1)],
+    ],
+  },
+
+  sub_font_rom: {
+    nodes: [
+      { id: 'c0', type: 'CONST_0', x: 75, y: 75 },
+      { id: 'c1', type: 'CONST_1', x: 75, y: 155 },
+      { id: 'p0', type: 'JOIN4', x: 185, y: 40 },
+      { id: 'p6', type: 'JOIN4', x: 185, y: 120 },
+      { id: 'p9', type: 'JOIN4', x: 185, y: 200 },
+      { id: 'p12', type: 'JOIN4', x: 185, y: 280 },
+      { id: 'p14', type: 'JOIN4', x: 185, y: 360 },
+      { id: 'p15', type: 'JOIN4', x: 185, y: 440 },
+      { id: 'ma', type: 'MUX4_4B', x: 355, y: 95 },
+      { id: 'mr', type: 'MUX4_4B', x: 355, y: 230 },
+      { id: 'mk', type: 'MUX4_4B', x: 355, y: 365 },
+      { id: 'mc', type: 'MUX4_4B', x: 530, y: 220 },
+    ],
+    wires: [
+      // 6 constant 4-dot row patterns
+      [np('c0', 0), np('p0', 0)], [np('c0', 0), np('p0', 1)], [np('c0', 0), np('p0', 2)], [np('c0', 0), np('p0', 3)],
+      [np('c0', 0), np('p6', 0)], [np('c1', 0), np('p6', 1)], [np('c1', 0), np('p6', 2)], [np('c0', 0), np('p6', 3)],
+      [np('c1', 0), np('p9', 0)], [np('c0', 0), np('p9', 1)], [np('c0', 0), np('p9', 2)], [np('c1', 0), np('p9', 3)],
+      [np('c0', 0), np('p12', 0)], [np('c0', 0), np('p12', 1)], [np('c1', 0), np('p12', 2)], [np('c1', 0), np('p12', 3)],
+      [np('c0', 0), np('p14', 0)], [np('c1', 0), np('p14', 1)], [np('c1', 0), np('p14', 2)], [np('c1', 0), np('p14', 3)],
+      [np('c1', 0), np('p15', 0)], [np('c1', 0), np('p15', 1)], [np('c1', 0), np('p15', 2)], [np('c1', 0), np('p15', 3)],
+      // Glyph 'A' (6, 9, 15, 9) by (R0, R1)
+      [np('p6', 0), np('ma', 0)], [np('p9', 0), np('ma', 1)], [np('p15', 0), np('ma', 2)], [np('p9', 0), np('ma', 3)],
+      [inp(2), np('ma', 4)], [inp(3), np('ma', 5)],
+      // Glyph 'R' (14, 9, 14, 9) by (R0, R1)
+      [np('p14', 0), np('mr', 0)], [np('p9', 0), np('mr', 1)], [np('p14', 0), np('mr', 2)], [np('p9', 0), np('mr', 3)],
+      [inp(2), np('mr', 4)], [inp(3), np('mr', 5)],
+      // Glyph 'K' (9, 12, 12, 9) by (R0, R1)
+      [np('p9', 0), np('mk', 0)], [np('p12', 0), np('mk', 1)], [np('p12', 0), np('mk', 2)], [np('p9', 0), np('mk', 3)],
+      [inp(2), np('mk', 4)], [inp(3), np('mk', 5)],
+      // Character select (00=space, 01=A, 10=R, 11=K) by (C0, C1)
+      [np('p0', 0), np('mc', 0)], [np('ma', 0), np('mc', 1)], [np('mr', 0), np('mc', 2)], [np('mk', 0), np('mc', 3)],
+      [inp(0), np('mc', 4)], [inp(1), np('mc', 5)],
+      [np('mc', 0), out(0)],
+    ],
+  },
+
+  sub_crt_core: {
+    nodes: [
+      { id: 'z0', type: 'CONST_0', x: 95, y: 310 },
+      { id: 'nwe', type: 'NOT', x: 110, y: 205 },
+      { id: 'pc', type: 'PC_8B', x: 225, y: 230 },
+      { id: 'spc', type: 'SPLIT8', x: 350, y: 230 },
+      { id: 'ma', type: 'MUX4_4B', x: 240, y: 75 },
+      { id: 'vram', type: 'SRAM_16B', x: 380, y: 75 },
+      { id: 'sq', type: 'SPLIT8', x: 510, y: 75 },
+      { id: 's4', type: 'SPLIT4', x: 615, y: 75 },
+      { id: 'font', type: 'FONT_ROM', x: 730, y: 95 },
+    ],
+    wires: [
+      // Cursor counter: PC_8B with BR=0, HALT=NOT(WE), RST, CLK -> CUR[3:0]
+      [inp(1), np('nwe', 0)],
+      [np('z0', 0), np('pc', 2)],
+      [np('nwe', 0), np('pc', 3)],
+      [inp(5), np('pc', 4)],
+      [inp(6), np('pc', 5)],
+      [np('pc', 0), np('spc', 0)],
+      [np('spc', 0), out(1)],
+      // VRAM address MUX: WE=0 -> COL, WE=1 -> CUR
+      [inp(2), np('ma', 0)],
+      [np('spc', 0), np('ma', 1)],
+      [inp(1), np('ma', 4)],
+      [np('z0', 0), np('ma', 5)],
+      // 16-char Text VRAM (SRAM_16B)
+      [np('ma', 0), np('vram', 0)],
+      [inp(0), np('vram', 1)],
+      [inp(1), np('vram', 2)],
+      [inp(6), np('vram', 3)],
+      // Lower 2 bits of ASCII -> FONT_ROM -> PIX[3:0]
+      [np('vram', 0), np('sq', 0)],
+      [np('sq', 0), np('s4', 0)],
+      [np('s4', 0), np('font', 0)],
+      [np('s4', 1), np('font', 1)],
+      [inp(3), np('font', 2)],
+      [inp(4), np('font', 3)],
+      [np('font', 0), out(0)],
+    ],
+  },
 };
 
 export function buildBlueprintCircuit(stageIdOrStage) {
@@ -1308,6 +1428,30 @@ export const STARTER_BOARDS = {
       [np('priv', 0), out(7)],
       [np('priv', 3), out(8)],
       [np('ahlt', 0), out(9)],
+    ],
+  }),
+
+  sub_font_rom: createStarterBoard('sub_font_rom', {
+    title: 'EX-2 ドット定数・初期配置盤面',
+    subtitle: '6種の4ドット行パターンを配置済み！ MUX4_4B×4 で文字と行を選ぶ中核だけ組もう',
+    summary: '4×4ドット絵に使う6種類の行パターン（0=.... / 6=.##. / 9=#..# / 12=##.. / 14=###. / 15=####）を左側に束線済み。A/R/K の各行MUXと文字選択MUXを繋ぐだけで完成します。',
+    foundationPoints: [
+      '6種の4ドット行定数（p0, p6, p9, p12, p14, p15）への CONST_0 / CONST_1 配線',
+    ],
+    coreGoalPoints: [
+      'A / R / K 用の MUX4_4B×3 に各4行のドット定数と (R0, R1) を接続',
+      '最終 MUX4_4B で (空白, A, R, K) を (C0, C1) で切り替えて PIX[3:0] へ出力',
+    ],
+    coreWires: [
+      [np('p6', 0), np('ma', 0)], [np('p9', 0), np('ma', 1)], [np('p15', 0), np('ma', 2)], [np('p9', 0), np('ma', 3)],
+      [inp(2), np('ma', 4)], [inp(3), np('ma', 5)],
+      [np('p14', 0), np('mr', 0)], [np('p9', 0), np('mr', 1)], [np('p14', 0), np('mr', 2)], [np('p9', 0), np('mr', 3)],
+      [inp(2), np('mr', 4)], [inp(3), np('mr', 5)],
+      [np('p9', 0), np('mk', 0)], [np('p12', 0), np('mk', 1)], [np('p12', 0), np('mk', 2)], [np('p9', 0), np('mk', 3)],
+      [inp(2), np('mk', 4)], [inp(3), np('mk', 5)],
+      [np('p0', 0), np('mc', 0)], [np('ma', 0), np('mc', 1)], [np('mr', 0), np('mc', 2)], [np('mk', 0), np('mc', 3)],
+      [inp(0), np('mc', 4)], [inp(1), np('mc', 5)],
+      [np('mc', 0), out(0)],
     ],
   }),
 };

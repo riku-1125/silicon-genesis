@@ -4,7 +4,7 @@
  * per-stage workbench drafts, unlocked CS codex entries, and preferences.
  */
 
-import { STAGES } from '../data/stages.js';
+import { STAGES, SUB_STAGES } from '../data/stages.js';
 
 export const STORAGE_KEY = 'silicon_genesis_save_v2';
 
@@ -216,13 +216,34 @@ export function isChapter6Cleared(save) {
 }
 
 /**
- * Determines whether a stage is unlocked.
- * Stage 00-A is always unlocked; stage N unlocks once stage N-1 is cleared.
- * Therefore Stage 18 (Chapter 2) strictly unlocks upon clearing Stage 17 (Chapter 1).
+ * Returns the number of main campaign stages cleared (excluding optional sub-missions).
+ */
+export function countClearedMainStages(save) {
+  const cleared = new Set(Array.isArray(save?.clearedStages) ? save.clearedStages : []);
+  return STAGES.filter((s) => cleared.has(s.id)).length;
+}
+
+/**
+ * Returns the number of optional sub-mission stages cleared.
+ */
+export function countClearedSubStages(save) {
+  const cleared = new Set(Array.isArray(save?.clearedStages) ? save.clearedStages : []);
+  return SUB_STAGES.filter((s) => cleared.has(s.id)).length;
+}
+
+/**
+ * Determines whether a stage (main, optional sub-mission, or sandbox) is unlocked.
+ * Stage 00-A is always unlocked; main stage N unlocks once main stage N-1 is cleared.
+ * Optional sub-missions unlock once their `unlockAfterStageId` is cleared.
  */
 export function isStageUnlocked(save, stageId) {
   const cleared = Array.isArray(save?.clearedStages) ? save.clearedStages : [];
   if (stageId === 'sandbox') return cleared.length > 0;
+  const sub = SUB_STAGES.find((s) => s.id === stageId);
+  if (sub) {
+    if (cleared.includes(sub.id)) return true;
+    return !sub.unlockAfterStageId || cleared.includes(sub.unlockAfterStageId);
+  }
   const idx = STAGES.findIndex((s) => s.id === stageId);
   if (idx <= 0) return true;
   const prevStage = STAGES[idx - 1];
