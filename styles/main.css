@@ -12467,6 +12467,9 @@ textarea:focus-visible {
   width: 100%;
   height: 100%;
   display: block;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .sz-depth-rail {
   position: absolute;

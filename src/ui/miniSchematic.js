@@ -9,7 +9,7 @@
  * and drives real-time signal animation through the compiled logic engine!
  */
 
-import { STAGES, SUB_STAGES } from '../data/stages.js?v=61';
+import { STAGES, SUB_STAGES } from '../data/stages.js?v=62';
 import { PRIMITIVE_CHIPS, getChipDef, getChipPorts, getPinWidth, packBusVector } from '../engine/circuit.js';
 import { compileCircuit } from '../engine/simulator.js';
 

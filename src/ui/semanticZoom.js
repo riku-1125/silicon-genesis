@@ -12,8 +12,8 @@
  */
 
 import { getChipDef, computeCircuitMetrics } from '../engine/circuit.js';
-import { sound } from '../audio/sound.js?v=61';
-import { svgIcon } from './icons.js?v=61';
+import { sound } from '../audio/sound.js?v=62';
+import { svgIcon } from './icons.js?v=62';
 
 const PREFERRED_DESCEND_ORDER = [
   'ARK8_OS_HW',
@@ -382,20 +382,86 @@ export class SemanticZoomModal {
     this._playBtn = el.querySelector('#sz-btn-play');
     this._dirBtn = el.querySelector('#sz-btn-dir');
 
-    // Mouse wheel / trackpad zoom support right on the canvas!
+    // Mouse wheel & Mac trackpad pinch zoom support right on the canvas!
     this.canvas?.addEventListener(
       'wheel',
       (e) => {
         e.preventDefault();
         this.playing = false;
         this.targetDepth = null;
+        // Trackpad pinch sets ctrlKey=true with negative deltaY on pinch-out -> dive deeper
+        const delta = e.ctrlKey ? -e.deltaY * 0.012 : e.deltaY * 0.0022;
+        // If zooming IN while cursor is over a drillable chip, automatically retarget to THAT chip!
+        if (delta > 0 && this.depth - Math.floor(this.depth) < 0.35) {
+          const hit = this._hitTestDrillableNode(e.clientX, e.clientY);
+          if (hit) this._retargetPortal(hit.layerIdx, hit.node);
+        }
         const maxD = Math.max(0, this.levels.length - 1);
-        this.depth = clamp(this.depth + e.deltaY * 0.0022, 0, maxD);
+        this.depth = clamp(this.depth + delta, 0, maxD);
         this._syncControls();
         this._render();
       },
       { passive: false }
     );
+
+    // Mobile 2-finger pinch-out (dive deeper) / pinch-in (zoom out) with 1:1 log-space feel!
+    let pinchStartDist = 0;
+    let pinchStartDepth = 0;
+    this._wasPinching = false;
+    const getTouchDist = (touches) =>
+      Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+
+    this.canvas?.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length === 2) {
+          e.preventDefault();
+          const midX = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+          const midY = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+          // Retarget portal to whichever chip is under the 2-finger pinch midpoint!
+          if (this.depth - Math.floor(this.depth) < 0.4) {
+            const hit = this._hitTestDrillableNode(midX, midY);
+            if (hit) this._retargetPortal(hit.layerIdx, hit.node);
+          }
+          pinchStartDist = Math.max(12, getTouchDist(e.touches));
+          pinchStartDepth = this.depth;
+          this.playing = false;
+          this.targetDepth = null;
+          this._wasPinching = true;
+          this._syncControls();
+        }
+      },
+      { passive: false }
+    );
+    this.canvas?.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          e.preventDefault();
+          const dist = Math.max(12, getTouchDist(e.touches));
+          const maxD = Math.max(0, this.levels.length - 1);
+          const deltaDepth = Math.log(dist / pinchStartDist) / Math.log(2.35);
+          this.depth = clamp(pinchStartDepth + deltaDepth, 0, maxD);
+          this._syncControls();
+          this._render();
+        }
+      },
+      { passive: false }
+    );
+    this.canvas?.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) {
+        pinchStartDist = 0;
+        if (e.touches.length === 0 && this._wasPinching) {
+          setTimeout(() => {
+            this._wasPinching = false;
+          }, 180);
+        }
+      }
+    });
+    this.canvas?.addEventListener('touchcancel', () => {
+      pinchStartDist = 0;
+      this._wasPinching = false;
+    });
 
     // Interactive tap/click on ANY drillable chip to switch dive target & zoom straight into it!
     this.canvas?.addEventListener('pointermove', (e) => {
@@ -407,6 +473,7 @@ export class SemanticZoomModal {
       }
     });
     this.canvas?.addEventListener('click', (e) => {
+      if (this._wasPinching) return;
       const hit = this._hitTestDrillableNode(e.clientX, e.clientY);
       if (!hit) return;
       this._retargetAndDive(hit.layerIdx, hit.node);
@@ -519,26 +586,31 @@ export class SemanticZoomModal {
     return null;
   }
 
+  _retargetPortal(layerIdx, node) {
+    const cur = this.levels[layerIdx];
+    if (!cur || !node || cur.focusNodeId === node.id) return false;
+    const def = this.customChips?.[cur.id]?.circuit ? this.customChips[cur.id] : getChipDef(cur.id, this.customChips);
+    if (def?.circuit) {
+      const newLayout = computeLayerLayout(def.circuit, this.customChips, node.id);
+      const newFocus = newLayout.nodeMap.get(node.id);
+      cur.layout = newLayout;
+      cur.focusNodeId = node.id;
+      if (newFocus) {
+        cur.focusBox = { nx: newFocus.nx, ny: newFocus.ny, w: newFocus.w, h: newFocus.h };
+      }
+    }
+    const tail = buildSemanticZoomChain(node.type, this.customChips);
+    this.levels = [...this.levels.slice(0, layerIdx + 1), ...tail];
+    this._rebuildCrumbs();
+    return true;
+  }
+
   _retargetAndDive(layerIdx, node) {
     const cur = this.levels[layerIdx];
     if (!cur || !node) return;
     sound.playSwitch(true);
 
-    // If user tapped a DIFFERENT chip than the current focus, rebuild the sub-chain from that chip!
-    if (cur.focusNodeId !== node.id) {
-      const def = this.customChips?.[cur.id]?.circuit ? this.customChips[cur.id] : getChipDef(cur.id, this.customChips);
-      if (def?.circuit) {
-        const newLayout = computeLayerLayout(def.circuit, this.customChips, node.id);
-        const newFocus = newLayout.nodeMap.get(node.id);
-        cur.layout = newLayout;
-        cur.focusNodeId = node.id;
-        if (newFocus) {
-          cur.focusBox = { nx: newFocus.nx, ny: newFocus.ny, w: newFocus.w, h: newFocus.h };
-        }
-      }
-      const tail = buildSemanticZoomChain(node.type, this.customChips);
-      this.levels = [...this.levels.slice(0, layerIdx + 1), ...tail];
-      this._rebuildCrumbs();
+    if (this._retargetPortal(layerIdx, node)) {
       this.depth = layerIdx;
     }
 
