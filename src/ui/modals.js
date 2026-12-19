@@ -4,8 +4,8 @@
  * Campaign Map, CS History Codex, and Custom Chip Internal Schematic Inspector.
  */
 
-import { ACTS, STAGES, SUB_STAGES, SANDBOX_STAGE } from '../data/stages.js?v=57';
-import { CODEX_ENTRIES } from '../data/codex.js?v=57';
+import { ACTS, STAGES, SUB_STAGES, SANDBOX_STAGE } from '../data/stages.js?v=58';
+import { CODEX_ENTRIES } from '../data/codex.js?v=58';
 import {
   ARK4_ISA_TABLE,
   ARK8_ISA_TABLE,
@@ -14,7 +14,7 @@ import {
   stageUsesIsaTable,
   stageUsesArk8IsaTable,
   stageUsesArk8OsIsaTable,
-} from '../data/symbolReference.js?v=57';
+} from '../data/symbolReference.js?v=58';
 import {
   GLOSSARY_TERMS,
   MODULE_ENCYCLOPEDIA_IDS,
@@ -23,11 +23,11 @@ import {
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=57';
+} from '../data/glossary.js?v=58';
 import { PRIMITIVE_CHIPS, getChipDef, computeCircuitMetrics, parsePinSpec } from '../engine/circuit.js';
-import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=57';
-import { hasPinGuide } from '../engine/pinGuide.js?v=57';
-import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=57';
+import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=58';
+import { hasPinGuide } from '../engine/pinGuide.js?v=58';
+import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=58';
 import {
   isStageUnlocked,
   countClearedMainStages,
@@ -45,12 +45,13 @@ import {
   isChapter6Cleared,
   isChapter7Unlocked,
   isChapter7Cleared,
-} from '../state/storage.js?v=57';
-import { sound } from '../audio/sound.js?v=57';
-import { StoryDiagramGroup } from './storyDiagram.js?v=57';
-import { glossaryPopover } from './glossaryPopover.js?v=57';
-import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=57';
-import { svgIcon } from './icons.js?v=57';
+} from '../state/storage.js?v=58';
+import { sound } from '../audio/sound.js?v=58';
+import { StoryDiagramGroup } from './storyDiagram.js?v=58';
+import { SemanticZoomModal, buildSemanticZoomChain } from './semanticZoom.js?v=58';
+import { glossaryPopover } from './glossaryPopover.js?v=58';
+import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=58';
+import { svgIcon } from './icons.js?v=58';
 
 function resolveSiliconStats(defOrMetrics, circuit = null, customChips = {}) {
   const calc = circuit ? computeCircuitMetrics(circuit, customChips) : null;
@@ -145,6 +146,7 @@ export class ModalManager {
     this.footerEl = backdropEl.querySelector('#modal-footer');
     this.closeBtn = backdropEl.querySelector('#modal-close');
     this.diagramGroup = new StoryDiagramGroup();
+    this.semanticZoom = new SemanticZoomModal();
     this._miniSimHandle = null;
 
     this.closeBtn.addEventListener('click', () => this.close());
@@ -833,7 +835,7 @@ export class ModalManager {
     chipDef,
     metrics,
     hasNextStage,
-    { onNext, onOpenCodex, onStay, onReplayEnding, onExportSilicon = null, journeyStats = null }
+    { onNext, onOpenCodex, onStay, onReplayEnding, onExportSilicon = null, onSemanticZoom = null, journeyStats = null }
   ) {
     const codexCards = (stage.codexUnlock || [])
       .map((cid) => CODEX_ENTRIES[cid])
@@ -1070,12 +1072,16 @@ export class ModalManager {
             : stage.id === 'stage_54'
               ? `${svgIcon('bolt', 'xs')} 第五章「OSカーネル中核」(STAGE 55) へ進む ▸`
               : stage.id === 'stage_62'
-                ? `${svgIcon('shell', 'xs')} 第六章「UNIX環境 ARK-OS（最終章）」(STAGE 63) へ進む ▸`
-                : '次のミッションへ進む ▸';
+                ? `${svgIcon('shell', 'xs')} 第六章「UNIX環境 ARK-OS」(STAGE 63) へ進む ▸`
+                : stage.id === 'stage_68'
+                  ? `${svgIcon('terminal', 'xs')} 第七章「言葉の解放・アセンブラ＆ミニC」(STAGE 69) へ進む ▸`
+                  : '次のミッションへ進む ▸';
 
     this.open({
-      title: isCh6Finale
-        ? 'SILICON GENESIS — 全6章・最終章『ARK-OS』完全制覇！！'
+      title: isCh7Finale
+        ? 'SILICON GENESIS — 全7章・真の完全制覇！！'
+        : isCh6Finale
+          ? 'SILICON GENESIS — 第六章・UNIX環境『ARK-OS』完結！！'
         : isCh5Finale
           ? 'SILICON GENESIS — 第五章・OSカーネル中核 完結！！'
           : stage.isChapter4Finale
@@ -1107,6 +1113,13 @@ export class ModalManager {
             </div>
           </div>
           <p class="forged-caption">${forgedCaption}</p>
+          ${
+            onSemanticZoom
+              ? `<button type="button" class="sz-launch-btn" id="btn-victory-semantic-zoom">
+                  ${svgIcon('search', 'xs')} <span>実回路セマンティックズーム（MOSFETまで潜る）</span>
+                </button>`
+              : ''
+          }
         </div>
         ${codexCards}
       `,
@@ -1119,8 +1132,10 @@ export class ModalManager {
         ${
           onReplayEnding
             ? `<button class="btn btn-sky" id="btn-victory-ending">${
-                isCh6Finale
-                  ? `${svgIcon('trophy', 'xs')} 最終章エンディングをもう一度観る`
+                isCh7Finale
+                  ? `${svgIcon('trophy', 'xs')} 真・最終章エンディングをもう一度観る`
+                  : isCh6Finale
+                    ? `${svgIcon('shell', 'xs')} 第六章エンディングをもう一度観る`
                   : isCh5Finale
                     ? `${svgIcon('bolt', 'xs')} 第五章エンディングをもう一度観る`
                     : stage.isChapter4Finale
@@ -1146,6 +1161,9 @@ export class ModalManager {
     this.bodyEl.querySelector('#btn-victory-cert-verilog')?.addEventListener('click', () => {
       sound.playSwitch(true);
       onExportSilicon?.();
+    });
+    this.bodyEl.querySelector('#btn-victory-semantic-zoom')?.addEventListener('click', () => {
+      onSemanticZoom?.();
     });
     this.footerEl.querySelector('#btn-victory-verilog')?.addEventListener('click', () => {
       sound.playSwitch(true);
@@ -2974,6 +2992,13 @@ export class ModalManager {
           `
           : '';
 
+      const canSemanticZoom = buildSemanticZoomChain(chipType, customChips).length >= 2;
+      const szBtnHtml = canSemanticZoom
+        ? `<button type="button" class="sz-launch-btn compact" id="btn-inspector-semantic-zoom">
+            ${svgIcon('search', 'xs')} <span>セマンティックズームで最深部(MOSFET)まで潜る</span>
+          </button>`
+        : '';
+
       schematicHtml = `
         <div class="inspector-schematic-card">
           <div class="inspector-schematic-head">
@@ -2981,6 +3006,7 @@ export class ModalManager {
             <div id="inspector-live-step-badge" class="inspector-live-step-badge">${svgIcon('zap', 'xs')} 自動稼働デモ中...</div>
           </div>
           ${this._renderMiniSchematicSvg(circuitToShow, customChips)}
+          ${szBtnHtml}
           ${drillDownHtml}
         </div>
       `;
@@ -3013,6 +3039,13 @@ export class ModalManager {
     if (circuitToShow) {
       activeSim = this._startMiniSchematicLoop(circuitToShow, customChips, chipType, liveInputs);
     }
+
+    this.bodyEl.querySelector('#btn-inspector-semantic-zoom')?.addEventListener('click', () => {
+      this.semanticZoom.open(chipType, customChips, {
+        contextTitle: def?.titleJa || def?.name || chipType,
+        closeLabel: '戻る',
+      });
+    });
 
     // 3. Wire sub-chip drill-down buttons with breadcrumb return!
     this.bodyEl.querySelectorAll('[data-drill-chip-type]').forEach((btn) => {

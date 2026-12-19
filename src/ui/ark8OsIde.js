@@ -33,8 +33,8 @@ import {
   getRamWriterAtStep,
   runArk8OsProgram,
   evaluateArk8OsStage,
-} from '../engine/osHwRunner.js?v=57';
-import { svgIcon } from './icons.js?v=57';
+} from '../engine/osHwRunner.js?v=58';
+import { svgIcon } from './icons.js?v=58';
 
 const CLEAR_ARM_MSG = 'もう一度「消去?」を押すと編集可能な命令をクリアします';
 

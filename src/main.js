@@ -2,7 +2,7 @@
  * SILICON GENESIS — Main Application Orchestrator
  */
 
-import { STAGES, SUB_STAGES, ACTS, getStageById } from './data/stages.js?v=57';
+import { STAGES, SUB_STAGES, ACTS, getStageById } from './data/stages.js?v=58';
 import {
   buildChapter1EndingSteps,
   buildChapter2EndingSteps,
@@ -11,7 +11,7 @@ import {
   buildChapter5EndingSteps,
   buildChapter6EndingSteps,
   buildChapter7EndingSteps,
-} from './data/endings.js?v=57';
+} from './data/endings.js?v=58';
 import {
   PRIMITIVE_CHIPS,
   getChipDef,
@@ -32,8 +32,8 @@ import {
   provisionStandardChips,
   hasStarterBoard,
   buildStarterCircuit,
-} from './engine/blueprints.js?v=57';
-import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=57';
+} from './engine/blueprints.js?v=58';
+import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=58';
 import {
   loadSaveData,
   persistSaveData,
@@ -49,7 +49,7 @@ import {
   isChapter7Unlocked,
   upsertLabSlot,
   deleteLabSlot,
-} from './state/storage.js?v=57';
+} from './state/storage.js?v=58';
 import {
   SANDBOX_PIN_PROFILES,
   CIRCUIT_LAB_PRESETS,
@@ -57,23 +57,23 @@ import {
   ARK8_LAB_PRESETS,
   ARKOS_LAB_PRESETS,
   buildSandboxStageConfig,
-} from './data/sandboxPresets.js?v=57';
-import { runArk8OsProgram, makeArk8OsInstruction } from './engine/osHwRunner.js?v=57';
-import { sound } from './audio/sound.js?v=57';
-import { SceneCanvas } from './ui/sceneCanvas.js?v=57';
-import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=57';
-import { PhysicsLabCanvas } from './ui/physicsLab.js?v=57';
-import { AssemblyIdePanel } from './ui/assemblyIde.js?v=57';
-import { Ark8IdePanel } from './ui/ark8Ide.js?v=57';
-import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=57';
-import { LabToolbar } from './ui/labBar.js?v=57';
-import { ArkshTerminal } from './ui/arkshTerminal.js?v=57';
-import { DialogueController } from './ui/dialogue.js?v=57';
-import { ModalManager } from './ui/modals.js?v=57';
-import { PrologueOverlay } from './ui/prologue.js?v=57';
-import { glossaryPopover } from './ui/glossaryPopover.js?v=57';
-import { LiquidGlassMenu } from './ui/glassMenu.js?v=57';
-import { svgIcon } from './ui/icons.js?v=57';
+} from './data/sandboxPresets.js?v=58';
+import { runArk8OsProgram, makeArk8OsInstruction } from './engine/osHwRunner.js?v=58';
+import { sound } from './audio/sound.js?v=58';
+import { SceneCanvas } from './ui/sceneCanvas.js?v=58';
+import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=58';
+import { PhysicsLabCanvas } from './ui/physicsLab.js?v=58';
+import { AssemblyIdePanel } from './ui/assemblyIde.js?v=58';
+import { Ark8IdePanel } from './ui/ark8Ide.js?v=58';
+import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=58';
+import { LabToolbar } from './ui/labBar.js?v=58';
+import { ArkshTerminal } from './ui/arkshTerminal.js?v=58';
+import { DialogueController } from './ui/dialogue.js?v=58';
+import { ModalManager } from './ui/modals.js?v=58';
+import { PrologueOverlay } from './ui/prologue.js?v=58';
+import { glossaryPopover } from './ui/glossaryPopover.js?v=58';
+import { LiquidGlassMenu } from './ui/glassMenu.js?v=58';
+import { svgIcon } from './ui/icons.js?v=58';
 
 class SiliconGenesisApp {
   constructor() {
@@ -2195,9 +2195,23 @@ class SiliconGenesisApp {
       this.stage.id === 'stage_52' ||
       this._isAsmStage(this.stage);
 
+    const szSpec = this._getSemanticZoomSpecForStage(this.stage, journeyStats);
+    const launchSemanticZoom = szSpec
+      ? ({ closeLabel = '閉じる', onClose = null } = {}) =>
+          this.modals.semanticZoom.open(szSpec.rootChipId, this.save.customChips, {
+            contextTitle: szSpec.contextTitle,
+            crtText: szSpec.crtText,
+            boardSwCount: szSpec.boardSwCount,
+            startMode: szSpec.startMode || 'dive',
+            closeLabel,
+            onClose,
+          })
+      : null;
+
     const openCeremony = () => {
       this.modals.openVictory(this.stage, chipDef, metrics, Boolean(nextStage), {
         journeyStats,
+        onSemanticZoom: launchSemanticZoom ? () => launchSemanticZoom({ closeLabel: '認定証へ戻る' }) : null,
         onExportSilicon: canExportOnVictory
           ? () =>
               this._openSiliconExportModal({
@@ -2251,12 +2265,23 @@ class SiliconGenesisApp {
       });
     };
 
+    const openCeremonyWithZoom = () => {
+      if (szSpec?.autoPlay && launchSemanticZoom) {
+        launchSemanticZoom({
+          closeLabel: '認定証へ ▸',
+          onClose: openCeremony,
+        });
+      } else {
+        openCeremony();
+      }
+    };
+
     if (isCh1Finale) {
       this.dialogue.showGoal(`✓ 第一章完結：${this.stage.revealedTitle}`, 'hako');
       this._playChapterEnding(1, {
-        endBtnLabel: '第一章・達成レコードへ ▸',
+        endBtnLabel: '実回路ズームへ ▸',
         metrics,
-        onComplete: openCeremony,
+        onComplete: openCeremonyWithZoom,
       });
     } else if (isCh2Finale) {
       this.dialogue.showGoal(`第二章完結：${this.stage.revealedTitle}`, 'hako');
@@ -2289,16 +2314,16 @@ class SiliconGenesisApp {
     } else if (isCh6Finale) {
       this.dialogue.showGoal(`第六章完結：${this.stage.revealedTitle}`, 'hako');
       this._playChapterEnding(6, {
-        endBtnLabel: '第六章・達成認定証へ ▸',
+        endBtnLabel: '実回路ズームへ ▸',
         metrics,
-        onComplete: openCeremony,
+        onComplete: openCeremonyWithZoom,
       });
     } else if (isCh7Finale) {
       this.dialogue.showGoal(`全7章・真の完結：${this.stage.revealedTitle}`, 'hako');
       this._playChapterEnding(7, {
-        endBtnLabel: '真・完全制覇認定証へ ▸',
+        endBtnLabel: '実回路ズームへ ▸',
         metrics,
-        onComplete: openCeremony,
+        onComplete: openCeremonyWithZoom,
       });
     } else if (this.stage.outroDialogue && this.stage.outroDialogue.length > 0) {
       const act = ACTS.find((a) => a.id === this.stage.act) || ACTS[0];
@@ -2306,12 +2331,38 @@ class SiliconGenesisApp {
         fallbackGoal: `✓ クリア済：${this.stage.revealedTitle}`,
         sceneKey: this.stage.scene,
         stageBadge: `✓ CLEAR · ${act.roman} ${this.stage.code}`,
-        endLabel: this._isAsmStage(this.stage) ? '実行結果へ ▸' : 'チップ登録へ ▸',
-        onComplete: openCeremony,
+        endLabel: szSpec?.autoPlay ? '実回路ズームへ ▸' : this._isAsmStage(this.stage) ? '実行結果へ ▸' : 'チップ登録へ ▸',
+        onComplete: openCeremonyWithZoom,
       });
     } else {
-      openCeremony();
+      openCeremonyWithZoom();
     }
+  }
+
+  _getSemanticZoomSpecForStage(stage, journeyStats = null) {
+    if (!stage) return null;
+    const chips = this.save?.customChips || {};
+    const sw = journeyStats?.bankedBoardSwCount || 19446;
+    const map = {
+      stage_07: { rootChipId: 'ADD_4BIT', contextTitle: '4ビット加算器（ADD_4BIT）' },
+      stage_15: { rootChipId: 'ALU_4BIT', contextTitle: '4ビット算術論理装置（ALU_4BIT）' },
+      stage_17: { rootChipId: 'ARK4_CORE', contextTitle: '自作4ビットCPU『ARK-4』', autoPlay: true },
+      stage_21: { rootChipId: 'ARK4_SYS', contextTitle: 'ノイマン型統合CPU『ARK4_SYS』' },
+      stage_24: { rootChipId: 'ARK4_SYS', contextTitle: '地上大ハッチ開門 · ARK4_SYS', crtText: 'HATCH: OPEN!\nSKY REACHED' },
+      stage_36: { rootChipId: 'SRAM_16B', contextTitle: '16バイト主記憶SRAM（SRAM_16B）' },
+      stage_40: { rootChipId: 'ARK8_SYS', contextTitle: '8ビット汎用計算機『ARK-8』', autoPlay: true },
+      stage_42: { rootChipId: 'ARK8_SYS', contextTitle: '第三章完結 · ARK-8 汎用乗算' },
+      stage_52: { rootChipId: 'ARK8_OS_HW', contextTitle: 'OS対応完全体CPU『ARK8_OS_HW』', autoPlay: true },
+      stage_54: { rootChipId: 'ARK8_OS_HW', contextTitle: 'OS保護トラップ防衛 · ARK8_OS_HW', crtText: 'A5!\nTRAP GUARD OK', boardSwCount: sw },
+      stage_62: { rootChipId: 'ARK8_OS_HW', contextTitle: 'OSカーネル中核 · ARK-OS', crtText: 'ARK-OS KERNEL\nMULTITASK OK', boardSwCount: sw },
+      stage_68: { rootChipId: 'ARK8_OS_HW', contextTitle: '対話シェル arksh · ARK-OS', crtText: '$ cat log\nARK7\n$ ', boardSwCount: sw, autoPlay: true },
+      stage_70: { rootChipId: 'ARK8_OS_HW', contextTitle: 'セルフホスト・アセンブラ · ASM_SELF', crtText: 'L 65;P;H;\n-> RAM[0x80]: A', boardSwCount: sw },
+      stage_74: { rootChipId: 'ARK8_OS_HW', contextTitle: 'オンボードCコンパイラ cc → ls', crtText: '$ ls\nlog sos\n$ ', boardSwCount: sw, autoPlay: true },
+      sub_crt_core: { rootChipId: 'CRT_CORE', contextTitle: '自作CRT表示コア（CRT_CORE）', crtText: 'ARK\n4x4 FONT_ROM' },
+    };
+    const spec = map[stage.id];
+    if (!spec || !chips[spec.rootChipId]?.circuit) return null;
+    return spec;
   }
 
   _openCodexModal(opts = {}) {
@@ -3826,7 +3877,7 @@ class SiliconGenesisApp {
         }
       });
       navigator.serviceWorker
-        .register('./sw.js?v=57', { updateViaCache: 'none' })
+        .register('./sw.js?v=58', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     }
