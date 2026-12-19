@@ -4,8 +4,8 @@
  * Campaign Map, CS History Codex, and Custom Chip Internal Schematic Inspector.
  */
 
-import { ACTS, STAGES, SUB_STAGES, SANDBOX_STAGE } from '../data/stages.js?v=58';
-import { CODEX_ENTRIES } from '../data/codex.js?v=58';
+import { ACTS, STAGES, SUB_STAGES, SANDBOX_STAGE } from '../data/stages.js?v=59';
+import { CODEX_ENTRIES } from '../data/codex.js?v=59';
 import {
   ARK4_ISA_TABLE,
   ARK8_ISA_TABLE,
@@ -14,7 +14,7 @@ import {
   stageUsesIsaTable,
   stageUsesArk8IsaTable,
   stageUsesArk8OsIsaTable,
-} from '../data/symbolReference.js?v=58';
+} from '../data/symbolReference.js?v=59';
 import {
   GLOSSARY_TERMS,
   MODULE_ENCYCLOPEDIA_IDS,
@@ -23,11 +23,11 @@ import {
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=58';
+} from '../data/glossary.js?v=59';
 import { PRIMITIVE_CHIPS, getChipDef, computeCircuitMetrics, parsePinSpec } from '../engine/circuit.js';
-import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=58';
-import { hasPinGuide } from '../engine/pinGuide.js?v=58';
-import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=58';
+import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=59';
+import { hasPinGuide } from '../engine/pinGuide.js?v=59';
+import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=59';
 import {
   isStageUnlocked,
   countClearedMainStages,
@@ -45,13 +45,13 @@ import {
   isChapter6Cleared,
   isChapter7Unlocked,
   isChapter7Cleared,
-} from '../state/storage.js?v=58';
-import { sound } from '../audio/sound.js?v=58';
-import { StoryDiagramGroup } from './storyDiagram.js?v=58';
-import { SemanticZoomModal, buildSemanticZoomChain } from './semanticZoom.js?v=58';
-import { glossaryPopover } from './glossaryPopover.js?v=58';
-import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=58';
-import { svgIcon } from './icons.js?v=58';
+} from '../state/storage.js?v=59';
+import { sound } from '../audio/sound.js?v=59';
+import { StoryDiagramGroup } from './storyDiagram.js?v=59';
+import { SemanticZoomModal, buildSemanticZoomChain } from './semanticZoom.js?v=59';
+import { glossaryPopover } from './glossaryPopover.js?v=59';
+import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=59';
+import { svgIcon } from './icons.js?v=59';
 
 function resolveSiliconStats(defOrMetrics, circuit = null, customChips = {}) {
   const calc = circuit ? computeCircuitMetrics(circuit, customChips) : null;
@@ -2517,6 +2517,21 @@ export class ModalManager {
             `
             : '';
 
+        // Direct 1-tap Semantic Zoom button for both forged circuit chips (>=2 layers)
+        // AND Chapter 5–7 OS/UNIX/Compiler software modules running on live ARK8_OS_HW!
+        let szBtnHtml = '';
+        let szTargetChip = null;
+        let szCrtText = '';
+        if (term.chipId && buildSemanticZoomChain(term.chipId, customChips).length >= 2) {
+          szTargetChip = term.chipId;
+          szBtnHtml = `<button type="button" class="sz-launch-btn" data-cdx-sz="${esc(szTargetChip)}">${svgIcon('search', 'xs')} <span>このチップの実回路をセマンティックズーム（MOSFETまで潜る）</span></button>`;
+        } else if ((term.act ?? 0) >= 12 && customChips?.ARK8_OS_HW?.circuit) {
+          szTargetChip = 'ARK8_OS_HW';
+          const modStage = STAGES.find((s) => s.id === term.stageId);
+          szCrtText = modStage?.asmProgramSpec?.targetCrt || term.title.split('（')[0];
+          szBtnHtml = `<button type="button" class="sz-launch-btn" data-cdx-sz="${esc(szTargetChip)}" data-cdx-sz-crt="${esc(szCrtText)}">${svgIcon('search', 'xs')} <span>このソフトが動く実機 ARK8_OS_HW をセマンティックズーム（MOSFETまで潜る）</span></button>`;
+        }
+
         const cleanDetailCat = String(term.category || '').replace(/^ACT\s+[0-9IVX]+\s*·\s*/i, '');
         detailHostEl.innerHTML = `
           <article class="cdx-article" data-module-id="${esc(term.id)}" style="--art-accent:${esc(act.color)}">
@@ -2549,6 +2564,7 @@ export class ModalManager {
                 : ''
             }
 
+            ${szBtnHtml}
             ${inspectBtnHtml}
             ${codexCrossLinkHtml}
             ${relatedHtml}
@@ -2715,6 +2731,22 @@ export class ModalManager {
             if (!isGlossaryTermUnlocked(targetId, isSaveObj ? save : null)) return;
             glossaryPopover.open(targetId);
           }
+        });
+      });
+
+      // Bind direct 1-tap Semantic Zoom button in Module Encyclopedia detail view
+      detailHostEl.querySelectorAll('[data-cdx-sz]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const rootChipId = btn.dataset.cdxSz;
+          const crtText = btn.dataset.cdxSzCrt || '';
+          const mod = getGlossaryTerm(selectedId);
+          if (!rootChipId) return;
+          this.semanticZoom.open(rootChipId, customChips, {
+            contextTitle: mod?.title || rootChipId,
+            crtText,
+            boardSwCount: rootChipId === 'ARK8_OS_HW' ? 19446 : null,
+            closeLabel: '図鑑へ戻る',
+          });
         });
       });
 
