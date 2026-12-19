@@ -29,7 +29,8 @@ import {
   evaluateRomStage,
   formatProgramText,
   assembleProgramText,
-} from '../engine/romRunner.js?v=51';
+} from '../engine/romRunner.js?v=52';
+import { svgIcon } from './icons.js?v=52';
 
 const EDITABLE_OPCODES = ['LDI', 'ADD', 'SUB', 'JNZ'];
 const FALLBACK_OPCODES = {
@@ -45,7 +46,7 @@ const FALLBACK_OPCODES = {
     wireHint: 'WE=0, BR=1（ACC≠0なら指定番地へジャンプ）',
   },
 };
-const CLEAR_ARM_MSG = '⚠ もう一度「消去?」を押すと全番地の命令をクリアします';
+const CLEAR_ARM_MSG = 'もう一度「消去?」を押すと全番地の命令をクリアします';
 
 function getOpcodeDef(op) {
   return ARK4_OPCODES?.[op] || FALLBACK_OPCODES[op] || null;
@@ -118,8 +119,100 @@ export class AssemblyIdePanel {
     return rows.length > 0 ? rows[rows.length - 1].addr : 3;
   }
 
+  _normalizeStage(stage) {
+    if (!stage?.isSandbox || !stage.asmProgramSpec?.rows) return stage;
+    const rows = stage.asmProgramSpec.rows.map((r) =>
+      r.locked ? { ...r, locked: false, slotId: r.slotId || `slot_${r.addr}` } : r
+    );
+    return { ...stage, asmProgramSpec: { ...stage.asmProgramSpec, rows } };
+  }
+
+  getDraftSlots() {
+    const out = {};
+    for (const [k, v] of Object.entries(this.slots || {})) {
+      out[k] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : (v ?? null);
+    }
+    return out;
+  }
+
+  loadPreset(slots, stageOverride = null) {
+    const baseStage = stageOverride || this.stage;
+    if (!baseStage) return;
+    const nextSlots = slots && typeof slots === 'object' ? slots : {};
+    if (stageOverride) {
+      this.setStage(stageOverride, nextSlots, this.customChips);
+    } else {
+      this._disarmClear();
+      this.slots = {};
+      const rows = this.stage?.asmProgramSpec?.rows || [];
+      for (const r of rows) {
+        if (!r.locked) {
+          const resolved = resolveSlotInstruction(nextSlots[r.slotId], this.stage);
+          this.slots[r.slotId] = resolved ? resolved.id : null;
+        }
+      }
+      const firstFilled = rows.find((r) => !r.locked && this.slots[r.slotId]);
+      const firstEditable = rows.find((r) => !r.locked);
+      this.selectedAddr = firstFilled ? firstFilled.addr : firstEditable ? firstEditable.addr : 0;
+      this.rawText = formatProgramText(this.stage, this.slots);
+      this.textErrors = [];
+      this._resetExecution();
+    }
+    this.statusMsg = 'プリセットを読み込みました。「自由実行」または「1拍実行」で動かそう。';
+    this.statusTone = 'info';
+    this.cb.onSlotsChange?.(this.getDraftSlots());
+    this.render();
+    this.renderComposer();
+    this._notifyLiveState();
+  }
+
+  runFree() {
+    if (!this.stage) return { ok: false, error: 'ステージ未読込', trace: [], final: null, stepCount: 0 };
+    this._disarmClear();
+
+    if (this.editorMode === 'text' && this.textErrors.length > 0) {
+      this.statusMsg = `構文エラー: ${this.textErrors[0].message}`;
+      this.statusTone = 'err';
+      this.cb.onSound?.('error');
+      this.render();
+      return { ok: false, error: this.textErrors[0].message, trace: [], final: null, stepCount: 0 };
+    }
+
+    const run = runRomProgram(this.stage, this.slots, this.customChips, { maxCycles: 14 });
+    if (run.compileError) {
+      this.statusMsg = `コンパイルエラー: ${run.compileError}`;
+      this.statusTone = 'err';
+      this.cb.onSound?.('error');
+      this.render();
+      return { ok: false, error: run.compileError, trace: [], final: null, stepCount: 0 };
+    }
+    if (!run.trace || run.trace.length === 0) {
+      this.statusMsg = '0番地にまだ命令がありません。下のキーで命令を書き込んでから実行しよう。';
+      this.statusTone = 'warn';
+      this.cb.onSound?.('error');
+      this.render();
+      return { ok: false, error: '命令がありません', trace: [], final: null, stepCount: 0 };
+    }
+
+    this.asmTrace = run.trace;
+    this.asmState = { ...this.asmTrace[this.asmTrace.length - 1] };
+    this.statusMsg = `自由実行完了（${this.asmTrace.length}拍）：ACC=${this.asmState.acc} · PC=${this.asmState.pcNext}（RSTで初期状態へ）`;
+    this.statusTone = this.asmState.unstable ? 'err' : 'info';
+    this.cb.onSound?.('clock');
+    this.render();
+    this._notifyLiveState();
+    return {
+      ok: true,
+      trace: this.asmTrace,
+      final: this.asmState,
+      stepCount: this.asmTrace.length,
+      unstable: Boolean(this.asmState.unstable),
+    };
+  }
+
   setStage(stage, savedSlots = null, customChips = null) {
-    this.stage = stage;
+    const rawRows = stage?.asmProgramSpec?.rows || [];
+    this.stage = this._normalizeStage(stage);
     if (customChips) this.customChips = customChips;
     this.awaitingFinalClock = false;
     this.showFuseMatrix = false;
@@ -130,10 +223,12 @@ export class AssemblyIdePanel {
     this._disarmClear();
 
     this.slots = {};
-    const rows = stage?.asmProgramSpec?.rows || [];
-    for (const r of rows) {
+    const rows = this.stage?.asmProgramSpec?.rows || [];
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
       if (!r.locked) {
-        const resolved = resolveSlotInstruction(savedSlots?.[r.slotId], stage);
+        const rawSlot = savedSlots?.[r.slotId] ?? (rawRows[i]?.locked ? rawRows[i].fixedPart : null);
+        const resolved = resolveSlotInstruction(rawSlot, this.stage);
         this.slots[r.slotId] = resolved ? resolved.id : null;
       }
     }
@@ -178,7 +273,7 @@ export class AssemblyIdePanel {
     const btn = this.container?.querySelector('#btn-asm-clear');
     if (btn && btn.classList.contains('armed')) {
       btn.classList.remove('armed');
-      btn.textContent = '✕';
+      btn.innerHTML = svgIcon('x', 'xs');
       btn.title = 'プログラムを全消去';
     }
   }
@@ -211,7 +306,7 @@ export class AssemblyIdePanel {
     if (this.awaitingFinalClock) {
       const finalAddr = this._getFinalRowAddr();
       this.statusMsg =
-        `⚡ カウントダウン 0 達成・${finalAddr}番地到達！「⚡ 最終開門CLK」を押して全開信号 1111(15) を送出せよ！`;
+        `カウントダウン 0 達成・${finalAddr}番地到達！「最終開門CLK」を押して全開信号 1111(15) を送出せよ！`;
       this.statusTone = 'warn';
     }
     this.render();
@@ -220,7 +315,7 @@ export class AssemblyIdePanel {
   setTraceStep(stepIdx) {
     if (Array.isArray(this.asmTrace) && this.asmTrace[stepIdx]) {
       this.asmState = { ...this.asmTrace[stepIdx] };
-      this.statusMsg = `⚡ 実行 ${stepIdx + 1}/${this.asmTrace.length}拍目：${this.asmState.label}`;
+      this.statusMsg = `実行 ${stepIdx + 1}/${this.asmTrace.length}拍目：${this.asmState.label}`;
       this.statusTone = this.asmState.unstable ? 'err' : 'ok';
       this.render();
       this._notifyLiveState();
@@ -264,7 +359,7 @@ export class AssemblyIdePanel {
     }
 
     if (this.editorMode === 'text' && this.textErrors.length > 0) {
-      this.statusMsg = `⚠ 構文エラー: ${this.textErrors[0].message}`;
+      this.statusMsg = `構文エラー: ${this.textErrors[0].message}`;
       this.statusTone = 'err';
       this.cb.onSound?.('error');
       this.render();
@@ -274,7 +369,7 @@ export class AssemblyIdePanel {
     if (!this.asmTrace || this.asmTrace.length === 0) {
       const run = runRomProgram(this.stage, this.slots, this.customChips, { maxCycles: 14 });
       if (run.compileError) {
-        this.statusMsg = `💥 コンパイルエラー: ${run.compileError}`;
+        this.statusMsg = `コンパイルエラー: ${run.compileError}`;
         this.statusTone = 'err';
         this.cb.onSound?.('error');
         this.render();
@@ -289,7 +384,7 @@ export class AssemblyIdePanel {
       }
       this.asmTrace = run.trace;
       this.asmState = { ...this.asmTrace[0] };
-      this.statusMsg = `⚡ 1/${this.asmTrace.length}拍目：${this.asmState.label}`;
+      this.statusMsg = `1/${this.asmTrace.length}拍目：${this.asmState.label}`;
       this.statusTone = this.asmState.unstable ? 'err' : 'ok';
       this.cb.onSound?.('clock');
       this.render();
@@ -300,16 +395,16 @@ export class AssemblyIdePanel {
     const nextIdx = (this.asmState.stepIdx ?? -1) + 1;
     if (nextIdx >= this.asmTrace.length) {
       this._resetExecution();
-      this.statusMsg = '↺ 0番地（PC=0, ACC=0）へリセットしました。もう一度1拍ずつ確認できます。';
+      this.statusMsg = '0番地（PC=0, ACC=0）へリセットしました。もう一度1拍ずつ確認できます。';
       this.statusTone = 'info';
       this.cb.onSound?.('switch');
     } else {
       this.asmState = { ...this.asmTrace[nextIdx] };
       const limitNote =
         nextIdx === this.asmTrace.length - 1 && this.asmTrace.length >= 14
-          ? '（⚠ 14拍上限）'
+          ? '（14拍上限）'
           : '';
-      this.statusMsg = `⚡ ${nextIdx + 1}/${this.asmTrace.length}拍目：${this.asmState.label}${limitNote}`;
+      this.statusMsg = `${nextIdx + 1}/${this.asmTrace.length}拍目：${this.asmState.label}${limitNote}`;
       this.statusTone = this.asmState.unstable ? 'err' : 'ok';
       this.cb.onSound?.('clock');
     }
@@ -321,7 +416,7 @@ export class AssemblyIdePanel {
   resetPc() {
     this._disarmClear();
     this._resetExecution();
-    this.statusMsg = '↺ 実機CPUを電源リセット（PC=0, ACC=0）しました。';
+    this.statusMsg = '実機CPUを電源リセット（PC=0, ACC=0）しました。';
     this.statusTone = 'info';
     this.cb.onSound?.('switch');
     this.render();
@@ -356,11 +451,11 @@ export class AssemblyIdePanel {
     const rows = (this.stage.asmProgramSpec?.rows || []).filter((r) => !r.locked);
     const allFilled = rows.every((r) => Boolean(this.slots[r.slotId]));
     if (allFilled) {
-      this.statusMsg = '✔ 全番地の命令を記述完了！「⚡1拍実行」または右下のテスト実行で自作CPUを動かそう！';
+      this.statusMsg = '全番地の命令を記述完了！「1拍実行」または右下のテスト実行で自作CPUを動かそう！';
       this.statusTone = 'ok';
     } else if (op) {
       const p = makeInstructionPart(op, val);
-      this.statusMsg = `📡 ${addr}番地を [${p.name}]（電線 ${p.opcodeBits}:${p.immBits}）に更新しました`;
+      this.statusMsg = `${addr}番地を [${p.name}]（電線 ${p.opcodeBits}:${p.immBits}）に更新しました`;
       this.statusTone = 'info';
     } else {
       this.statusMsg = `${addr}番地を空欄にしました`;
@@ -499,9 +594,9 @@ export class AssemblyIdePanel {
             data-fuse-addr="${r.addr}"
             data-locked="${isLocked ? '1' : '0'}">
             <td class="fuse-word-cell" title="番地 ${r.addr} (${r.addrBits})">
-              <span class="fuse-pc-mark">${isLivePc ? '▶' : ''}</span>W${r.addr}
+              <span class="fuse-pc-mark">${isLivePc ? svgIcon('play', 'xs') : ''}</span>W${r.addr}
             </td>
-            <td class="fuse-cmd-cell">${escapeHtml(cmdLabel)}${isLocked ? '🔒' : ''}</td>
+            <td class="fuse-cmd-cell">${escapeHtml(cmdLabel)}${isLocked ? ` ${svgIcon('lock', 'xs')}` : ''}</td>
             ${fuseCell(r.i1, r.valid, 'op-fuse', 'I1')}
             ${fuseCell(r.i0, r.valid, 'op-fuse', 'I0')}
             ${fuseCell(imm[3], r.valid, 'imm-fuse', 'IMM3(8)')}
@@ -516,7 +611,7 @@ export class AssemblyIdePanel {
     return `
       <div class="asm-fuse-matrix-panel" role="region" aria-label="焼付ROM配線図">
         <div class="asm-fuse-head">
-          <span class="asm-fuse-title">🔥 焼付ROM配線図（DEC2_4 × OR ヒューズ）</span>
+          <span class="asm-fuse-title">${svgIcon('flame', 'xs')} 焼付ROM配線図（DEC2_4 × OR ヒューズ）</span>
           <span class="asm-fuse-badge">${fuseMatrix.totalBurnedFuses}箇所焼付 · ${fuseMatrix.wordCount}語</span>
         </div>
         <div class="asm-fuse-table-wrap">
@@ -552,7 +647,7 @@ export class AssemblyIdePanel {
     // - While idle/editing: the currently selected line so edits flip the 6 wire LEDs LIVE!
     let activeAddr = this.selectedAddr;
     let activePart = this._getCurrentSelectedPart();
-    let modeLabel = '📡 編集中プレビュー';
+    let modeLabel = '編集中プレビュー';
     let decode = probeInstructionDecode(this._hw, activePart);
 
     if (this.awaitingFinalClock) {
@@ -561,7 +656,7 @@ export class AssemblyIdePanel {
       activeAddr = rFinal ? rFinal.addr : finalAddr;
       activePart = rFinal ? resolveSlotInstruction(this.slots[rFinal.slotId], this.stage) : null;
       decode = probeInstructionDecode(this._hw, activePart);
-      modeLabel = '⚡ 最終開門クロック待機中';
+      modeLabel = '最終開門クロック待機中';
     } else if (isStepping) {
       activeAddr = st.pc;
       const r = rows.find((row) => row.addr === st.pc);
@@ -586,7 +681,7 @@ export class AssemblyIdePanel {
         weFlag: st.weFlag ? 1 : 0,
         brFlag: st.brFlag ? 1 : 0,
       };
-      modeLabel = `⚡ 実行 ${st.stepIdx + 1}/${this.asmTrace.length}拍目`;
+      modeLabel = `実行 ${st.stepIdx + 1}/${this.asmTrace.length}拍目`;
     }
 
     return {
@@ -624,40 +719,40 @@ export class AssemblyIdePanel {
     const fuseMatrix = this._computeFuseMatrix();
     const zeroFootText = st.z ? 'Z=1 (ゼロ検知 → JNZ不発・通過!)' : 'Z=0 (非ゼロ → JNZ発火!)';
     const pcFootText = st.jmpFired
-      ? '⚡ JNZジャンプ発火! (Z=0)'
+      ? 'JNZジャンプ発火! (Z=0)'
       : isStepping && st.brFlag && st.z
-        ? '✔ JNZ不発・通過! (Z=1)'
+        ? 'JNZ不発・通過! (Z=1)'
         : '通常 +1 進行';
 
     return `
       <div class="asm-hw-head">
         <div class="asm-hw-title-wrap">
-          <span class="asm-hw-title">⚡ 自作実機チェーン</span>
+          <span class="asm-hw-title">${svgIcon('bolt', 'xs')} 自作実機チェーン</span>
         </div>
         <div class="asm-hw-controls">
-          <button type="button" class="asm-mini-ctrl" id="btn-asm-reset" title="電源リセット (PC=0, ACC=0)" aria-label="電源リセット">↺</button>
+          <button type="button" class="asm-mini-ctrl" id="btn-asm-reset" title="電源リセット (PC=0, ACC=0)" aria-label="電源リセット">${svgIcon('refresh', 'xs')}</button>
           <button type="button" class="asm-step-btn ${this.awaitingFinalClock ? 'final-clock' : ''}" id="btn-asm-step">
-            ${this.awaitingFinalClock ? '⚡ 最終開門CLK' : '⚡ 1拍実行(CLK)'}
+            ${svgIcon('bolt', 'xs')} ${this.awaitingFinalClock ? '最終開門CLK' : '1拍実行(CLK)'}
           </button>
         </div>
       </div>
 
       <div class="asm-hw-chain" aria-label="自作ハードウェア内部回路インスペクタ">
-        <button type="button" class="asm-inspect-btn" data-inspect-chip="ASM_ENC" title="自作 命令キーエンコーダ (ASM_ENC) の内部回路を見る">🔍 ENC</button>
+        <button type="button" class="asm-inspect-btn" data-inspect-chip="ASM_ENC" title="自作 命令キーエンコーダ (ASM_ENC) の内部回路を見る">${svgIcon('search', 'xs')} <span>ENC</span></button>
         <span class="asm-chain-arrow" aria-hidden="true">▸</span>
-        <button type="button" class="asm-inspect-btn" data-inspect-chip="ROM_4W" title="自作 配線ROM (ROM_4W) の内部回路を見る">🔍 ROM</button>
+        <button type="button" class="asm-inspect-btn" data-inspect-chip="ROM_4W" title="自作 配線ROM (ROM_4W) の内部回路を見る">${svgIcon('search', 'xs')} <span>ROM</span></button>
         <span class="asm-chain-arrow" aria-hidden="true">▸</span>
         <button type="button" class="asm-inspect-btn cpu" id="btn-asm-inspect" data-inspect-chip="ARK4_SYS" title="自作 ノイマン型計算機 (ARK4_SYS) の内部回路を見る${nandCount > 0 ? `（${nandCount} NAND ＝ MOSFET ${swCount}個 ＋ 抵抗 ${pullCount}本）` : ''}">
-          🔍 CPU${nandCount > 0 ? ` (<span class="asm-cpu-nand-part">${nandCount}N · </span>${swCount}FET)` : ''}
+          ${svgIcon('search', 'xs')} <span>CPU${nandCount > 0 ? ` (<span class="asm-cpu-nand-part">${nandCount}N · </span>${swCount}FET)` : ''}</span>
         </button>
       </div>
 
       <div class="asm-hw-subtools">
         <button type="button" class="asm-subtool-btn fuse ${this.showFuseMatrix ? 'active' : ''}" id="btn-asm-fuse-toggle" aria-expanded="${this.showFuseMatrix ? 'true' : 'false'}" title="Mask ROM 焼付ヒューズ配線図（DEC2_4 × OR）を表示/折りたたみ">
-          🔥 焼付ROM図${fuseMatrix.totalBurnedFuses > 0 ? ` (${fuseMatrix.totalBurnedFuses})` : ''} ${this.showFuseMatrix ? '▴' : '▾'}
+          ${svgIcon('flame', 'xs')} 焼付ROM図${fuseMatrix.totalBurnedFuses > 0 ? ` (${fuseMatrix.totalBurnedFuses})` : ''} ${svgIcon(this.showFuseMatrix ? 'chevronUp' : 'chevronDown', 'xs')}
         </button>
         <button type="button" class="asm-subtool-btn blueprint" id="btn-asm-export-verilog" title="全MOSFET・抵抗ネットリストをVerilog HDL設計図として出力">
-          💾 設計図(Verilog)
+          ${svgIcon('save', 'xs')} 設計図(Verilog)
         </button>
       </div>
 
@@ -666,9 +761,9 @@ export class AssemblyIdePanel {
       <!-- PHYSICAL BRIDGE: KEY -> ASM_ENC -> ROM -> 6 ELECTRIC SWITCH PINS -->
       <div class="asm-bus-bridge">
         <div class="asm-bus-source">
-          <span class="asm-bus-mode">${escapeHtml(modeLabel)}</span>
+          <span class="asm-bus-mode">${svgIcon(isStepping || this.awaitingFinalClock ? 'bolt' : 'radio', 'xs')} ${escapeHtml(modeLabel)}</span>
           <span class="asm-bus-inst" style="background:${opBadgeColor}">${activeAddr}番: ${escapeHtml(opNameDisp)}</span>
-          <span class="asm-bus-arrow">▶ 6本電線へ</span>
+          <span class="asm-bus-arrow">▸ 6本電線へ</span>
         </div>
         <div class="asm-bus-pins-row">
           <div class="asm-pin-group">
@@ -819,7 +914,7 @@ export class AssemblyIdePanel {
               data-addr="${r.addr}"
               data-locked="${r.locked ? '1' : '0'}">
               <span class="asm-row-gutter">
-                <span class="asm-pc-arrow">${isPcNow ? '▶' : isSelected ? '▸' : ''}</span>
+                <span class="asm-pc-arrow">${isPcNow ? svgIcon('play', 'xs') : isSelected ? '▸' : ''}</span>
                 <span class="asm-addr-num">${r.addr}:</span>
               </span>
               <span class="asm-row-code">
@@ -830,7 +925,7 @@ export class AssemblyIdePanel {
                     : `<span class="asm-placeholder-token">---</span>`
                 }
               </span>
-              <span class="asm-row-bits ${part ? '' : 'empty'}" title="機械語 6bit (I1 I0 | IMM3..0)">${bits}${r.locked ? '🔒' : ''}</span>
+              <span class="asm-row-bits ${part ? '' : 'empty'}" title="機械語 6bit (I1 I0 | IMM3..0)">${bits}${r.locked ? ` ${svgIcon('lock', 'xs')}` : ''}</span>
               <span class="asm-row-comment">; ${escapeHtml(commentText)}</span>
             </button>
           `;
@@ -841,8 +936,8 @@ export class AssemblyIdePanel {
     } else {
       const errBanner =
         this.textErrors.length > 0
-          ? `<div class="asm-text-status err">⚠ ${escapeHtml(this.textErrors[0].message)}</div>`
-          : `<div class="asm-text-status ok">✔ アセンブルOK（行ごとに「命令 数値」で入力 ／ ;以降はコメント）</div>`;
+          ? `<div class="asm-text-status err">! ${escapeHtml(this.textErrors[0].message)}</div>`
+          : `<div class="asm-text-status ok">✓ アセンブルOK（行ごとに「命令 数値」で入力 ／ ;以降はコメント）</div>`;
 
       editorContentHtml = `
         <div class="asm-text-editor-wrap">
@@ -853,8 +948,9 @@ export class AssemblyIdePanel {
       `;
     }
 
+    const toneIcon = this.statusTone === 'err' || this.statusTone === 'warn' ? 'alert' : this.statusTone === 'ok' ? 'check' : 'info';
     const statusBarHtml = this.statusMsg
-      ? `<div class="asm-live-banner tone-${this.statusTone}">${escapeHtml(this.statusMsg)}</div>`
+      ? `<div class="asm-live-banner tone-${this.statusTone}">${svgIcon(toneIcon, 'xs')} <span>${escapeHtml(this.statusMsg)}</span></div>`
       : '';
 
     this.container.innerHTML = `
@@ -873,12 +969,12 @@ export class AssemblyIdePanel {
               <span class="asm-file-range">ROM 0〜${rows.length - 1}番地</span>
             </div>
             <div class="asm-editor-actions">
-              <button type="button" class="asm-mode-btn ${this.editorMode === 'visual' ? 'active' : ''}" data-editor-mode="visual" aria-pressed="${this.editorMode === 'visual' ? 'true' : 'false'}">🧩 行入力</button>
-              <button type="button" class="asm-mode-btn ${this.editorMode === 'text' ? 'active' : ''}" data-editor-mode="text" aria-pressed="${this.editorMode === 'text' ? 'true' : 'false'}">⌨ 直打ち</button>
-              <button type="button" class="asm-clear-btn ${this._clearArmed ? 'armed' : ''}" id="btn-asm-clear" title="${this._clearArmed ? 'もう1回押すと全消去' : 'プログラムを全消去'}" aria-label="プログラムを全消去">${this._clearArmed ? '消去?' : '✕'}</button>
+              <button type="button" class="asm-mode-btn ${this.editorMode === 'visual' ? 'active' : ''}" data-editor-mode="visual" aria-pressed="${this.editorMode === 'visual' ? 'true' : 'false'}">${svgIcon('code', 'xs')} 行入力</button>
+              <button type="button" class="asm-mode-btn ${this.editorMode === 'text' ? 'active' : ''}" data-editor-mode="text" aria-pressed="${this.editorMode === 'text' ? 'true' : 'false'}">${svgIcon('keyboard', 'xs')} 直打ち</button>
+              <button type="button" class="asm-clear-btn ${this._clearArmed ? 'armed' : ''}" id="btn-asm-clear" title="${this._clearArmed ? 'もう1回押すと全消去' : 'プログラムを全消去'}" aria-label="プログラムを全消去">${this._clearArmed ? '消去?' : svgIcon('x', 'xs')}</button>
             </div>
           </div>
-          <div class="asm-goal-strip">🎯 ${escapeHtml(spec?.goalTitle || this.stage.plainGoal)}</div>
+          <div class="asm-goal-strip">${svgIcon('target', 'xs')} <span>${escapeHtml(spec?.goalTitle || this.stage.plainGoal)}</span></div>
           ${editorContentHtml}
           ${statusBarHtml}
         </section>
@@ -942,7 +1038,7 @@ export class AssemblyIdePanel {
         const isLocked = rowBtn.dataset.locked === '1';
         if (isLocked) {
           const row = this._getRowByAddr(addr);
-          this.statusMsg = `🔒 ${addr}番地 [${row?.fixedPart?.name}] は基板固定回路です：${row?.fixedPart?.rule || ''}`;
+          this.statusMsg = `${addr}番地 [${row?.fixedPart?.name}] は基板固定回路です：${row?.fixedPart?.rule || ''}`;
           this.statusTone = 'info';
           this.cb.onSound?.('switch');
           this.render();
@@ -985,10 +1081,10 @@ export class AssemblyIdePanel {
         if (statusEl) {
           if (this.textErrors.length > 0) {
             statusEl.className = 'asm-text-status err';
-            statusEl.textContent = `⚠ ${this.textErrors[0].message}`;
+            statusEl.textContent = `! ${this.textErrors[0].message}`;
           } else {
             statusEl.className = 'asm-text-status ok';
-            statusEl.textContent = '✔ アセンブルOK（6bit機械語に変換完了 → 1拍実行またはテスト実行へ！）';
+            statusEl.textContent = '✓ アセンブルOK（6bit機械語に変換完了 → 1拍実行またはテスト実行へ！）';
           }
         }
       });
@@ -1006,8 +1102,8 @@ export class AssemblyIdePanel {
     if (this.editorMode === 'text') {
       this.paletteHost.innerHTML = `
         <div class="asm-composer-text-tip">
-          <span>⌨ テキスト直打ちモード中：<code>LDI 3</code> / <code>ADD 7</code> / <code>SUB 1</code> / <code>JNZ 1</code> のように1行1命令で記述しよう</span>
-          <button type="button" class="asm-comp-help-btn" id="btn-asm-comp-isa">📖 命令表</button>
+          <span>${svgIcon('keyboard', 'xs')} テキスト直打ちモード中：<code>LDI 3</code> / <code>ADD 7</code> / <code>SUB 1</code> / <code>JNZ 1</code> のように1行1命令で記述しよう</span>
+          <button type="button" class="asm-comp-help-btn" id="btn-asm-comp-isa">${svgIcon('book', 'xs')} 命令表</button>
         </div>
       `;
       this.paletteHost.querySelector('#btn-asm-comp-isa')?.addEventListener('click', () => {
@@ -1065,7 +1161,7 @@ export class AssemblyIdePanel {
         <div class="asm-comp-row asm-comp-ops">
           <span class="asm-comp-addr-badge">${this.selectedAddr}番地</span>
           ${opButtons}
-          <button type="button" class="asm-comp-util" data-asm-act="clear" title="この行を消す">⌫</button>
+          <button type="button" class="asm-comp-util" data-asm-act="clear" title="この行を消す" aria-label="この行を消す">${svgIcon('x', 'xs')}</button>
           <button type="button" class="asm-comp-util next-line" data-asm-act="next" title="次の番地へ移動">次行↓</button>
         </div>
         <div class="asm-comp-row asm-comp-vals">

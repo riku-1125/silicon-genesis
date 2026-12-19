@@ -33,9 +33,40 @@ import {
   getRamWriterAtStep,
   runArk8OsProgram,
   evaluateArk8OsStage,
-} from '../engine/osHwRunner.js?v=51';
+} from '../engine/osHwRunner.js?v=52';
+import { svgIcon } from './icons.js?v=52';
 
-const CLEAR_ARM_MSG = '⚠ もう一度「消去?」を押すと編集可能な命令をクリアします';
+const CLEAR_ARM_MSG = 'もう一度「消去?」を押すと編集可能な命令をクリアします';
+
+const SECTION_EMOJI_ICON_MAP = [
+  ['\u{1F512}', 'lock'],
+  ['\u270F\uFE0F', 'code'],
+  ['\u270F', 'code'],
+  ['\u26A1', 'bolt'],
+  ['\u{1F4DE}', 'radio'],
+  ['\u{1F6E1}\uFE0F', 'shield'],
+  ['\u{1F6E1}', 'shield'],
+  ['\u{1F4BE}', 'save'],
+  ['\u{1F9EC}', 'branch'],
+  ['\u2328\uFE0F', 'keyboard'],
+  ['\u2328', 'keyboard'],
+  ['\u{1F514}', 'activity'],
+  ['\u23F3', 'clock'],
+  ['\u{1F4BF}', 'disk'],
+  ['\u{1F4C2}', 'folder'],
+  ['\u{1F4D6}', 'book'],
+];
+
+function stripSectionEmoji(str) {
+  const raw = String(str ?? '').trim();
+  for (const [emo, icon] of SECTION_EMOJI_ICON_MAP) {
+    if (raw.startsWith(emo)) {
+      return { icon, title: raw.slice(emo.length).trim() };
+    }
+  }
+  const stripped = raw.replace(/^(?:[\p{Extended_Pictographic}\u2600-\u27bf\u2300-\u23ff\ufe0f\u200d]+\s*)+/gu, '').trim();
+  return { icon: null, title: stripped };
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -88,8 +119,8 @@ const MMIO_QUICK_PRESETS = [
 
 function summarizeOsDecode(dec, part) {
   if (!part) return '待機中';
-  if (part.op === 'IRQ') return '⏱ ハードウェア周期タイマー割込 → EPC退避・K=1・0x04へ強制ジャンプ';
-  if (part.op === 'FAULT') return '🛡 MMU保護フェッチ違反 → K=1・0x0C FAULTベクタへ強制隔離';
+  if (part.op === 'IRQ') return 'ハードウェア周期タイマー割込 → EPC退避・K=1・0x04へ強制ジャンプ';
+  if (part.op === 'FAULT') return 'MMU保護フェッチ違反 → K=1・0x0C FAULTベクタへ強制隔離';
   if (!dec) return '制御信号出力中';
   if (dec.halt) return 'PRIV=1, HALT=1（K=1で安全停止／U=0実行は特権違反トラップ）';
   if (dec.iret) return 'PRIV=1, IRET=1（K←0へ降格し PC←EPC へ復帰／U=0は特権違反）';
@@ -123,14 +154,19 @@ function getTrapDisplay(trapCauseName, trapEvent = null) {
 function getVectorSectionMeta(stage, addr) {
   const customHeader = stage?.asmProgramSpec?.sectionHeaders?.[addr];
   if (customHeader && customHeader.title) {
-    return { title: customHeader.title, cls: customHeader.cls || 'vec-locked' };
+    const parsed = stripSectionEmoji(customHeader.title);
+    return {
+      icon: parsed.icon || (customHeader.cls === 'vec-edit' ? 'code' : customHeader.cls === 'vec-fault' ? 'shield' : customHeader.cls === 'vec-irq' ? 'bolt' : 'lock'),
+      title: parsed.title,
+      cls: customHeader.cls || 'vec-locked',
+    };
   }
   if (stage?.id !== 'stage_54') return null;
-  if (addr === 0) return { title: '🔒 0x00 BOOT（起動コード・固定）', cls: 'vec-locked' };
-  if (addr === 4) return { title: '⚡ 0x04 IRQ ハンドラ（タイマー割込：R3加算→IRET）', cls: 'vec-irq' };
-  if (addr === 8) return { title: '📞 0x08 SYSCALL ハンドラ（R1をCRT出力→R2加算→IRET）', cls: 'vec-syscall' };
-  if (addr === 12) return { title: '🛡 0x0C FAULT ハンドラ（警告 "!" をCRT出力→HALT）', cls: 'vec-fault' };
-  if (addr === 16) return { title: '🔒 0x10 KERNEL INIT（MMU/タイマー設定→IRET・固定）', cls: 'vec-locked' };
+  if (addr === 0) return { icon: 'lock', title: '0x00 BOOT（起動コード・固定）', cls: 'vec-locked' };
+  if (addr === 4) return { icon: 'bolt', title: '0x04 IRQ ハンドラ（タイマー割込：R3加算→IRET）', cls: 'vec-irq' };
+  if (addr === 8) return { icon: 'radio', title: '0x08 SYSCALL ハンドラ（R1をCRT出力→R2加算→IRET）', cls: 'vec-syscall' };
+  if (addr === 12) return { icon: 'shield', title: '0x0C FAULT ハンドラ（警告 "!" をCRT出力→HALT）', cls: 'vec-fault' };
+  if (addr === 16) return { icon: 'lock', title: '0x10 KERNEL INIT（MMU/タイマー設定→IRET・固定）', cls: 'vec-locked' };
   return null;
 }
 
@@ -145,6 +181,7 @@ export class Ark8OsIdePanel {
     this.slots = {};
     this.selectedAddr = 0;
     this.editorMode = 'visual'; // 'visual' | 'text'
+    this.activeViewTab = 'main'; // 'main' | 'state' | 'ram'
     this.memTab = 'stack'; // 'stack' | 'sandbox' | 'data'
     this.memBankView = 0; // 0 = Bank 0 (Kernel), 1 = Bank 1 (User) when bankedRam=true
     this.rawText = '';
@@ -256,10 +293,109 @@ export class Ark8OsIdePanel {
     return stage?.id === 'stage_53' ? 'data' : 'stack';
   }
 
+  getDraftSlots() {
+    const out = {};
+    for (const [k, v] of Object.entries(this.slots || {})) {
+      out[k] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : (v ?? null);
+    }
+    return out;
+  }
+
+  loadPreset(slots, stageOverride = null) {
+    const baseStage = stageOverride || this.stage;
+    if (!baseStage) return;
+    const nextSlots = slots && typeof slots === 'object' ? slots : {};
+    if (stageOverride) {
+      this.setStage(stageOverride, nextSlots, this.customChips);
+    } else {
+      this._disarmClear();
+      this.slots = {};
+      const rows = this.stage?.asmProgramSpec?.rows || [];
+      for (const r of rows) {
+        if (!r.locked) {
+          const resolved = resolveArk8OsSlot(nextSlots[r.slotId]);
+          this.slots[r.slotId] = resolved ? resolved.id : null;
+        }
+      }
+      const firstFilled = rows.find((r) => !r.locked && this.slots[r.slotId]);
+      const firstEditable = rows.find((r) => !r.locked);
+      this.selectedAddr = firstFilled ? firstFilled.addr : firstEditable ? firstEditable.addr : 0;
+      this.rawText = formatArk8OsProgramText(this.stage, this.slots);
+      this.textErrors = [];
+      this._refreshInitHardwareState();
+      this._resetExecution();
+    }
+    this.statusMsg = 'プリセットを読み込みました。「自由実行」または「1拍実行」で動かそう。';
+    this.statusTone = 'info';
+    this.cb.onSlotsChange?.(this.getDraftSlots());
+    this.render();
+    this.renderComposer();
+    this._notifyLiveState();
+  }
+
+  runFree() {
+    if (!this.stage) return { ok: false, error: 'ステージ未読込', trace: [], final: null, stepCount: 0, crtText: '' };
+    this._disarmClear();
+
+    if (this.editorMode === 'text' && this.textErrors.length > 0) {
+      this.statusMsg = `構文エラー: ${this.textErrors[0].message}`;
+      this.statusTone = 'err';
+      this.cb.onSound?.('error');
+      this.render();
+      return { ok: false, error: this.textErrors[0].message, trace: [], final: null, stepCount: 0, crtText: '' };
+    }
+
+    let run;
+    try {
+      run = runArk8OsProgram(
+        this.stage,
+        this.slots,
+        this.customChips,
+        this._hw ? { hw: this._hw } : {}
+      );
+    } catch (err) {
+      this.statusMsg = `実機コンパイルエラー: ${err?.message || err}`;
+      this.statusTone = 'err';
+      this.cb.onSound?.('error');
+      this.render();
+      return { ok: false, error: err?.message || String(err), trace: [], final: null, stepCount: 0, crtText: '' };
+    }
+
+    if (!run.trace || run.trace.length === 0) {
+      this.statusMsg = '命令がまだありません。下の16命令キーで書き込んでから実行しよう。';
+      this.statusTone = 'warn';
+      this.cb.onSound?.('error');
+      this.render();
+      return { ok: false, error: '命令がありません', trace: [], final: null, stepCount: 0, crtText: '' };
+    }
+
+    this.asmTrace = run.trace;
+    this.ramWriteLog = run.ramWriteLog || [];
+    this.lastEvalResult = null;
+    const lastIdx = this.asmTrace.length - 1;
+    this.asmState = this._traceEntryToState(this.asmTrace[lastIdx], lastIdx);
+    const crtPrev = (this.asmState.crtText || '').replace(/\n/g, '↵');
+    const haltTag = this.asmState.halt ? ' · HALT' : '';
+    this.statusMsg = `自由実行完了（${this.asmTrace.length}拍）：CRT="${crtPrev || '(空)'}" · SP=${fmtHex2(this.asmState.sp)}${haltTag}`;
+    this.statusTone = this.asmState.unstable ? 'err' : 'info';
+    this.cb.onSound?.('clock');
+    this.render();
+    this._notifyLiveState();
+    return {
+      ok: true,
+      trace: this.asmTrace,
+      final: this.asmState,
+      stepCount: this.asmTrace.length,
+      unstable: Boolean(this.asmState.unstable),
+      crtText: this.asmState.crtText || '',
+    };
+  }
+
   setStage(stage, savedSlots = null, customChips = null) {
     this.stage = stage;
     if (customChips) this.customChips = customChips;
     this.editorMode = 'visual';
+    this.activeViewTab = 'main';
     const isBanked = Boolean(stage?.asmProgramSpec?.bankedRam);
     this.memBankView = isBanked && stage?.asmProgramSpec?.memInspectorPreset === 'fork_clone' ? 1 : 0;
     this.memTab = this._getDefaultMemTab(stage);
@@ -394,7 +530,7 @@ export class Ark8OsIdePanel {
     const btn = this.container?.querySelector('#btn-asm-clear');
     if (btn && btn.classList.contains('armed')) {
       btn.classList.remove('armed');
-      btn.textContent = '✕';
+      btn.innerHTML = svgIcon('x', 'xs');
       btn.title = '編集可能な命令をクリア';
     }
   }
@@ -435,8 +571,8 @@ export class Ark8OsIdePanel {
     const modeTag = before.kMode === 0 ? 'U' : 'K';
     const extraTags = [];
     if (entry.crtAppended) extraTags.push(`CRT+"${entry.crtAppended}"`);
-    if (entry.blockedAttack) extraTags.push('🛡攻撃遮断');
-    else if (entry.trapEvent) extraTags.push(`⚡${entry.trapEvent}`);
+    if (entry.blockedAttack) extraTags.push('攻撃遮断');
+    else if (entry.trapEvent) extraTags.push(`${entry.trapEvent}`);
     if (entry.haltFlag) extraTags.push('HALT');
 
     let blockedCount = 0;
@@ -520,7 +656,7 @@ export class Ark8OsIdePanel {
   setTraceStep(stepIdx) {
     if (Array.isArray(this.asmTrace) && this.asmTrace[stepIdx]) {
       this.asmState = this._traceEntryToState(this.asmTrace[stepIdx], stepIdx);
-      this.statusMsg = `⚡ 実行 ${stepIdx + 1}/${this.asmTrace.length}拍目：${this.asmState.label}`;
+      this.statusMsg = `実行 ${stepIdx + 1}/${this.asmTrace.length}拍目：${this.asmState.label}`;
       this.statusTone = this.asmState.unstable
         ? 'err'
         : this.asmState.blockedAttack
@@ -584,9 +720,9 @@ export class Ark8OsIdePanel {
       const modeTag = entry.before?.kMode === 0 ? 'U' : 'K';
       const crtNow = entry.after?.crtText || '';
       const trapTag = entry.blockedAttack
-        ? ' [🛡BLOCK]'
+        ? ' [BLOCK]'
         : entry.trapEvent
-          ? ` [⚡${entry.trapEvent}]`
+          ? ` [${entry.trapEvent}]`
           : '';
       const stepPassed = !entry.unstable && (!isLast || res.passed);
       return {
@@ -630,7 +766,7 @@ export class Ark8OsIdePanel {
     this._disarmClear();
 
     if (this.editorMode === 'text' && this.textErrors.length > 0) {
-      this.statusMsg = `⚠ 構文エラー: ${this.textErrors[0].message}`;
+      this.statusMsg = `構文エラー: ${this.textErrors[0].message}`;
       this.statusTone = 'err';
       this.cb.onSound?.('error');
       this.render();
@@ -647,7 +783,7 @@ export class Ark8OsIdePanel {
           this._hw ? { hw: this._hw } : {}
         );
       } catch (err) {
-        this.statusMsg = `💥 実機コンパイルエラー: ${err?.message || err}`;
+        this.statusMsg = `実機コンパイルエラー: ${err?.message || err}`;
         this.statusTone = 'err';
         this.cb.onSound?.('error');
         this.render();
@@ -663,7 +799,7 @@ export class Ark8OsIdePanel {
       this.asmTrace = run.trace;
       this.ramWriteLog = run.ramWriteLog || [];
       this.asmState = this._traceEntryToState(this.asmTrace[0], 0);
-      this.statusMsg = `⚡ 1/${this.asmTrace.length}拍目：${this.asmState.label}`;
+      this.statusMsg = `1/${this.asmTrace.length}拍目：${this.asmState.label}`;
       this.statusTone = this.asmState.unstable ? 'err' : this.asmState.blockedAttack ? 'warn' : 'ok';
       this.cb.onSound?.('clock');
       this.render();
@@ -675,13 +811,13 @@ export class Ark8OsIdePanel {
     if (nextIdx >= this.asmTrace.length) {
       this._refreshInitHardwareState();
       this._resetExecution();
-      this.statusMsg = '↺ 実機 ARK8_OS_HW をハードウェアRST（K=1, PC=0, SP=0xF0, CRT消去）しました。';
+      this.statusMsg = '実機 ARK8_OS_HW をハードウェアRST（K=1, PC=0, SP=0xF0, CRT消去）しました。';
       this.statusTone = 'info';
       this.cb.onSound?.('switch');
     } else {
       this.asmState = this._traceEntryToState(this.asmTrace[nextIdx], nextIdx);
-      const doneTag = this.asmState.halt ? '（✔ HALT安全停止）' : '';
-      this.statusMsg = `⚡ ${nextIdx + 1}/${this.asmTrace.length}拍目：${this.asmState.label}${doneTag}`;
+      const doneTag = this.asmState.halt ? '（HALT安全停止）' : '';
+      this.statusMsg = `${nextIdx + 1}/${this.asmTrace.length}拍目：${this.asmState.label}${doneTag}`;
       this.statusTone = this.asmState.unstable ? 'err' : this.asmState.blockedAttack ? 'warn' : 'ok';
       this.cb.onSound?.('clock');
     }
@@ -694,7 +830,7 @@ export class Ark8OsIdePanel {
     this._disarmClear();
     this._refreshInitHardwareState();
     this._resetExecution();
-    this.statusMsg = '↺ 実機 ARK8_OS_HW をハードウェアRST（K=1, PC=0, SP=0xF0, CRT消去）しました。';
+    this.statusMsg = '実機 ARK8_OS_HW をハードウェアRST（K=1, PC=0, SP=0xF0, CRT消去）しました。';
     this.statusTone = 'info';
     this.cb.onSound?.('switch');
     this.render();
@@ -733,7 +869,7 @@ export class Ark8OsIdePanel {
 
     if (op) {
       const p = makeArk8OsInstruction(op, rd, rs, imm);
-      this.statusMsg = `🖥️ ${addr}番地(${fmtHex2(addr)})を [${p.name}]（16bit ${p.hex16}）に更新しました`;
+      this.statusMsg = `${addr}番地(${fmtHex2(addr)})を [${p.name}]（16bit ${p.hex16}）に更新しました`;
       this.statusTone = 'info';
     } else {
       this.statusMsg = `${addr}番地(${fmtHex2(addr)})を空欄にしました`;
@@ -886,31 +1022,31 @@ export class Ark8OsIdePanel {
     if (spec.bankedRam) {
       if (this.memBankView === 1) {
         return [
-          { id: 'b1_p0', label: '👤P0 40..7F', start: 0x40, length: 64, bank: 1 },
-          { id: 'b1_p1', label: '👶P1 80..BF', start: 0x80, length: 64, bank: 1 },
-          { id: 'b1_hi', label: '💾上位 C0..EF', start: 0xc0, length: 48, bank: 1 },
+          { id: 'b1_p0', label: 'P0 40..7F', start: 0x40, length: 64, bank: 1 },
+          { id: 'b1_p1', label: 'P1 80..BF', start: 0x80, length: 64, bank: 1 },
+          { id: 'b1_hi', label: '上位 C0..EF', start: 0xc0, length: 48, bank: 1 },
         ];
       }
       return [
-        { id: 'b0_ctrl', label: '📋制御 D0..EF', start: 0xd0, length: 32, bank: 0 },
-        { id: 'b0_stk', label: '📦スタック E0..EF', start: 0xe0, length: 16, bank: 0 },
-        { id: 'b0_code', label: '📜命令 00..1F', start: 0x00, length: 32, bank: 0 },
+        { id: 'b0_ctrl', label: '制御 D0..EF', start: 0xd0, length: 32, bank: 0 },
+        { id: 'b0_stk', label: 'スタック E0..EF', start: 0xe0, length: 16, bank: 0 },
+        { id: 'b0_code', label: '命令 00..1F', start: 0x00, length: 32, bank: 0 },
       ];
     }
     if (preset === 'disk_boot') {
       const target = meta.diskBootTargetAddr ?? 0x40;
       return [
-        { id: 'sandbox', label: `💾展開 ${fmtHex2(target).slice(2)}..${fmtHex2(target + 31).slice(2)}`, start: target, length: 32 },
-        { id: 'stack', label: '📦スタック E0..EF', start: 0xe0, length: 16 },
-        { id: 'data', label: '📜Boot 00..1F', start: 0x00, length: 32 },
+        { id: 'sandbox', label: `展開 ${fmtHex2(target).slice(2)}..${fmtHex2(target + 31).slice(2)}`, start: target, length: 32 },
+        { id: 'stack', label: 'スタック E0..EF', start: 0xe0, length: 16 },
+        { id: 'data', label: 'Boot 00..1F', start: 0x00, length: 32 },
       ];
     }
     if (preset === 'stack_abi') {
       const bufAddr = (st?.ram?.[meta.outBufPtrAddr ?? 81] || meta.safeBufAddr || meta.outBufAddr || 0x60) & 0xff;
       return [
-        { id: 'stack', label: '📦スタック E0..EF', start: 0xe0, length: 16 },
-        { id: 'data', label: `🛡安全領域 ${fmtHex2(bufAddr).slice(2)}..${fmtHex2((bufAddr + 15) & 0xff).slice(2)}`, start: bufAddr, length: 16 },
-        { id: 'sandbox', label: '📥引数 50..5F', start: 0x50, length: 16 },
+        { id: 'stack', label: 'スタック E0..EF', start: 0xe0, length: 16 },
+        { id: 'data', label: `安全領域 ${fmtHex2(bufAddr).slice(2)}..${fmtHex2((bufAddr + 15) & 0xff).slice(2)}`, start: bufAddr, length: 16 },
+        { id: 'sandbox', label: '引数 50..5F', start: 0x50, length: 16 },
       ];
     }
     if (preset === 'malloc_strdup') {
@@ -918,34 +1054,34 @@ export class Ark8OsIdePanel {
       const hLen = meta.heapPoolLength ?? 32;
       const sStart = meta.staticStrAddr ?? 0x50;
       return [
-        { id: 'data', label: `🧬ヒープ ${fmtHex2(hStart).slice(2)}..${fmtHex2((hStart + hLen - 1) & 0xff).slice(2)}`, start: hStart, length: hLen },
-        { id: 'sandbox', label: `📌静的 ${fmtHex2(sStart).slice(2)}..${fmtHex2((sStart + 15) & 0xff).slice(2)}`, start: sStart, length: 16 },
-        { id: 'stack', label: '📦スタック E0..EF', start: 0xe0, length: 16 },
+        { id: 'data', label: `ヒープ ${fmtHex2(hStart).slice(2)}..${fmtHex2((hStart + hLen - 1) & 0xff).slice(2)}`, start: hStart, length: hLen },
+        { id: 'sandbox', label: `静的 ${fmtHex2(sStart).slice(2)}..${fmtHex2((sStart + 15) & 0xff).slice(2)}`, start: sStart, length: 16 },
+        { id: 'stack', label: 'スタック E0..EF', start: 0xe0, length: 16 },
       ];
     }
     if (preset === 'kalloc') {
       const bStart = meta.bitmapStartAddr ?? 0x60;
       return [
-        { id: 'data', label: `🧩BMP ${fmtHex2(bStart).slice(2)}..${fmtHex2(bStart + 15).slice(2)}`, start: bStart, length: 16 },
-        { id: 'stack', label: '📦スタック E0..EF', start: 0xe0, length: 16 },
-        { id: 'sandbox', label: '📜コード 00..1F', start: 0x00, length: 32 },
+        { id: 'data', label: `BMP ${fmtHex2(bStart).slice(2)}..${fmtHex2(bStart + 15).slice(2)}`, start: bStart, length: 16 },
+        { id: 'stack', label: 'スタック E0..EF', start: 0xe0, length: 16 },
+        { id: 'sandbox', label: 'コード 00..1F', start: 0x00, length: 32 },
       ];
     }
     if (preset === 'heap_stack') {
       const sBase = meta.sandboxBase ?? 0x80;
       const heapStart = (sBase + 32) & 0xff;
       return [
-        { id: 'sandbox', label: `🧪Heap/SP ${fmtHex2(heapStart).slice(2)}..${fmtHex2(heapStart + 31).slice(2)}`, start: heapStart, length: 32 },
-        { id: 'data', label: '🧩BRK 60..6F', start: 0x60, length: 16 },
-        { id: 'stack', label: '📦カーネル E0..EF', start: 0xe0, length: 16 },
+        { id: 'sandbox', label: `Heap/SP ${fmtHex2(heapStart).slice(2)}..${fmtHex2(heapStart + 31).slice(2)}`, start: heapStart, length: 32 },
+        { id: 'data', label: 'BRK 60..6F', start: 0x60, length: 16 },
+        { id: 'stack', label: 'カーネル E0..EF', start: 0xe0, length: 16 },
       ];
     }
     if (preset === 'syscall') {
       const sBase = meta.sandboxBase ?? 0x80;
       return [
-        { id: 'sandbox', label: `🧪砂箱 ${fmtHex2(sBase).slice(2)}..${fmtHex2(sBase + 31).slice(2)}`, start: sBase, length: 32 },
-        { id: 'stack', label: '📦スタック E0..EF', start: 0xe0, length: 16 },
-        { id: 'data', label: '📜カーネル 00..1F', start: 0x00, length: 32 },
+        { id: 'sandbox', label: `砂箱 ${fmtHex2(sBase).slice(2)}..${fmtHex2(sBase + 31).slice(2)}`, start: sBase, length: 32 },
+        { id: 'stack', label: 'スタック E0..EF', start: 0xe0, length: 16 },
+        { id: 'data', label: 'カーネル 00..1F', start: 0x00, length: 32 },
       ];
     }
     if (preset === 'pcb_mt') {
@@ -954,15 +1090,15 @@ export class Ark8OsIdePanel {
       const p1Base = st?.ram?.[((meta.pcb1Addr ?? (pcbBase + 8)) + 1) & 0xff] || 164;
       const pcbViewStart = Math.max(0, Math.min(224, pcbBase));
       return [
-        { id: 'data', label: `📋PCB ${fmtHex2(pcbViewStart).slice(2)}..${fmtHex2(pcbViewStart + 31).slice(2)}`, start: pcbViewStart, length: 32 },
-        { id: 'sandbox', label: `🧪P0 ${fmtHex2(p0Base).slice(2)}..`, start: p0Base, length: 24 },
-        { id: 'stack', label: `🧪P1 ${fmtHex2(p1Base).slice(2)}..`, start: p1Base, length: 24 },
+        { id: 'data', label: `PCB ${fmtHex2(pcbViewStart).slice(2)}..${fmtHex2(pcbViewStart + 31).slice(2)}`, start: pcbViewStart, length: 32 },
+        { id: 'sandbox', label: `P0 ${fmtHex2(p0Base).slice(2)}..`, start: p0Base, length: 24 },
+        { id: 'stack', label: `P1 ${fmtHex2(p1Base).slice(2)}..`, start: p1Base, length: 24 },
       ];
     }
     return [
-      { id: 'stack', label: '📦スタック E0..EF', start: 0xe0, length: 16 },
-      { id: 'sandbox', label: '🧪砂箱 40..5F', start: 0x40, length: 32 },
-      { id: 'data', label: '📡電文 60..6F', start: spec.stringBaseAddr ?? 0x60, length: 16 },
+      { id: 'stack', label: 'スタック E0..EF', start: 0xe0, length: 16 },
+      { id: 'sandbox', label: '砂箱 40..5F', start: 0x40, length: 32 },
+      { id: 'data', label: '電文 60..6F', start: spec.stringBaseAddr ?? 0x60, length: 16 },
     ];
   }
 
@@ -1031,14 +1167,14 @@ export class Ark8OsIdePanel {
     if (stateVal === 0) return { label: 'EXITED', cls: 'dead' };
     if (stateVal === 2) return { label: 'WAIT_IO', cls: 'wait-io' };
     if (stateVal === 3) return { label: 'WAIT_CHILD', cls: 'wait-child' };
-    if (isCur) return { label: '▶ RUN', cls: 'run' };
+    if (isCur) return { label: 'RUN', cls: 'run' };
     return { label: 'READY', cls: 'ready' };
   }
 
   _renderWriteBlameBar(st, isStepping, showEmptyHint = false) {
     if (this.selectedBlameAddr === null || this.selectedBlameAddr === undefined) {
       if (!showEmptyHint) return '';
-      return `<div class="os-blame-hint">📍 セルをタップすると「最終書込命令（Write Blame）」と該当拍ジャンプを表示</div>`;
+      return `<div class="os-blame-hint">${svgIcon('pin', 'xs')} セルをタップすると「最終書込命令（Write Blame）」と該当拍ジャンプを表示</div>`;
     }
 
     const isBanked = Boolean(this.stage?.asmProgramSpec?.bankedRam);
@@ -1061,13 +1197,13 @@ export class Ark8OsIdePanel {
       return `
         <div class="os-blame-bar written" role="status" aria-live="polite">
           <div class="os-blame-text">
-            📍 <b>[${bankPrefix}${fmtHex2(addr)}]</b> (${addr}) 最終書込: <b>#${writer.stepIdx + 1}拍</b> [${modeTag}] PC ${writer.pc} (${fmtHex2(byteOff)}) <code>${escapeHtml(instLabel)}</code> → <b>${fmtHex2(writer.val)}</b>${escapeHtml(wAscii)}
+            ${svgIcon('pin', 'xs')} <b>[${bankPrefix}${fmtHex2(addr)}]</b> (${addr}) 最終書込: <b>#${writer.stepIdx + 1}拍</b> [${modeTag}] PC ${writer.pc} (${fmtHex2(byteOff)}) <code>${escapeHtml(instLabel)}</code> → <b>${fmtHex2(writer.val)}</b>${escapeHtml(wAscii)}
           </div>
           <div class="os-blame-actions">
             <button type="button" class="os-blame-jump-btn ${isHere ? 'here' : ''}" data-blame-jump="${writer.stepIdx}">
-              ${isHere ? '✔ この拍を表示中' : '▶ その拍へジャンプ'}
+              ${isHere ? `${svgIcon('check', 'xs')} この拍を表示中` : `${svgIcon('play', 'xs')} その拍へジャンプ`}
             </button>
-            <button type="button" class="os-blame-close" data-blame-close="1" aria-label="書込追跡を閉じる">✕</button>
+            <button type="button" class="os-blame-close" data-blame-close="1" aria-label="書込追跡を閉じる">${svgIcon('x', 'xs')}</button>
           </div>
         </div>
       `;
@@ -1083,15 +1219,15 @@ export class Ark8OsIdePanel {
     return `
       <div class="os-blame-bar virgin" role="status" aria-live="polite">
         <div class="os-blame-text">
-          📍 <b>[${bankPrefix}${fmtHex2(addr)}]</b> (${addr}) 初期データ / 未書込（現在値 <b>${fmtHex2(curVal)}</b>${escapeHtml(curAscii)}）
+          ${svgIcon('pin', 'xs')} <b>[${bankPrefix}${fmtHex2(addr)}]</b> (${addr}) 初期データ / 未書込（現在値 <b>${fmtHex2(curVal)}</b>${escapeHtml(curAscii)}）
         </div>
         <div class="os-blame-actions">
           ${
             nextWrite
-              ? `<button type="button" class="os-blame-jump-btn future" data-blame-jump="${nextWrite.stepIdx}">▶ 書込(#${nextWrite.stepIdx + 1}拍)へ</button>`
+              ? `<button type="button" class="os-blame-jump-btn future" data-blame-jump="${nextWrite.stepIdx}">${svgIcon('play', 'xs')} 書込(#${nextWrite.stepIdx + 1}拍)へ</button>`
               : ''
           }
-          <button type="button" class="os-blame-close" data-blame-close="1" aria-label="書込追跡を閉じる">✕</button>
+          <button type="button" class="os-blame-close" data-blame-close="1" aria-label="書込追跡を閉じる">${svgIcon('x', 'xs')}</button>
         </div>
       </div>
     `;
@@ -1102,9 +1238,9 @@ export class Ark8OsIdePanel {
     const isBanked = Boolean(this.stage?.asmProgramSpec?.bankedRam);
     const chips = [];
     if (st.blockedAttack) {
-      chips.push(`<span class="os-delta-chip fault">🛡 ${escapeHtml(st.trapEvent || 'FAULT')}遮断</span>`);
+      chips.push(`<span class="os-delta-chip fault">${svgIcon('shield', 'xs')} ${escapeHtml(st.trapEvent || 'FAULT')}遮断</span>`);
     } else if (st.trapEvent) {
-      chips.push(`<span class="os-delta-chip trap">⚡ ${escapeHtml(st.trapEvent)}</span>`);
+      chips.push(`<span class="os-delta-chip trap">${svgIcon('bolt', 'xs')} ${escapeHtml(st.trapEvent)}</span>`);
     }
     if (st.kMode !== st.kModeBefore) {
       chips.push(`<span class="os-delta-chip ring">RING ${st.kModeBefore ? 'K' : 'U'}→${st.kMode ? 'K' : 'U'}</span>`);
@@ -1139,7 +1275,7 @@ export class Ark8OsIdePanel {
       chips.push(`<span class="os-delta-chip crt">CRT+"${escapeHtml(dispCrt)}"</span>`);
     }
     if (st.halt) {
-      chips.push(`<span class="os-delta-chip halt">✔ HALT</span>`);
+      chips.push(`<span class="os-delta-chip halt">${svgIcon('check', 'xs')} HALT</span>`);
     }
     if (chips.length === 0) {
       chips.push(`<span class="os-delta-chip pc">PC ${st.pc}→${st.pcNext}</span>`);
@@ -1173,7 +1309,7 @@ export class Ark8OsIdePanel {
     return `
       <details class="os-fetch-boundary" ${this.fetchDetailsOpen ? 'open' : ''}>
         <summary class="os-fetch-summary">
-          <span class="os-fetch-sum-left">⚡ 3拍フェッチ・実機境界${isBanked ? ` (${totalBoardSw.toLocaleString()}FET)` : ''}</span>
+          <span class="os-fetch-sum-left">${svgIcon('bolt', 'xs')} 3拍フェッチ・実機境界${isBanked ? ` (${totalBoardSw.toLocaleString()}FET)` : ''}</span>
           <span class="os-fetch-sum-right">PC ${activeAddr} → ${fetchBankTag}${fmtHex2(loAddr)}/${fmtHex2(hiAddr)}</span>
         </summary>
         <div class="os-fetch-body">
@@ -1254,11 +1390,11 @@ export class Ark8OsIdePanel {
       return `
         <div class="os-kt-panel" aria-label="Diskブートローダ実機モニタ">
           <div class="os-kt-head">
-            <span>💿 DISK 0xF2 → RAM ${fmtHex2(targetAddr)} 展開モニタ</span>
+            <span>${svgIcon('disk', 'xs')} DISK 0xF2 → RAM ${fmtHex2(targetAddr)} 展開モニタ</span>
             <span class="os-kt-pill ${dPtr >= totalBytes ? 'ok' : ''}">DPTR: ${dPtr}/${totalBytes}B (${pct}%)</span>
           </div>
           <div class="os-kt-bar-track"><div class="os-kt-bar-fill" style="width:${pct}%"></div></div>
-          <div class="os-kt-row-lbl">DISK [0xF2]（先頭=サイズ${payloadLen}B / ▶DPTR=${dPtr}）</div>
+          <div class="os-kt-row-lbl">DISK [0xF2]（先頭=サイズ${payloadLen}B / ▸DPTR=${dPtr}）</div>
           <div class="os-kt-byte-strip">${diskCells.join('')}</div>
           <div class="os-kt-row-lbl">展開先 RAM [${fmtHex2(targetAddr)}..${fmtHex2(targetAddr + showRamN - 1)}]（PC ${meta.diskBootTargetPc ?? 32}〜・タップで書込追跡）</div>
           <div class="os-kt-byte-strip">${ramCells.join('')}</div>
@@ -1275,7 +1411,7 @@ export class Ark8OsIdePanel {
       const isClobbered = clobberChar !== 0 && savedVal === clobberChar;
       const stackRoles = {
         0xef: 'main戻',
-        0xee: isClobbered ? '⚠上書!' : 'R1退避',
+        0xee: isClobbered ? '!上書' : 'R1退避',
         0xed: 'out戻',
         0xec: 'inner枠',
         0xeb: '予備',
@@ -1296,7 +1432,7 @@ export class Ark8OsIdePanel {
             data-ram-addr="${addr}"
             data-blame-src="kt"
             title="RAM[${fmtHex2(addr)}] (${addr}) = ${fmtHex2(val)}${ascii ? ` ${ascii}` : ''} · ${role}（タップで書込追跡）">
-            <span class="os-abi-addr">${isSp ? '▶SP' : fmtHex2(addr).slice(2)}</span>
+            <span class="os-abi-addr">${isSp ? '▸SP' : fmtHex2(addr).slice(2)}</span>
             <strong class="os-abi-val">${val.toString(16).toUpperCase().padStart(2, '0')}${ascii ? `<em class="os-abi-ch">${escapeHtml(ascii.slice(1, -1))}</em>` : ''}</strong>
             <span class="os-abi-role">${escapeHtml(role)}</span>
           </button>
@@ -1327,15 +1463,15 @@ export class Ark8OsIdePanel {
       return `
         <div class="os-kt-panel" aria-label="呼出規約スタックと安全バッファモニタ">
           <div class="os-kt-head">
-            <span>📚 スタック ABI ＆ 呼出元安全バッファ</span>
-            <span class="os-kt-pill ${isClobbered ? 'danger' : 'ok'}">${isClobbered ? `⚠ 0xEE上書('${escapeHtml(String.fromCharCode(clobberChar))}')` : `SP:${st.sp} (${fmtHex2(st.sp)})`}</span>
+            <span>${svgIcon('layers', 'xs')} スタック ABI ＆ 呼出元安全バッファ</span>
+            <span class="os-kt-pill ${isClobbered ? 'danger' : 'ok'}">${isClobbered ? `${svgIcon('alert', 'xs')} 0xEE上書('${escapeHtml(String.fromCharCode(clobberChar))}')` : `SP:${st.sp} (${fmtHex2(st.sp)})`}</span>
           </div>
           <div class="os-region-roles" aria-label="メモリ領域の役割">
-            <span class="os-role-tag code">📜 コード 00..33</span>
-            <span class="os-role-tag safe">🛡 呼出元バッファ ${fmtHex2(bufAddr)}..</span>
-            <span class="os-role-tag stk">📦 ↓スタック EF→E0</span>
+            <span class="os-role-tag code">${svgIcon('fileText', 'xs')} コード 00..33</span>
+            <span class="os-role-tag safe">${svgIcon('shield', 'xs')} 呼出元バッファ ${fmtHex2(bufAddr)}..</span>
+            <span class="os-role-tag stk">${svgIcon('box', 'xs')} ↓スタック EF→E0</span>
           </div>
-          <div class="os-kt-row-lbl">ハードウェアスタック [0xEA..0xEF]（${st.sp === 240 ? 'SP=0xF0 空' : `▶SP=${fmtHex2(st.sp)}`}・0xEEタップで上書犯人を追跡！）</div>
+          <div class="os-kt-row-lbl">ハードウェアスタック [0xEA..0xEF]（${st.sp === 240 ? 'SP=0xF0 空' : `▸SP=${fmtHex2(st.sp)}`}・0xEEタップで上書犯人を追跡！）</div>
           <div class="os-abi-stack-grid">${stackCells.join('')}</div>
           <div class="os-kt-row-lbl">呼出元 安全バッファ [${fmtHex2(bufAddr)}..${fmtHex2((bufAddr + 3) & 0xff)}]（上書されずに生き残る領域）</div>
           <div class="os-abi-buf-grid">${bufCells.join('')}</div>
@@ -1420,7 +1556,7 @@ export class Ark8OsIdePanel {
           return `
             <div class="os-heap-chunk ${used ? 'used' : 'free'} ${hdrWritten ? 'flash' : ''}">
               <div class="os-heap-chunk-head">
-                <span class="os-heap-chunk-title">CHUNK ${c.id} (${fmtHex2(hdrAddr)}..${fmtHex2(endAddr)})${isP1 ? ' <em class="os-p1-tag">◀p1</em>' : ''}</span>
+                <span class="os-heap-chunk-title">CHUNK ${c.id} (${fmtHex2(hdrAddr)}..${fmtHex2(endAddr)})${isP1 ? ' <em class="os-p1-tag">←p1</em>' : ''}</span>
                 <div class="os-heap-chunk-meta">
                   <span class="os-heap-ascii">"${escapeHtml(payloadStr || '(空)')}"</span>
                   <button type="button" class="os-heap-hdr-badge ${used ? 'used' : 'free'} ${hdrSel ? 'blame-selected' : ''} os-ram-tap" data-ram-addr="${hdrAddr}" data-blame-src="kt" title="ヘッダ ${fmtHex2(hdrAddr)} の書込追跡">${used ? 'USED' : 'FREE'}</button>
@@ -1435,12 +1571,12 @@ export class Ark8OsIdePanel {
       return `
         <div class="os-kt-panel" aria-label="静的文字列とヒープチャンク実機モニタ">
           <div class="os-kt-head">
-            <span>🧬 静的ソース vs ヒープ (malloc / free / strdup)</span>
+            <span>${svgIcon('memory', 'xs')} 静的ソース vs ヒープ (malloc / free / strdup)</span>
             <span class="os-kt-pill ${usedChunks === chunks.length ? 'danger' : 'ok'}">p1:${savedPtr ? fmtHex2(savedPtr) : '---'} · ${usedChunks}/${chunks.length}使用</span>
           </div>
-          <div class="os-kt-row-lbl">📌 静的ソース [${fmtHex2(staticAddr)}..${fmtHex2(staticAddr + 5)}] ＝ "${escapeHtml(staticStr)}"（複製元・無傷保持）</div>
+          <div class="os-kt-row-lbl">${svgIcon('pin', 'xs')} 静的ソース [${fmtHex2(staticAddr)}..${fmtHex2(staticAddr + 5)}] ＝ "${escapeHtml(staticStr)}"（複製元・無傷保持）</div>
           <div class="os-heap-static-grid">${staticCells.join('')}</div>
-          <div class="os-kt-row-lbl">🧬 ヒーププール（[0x70]/[0x71]タップで malloc→strdup→改変→free→再利用を追跡！）</div>
+          <div class="os-kt-row-lbl">${svgIcon('memory', 'xs')} ヒーププール（[0x70]/[0x71]タップで malloc→strdup→改変→free→再利用を追跡！）</div>
           <div class="os-heap-chunks">${chunkCards}</div>
           ${ktBlameHtml}
         </div>
@@ -1472,7 +1608,7 @@ export class Ark8OsIdePanel {
       return `
         <div class="os-kt-panel" aria-label="物理メモリ4スロットビットマップ">
           <div class="os-kt-head">
-            <span>🧩 物理メモリ管理ビットマップ [${fmtHex2(start)}..${fmtHex2(start + count - 1)}]</span>
+            <span>${svgIcon('layers', 'xs')} 物理メモリ管理ビットマップ [${fmtHex2(start)}..${fmtHex2(start + count - 1)}]</span>
             <span class="os-kt-pill">使用 ${usedCount}/${count} · 解放引数: SLOT ${freeArg}</span>
           </div>
           <div class="os-slot-grid">${slotCards.join('')}</div>
@@ -1497,8 +1633,8 @@ export class Ark8OsIdePanel {
       return `
         <div class="os-kt-panel" aria-label="ヒープ対スタック衝突ガードゲージ">
           <div class="os-kt-head">
-            <span>🧱 仮想空間 Heap↑ vs ↓Stack（LIMIT=${limit}B）</span>
-            <span class="os-kt-pill ${oomNow ? 'danger' : 'ok'}">${oomNow ? '🛡 OOM衝突拒否!' : `空き ${freeBytes}B`}</span>
+            <span>${svgIcon('layers', 'xs')} 仮想空間 Heap↑ vs ↓Stack（LIMIT=${limit}B）</span>
+            <span class="os-kt-pill ${oomNow ? 'danger' : 'ok'}">${oomNow ? `${svgIcon('shield', 'xs')} OOM衝突拒否!` : `空き ${freeBytes}B`}</span>
           </div>
           <div class="os-hs-gauge" title="CODE 0..${initBrk - 1} / HEAP ${initBrk}..${brk} / FREE ${freeBytes}B / STACK ${effSp}..${limit}">
             <div class="os-hs-seg code" style="width:${codePct}%">CODE</div>
@@ -1548,7 +1684,7 @@ export class Ark8OsIdePanel {
       return `
         <div class="os-kt-panel" aria-label="キーボード0xF1とSYSCALL分岐モニタ">
           <div class="os-kt-head">
-            <span>⌨️ KB 0xF1 ＆ 📞 SYSCALL 窓口</span>
+            <span>${svgIcon('keyboard', 'xs')} KB 0xF1 ＆ ${svgIcon('radio', 'xs')} SYSCALL 窓口</span>
             <span class="os-kt-pill ${rem === 0 ? 'ok' : ''}">残キー: ${rem}文字</span>
           </div>
           <div class="os-syscall-row">
@@ -1576,7 +1712,7 @@ export class Ark8OsIdePanel {
           const epcVal = ram[(addr + 2) & 0xff] ?? 0;
           const spVal = ram[(addr + 3) & 0xff] ?? 0;
           const isCur = curPcb === addr && stateVal !== 0;
-          const stateText = stateVal === 0 ? 'DEAD' : isCur ? '▶ RUN' : 'READY';
+          const stateText = stateVal === 0 ? 'DEAD' : isCur ? 'RUN' : 'READY';
           const stateCls = stateVal === 0 ? 'dead' : isCur ? 'run' : 'ready';
           const changed = isStepping && (ram[addr] !== ramBefore[addr] || ram[addr + 2] !== ramBefore[addr + 2]);
           const sel = this.selectedBlameAddr === addr;
@@ -1610,14 +1746,14 @@ export class Ark8OsIdePanel {
       if (meta.showDiskPtr) {
         const dp = st.diskPtr ?? 0;
         extraPills.push(
-          `<span class="os-mini-slot disk ${dp >= 29 ? 'free' : 'used'}" title="Diskブートローダ読込ポインタ 0xF8">💿DPTR:${dp}/29</span>`
+          `<span class="os-mini-slot disk ${dp >= 29 ? 'free' : 'used'}" title="Diskブートローダ読込ポインタ 0xF8">${svgIcon('disk', 'xs')} DPTR:${dp}/29</span>`
         );
       }
 
       return `
         <div class="os-kt-panel" aria-label="ライブPCBマルチタスクモニタ">
           <div class="os-kt-head">
-            <span>🧬 PCB プロセス制御ブロック（実RAM直読）</span>
+            <span>${svgIcon('branch', 'xs')} PCB プロセス制御ブロック（実RAM直読）</span>
             <span class="os-kt-pill">IRQ:${st.irqCount ?? 0} · FLT:${st.faultCount ?? 0}</span>
           </div>
           <div class="os-pcb-grid">${pcbCardsHtml}</div>
@@ -1723,8 +1859,8 @@ export class Ark8OsIdePanel {
       return `
         <div class="os-kt-panel ch6-panel" aria-label="fork親子複製とMMU物理分離モニタ">
           <div class="os-kt-head">
-            <span>🧬 fork() 親子複製 ＆ MMU 物理分離</span>
-            <span class="os-kt-pill ${isolatedOk ? 'ok' : ''}">${isolatedOk ? '✔ VA37 物理分離実証!' : `子複製 ${clonedCount}/${limit}B · B${st.ramBank ? 1 : 0}`}</span>
+            <span>${svgIcon('branch', 'xs')} fork() 親子複製 ＆ MMU 物理分離</span>
+            <span class="os-kt-pill ${isolatedOk ? 'ok' : ''}">${isolatedOk ? `${svgIcon('check', 'xs')} VA37 物理分離実証!` : `子複製 ${clonedCount}/${limit}B · B${st.ramBank ? 1 : 0}`}</span>
           </div>
           <div class="os-mmu-dual-card" aria-label="MMU 同一仮想番地 37 の物理分離比較">
             <button type="button" class="os-mmu-pa-box parent os-ram-tap ${pSel ? 'blame-selected' : ''}" data-ram-addr="${parentPa}" data-ram-bank="1" data-blame-src="kt" title="親 B1[${fmtHex2(parentPa)}] (VA ${sharedVa}) を書込追跡！">
@@ -1814,8 +1950,8 @@ export class Ark8OsIdePanel {
       return `
         <div class="os-kt-panel ch6-panel" aria-label="WAIT_IO待機キューとキーボード遅延入力モニタ">
           <div class="os-kt-head">
-            <span>⌨️ WAIT_IO 待機キュー ＆ 遅延キーボード 0xF1</span>
-            <span class="os-kt-pill ${st.irqPin ? 'danger' : (st.irqCount ?? 0) > 0 ? 'ok' : ''}">⏱ IRQ:${st.irqCount ?? 0} · KB:${st.kbLen ?? 0}</span>
+            <span>${svgIcon('keyboard', 'xs')} WAIT_IO 待機キュー ＆ 遅延キーボード 0xF1</span>
+            <span class="os-kt-pill ${st.irqPin ? 'danger' : (st.irqCount ?? 0) > 0 ? 'ok' : ''}">${svgIcon('clock', 'xs')} IRQ:${st.irqCount ?? 0} · KB:${st.kbLen ?? 0}</span>
           </div>
           <div class="os-pcb-grid">${pcbCards}</div>
           <div class="os-waitio-bar">
@@ -1888,11 +2024,11 @@ export class Ark8OsIdePanel {
       return `
         <div class="os-kt-panel ch6-panel" aria-label="fork exec wait 置換モニタ">
           <div class="os-kt-head">
-            <span>💿 exec() バイナリ置換 ＆ 親 wait() 回収</span>
+            <span>${svgIcon('disk', 'xs')} exec() バイナリ置換 ＆ 親 wait() 回収</span>
             <span class="os-kt-pill ${dPtr >= binAddr + binLen && binLen > 0 ? 'ok' : ''}">DPTR:${fmtHex2(dPtr)} · B${st.ramBank ? 1 : 0}</span>
           </div>
           <div class="os-pcb-grid">${pcbCards}</div>
-          <div class="os-kt-row-lbl">DISK 実行バイナリ [0x80..0x8F]（先頭=${binLen}B / ▶DPTR=${fmtHex2(dPtr)}）</div>
+          <div class="os-kt-row-lbl">DISK 実行バイナリ [0x80..0x8F]（先頭=${binLen}B / ▸DPTR=${fmtHex2(dPtr)}）</div>
           <div class="os-kt-byte-strip">${diskCells.join('')}</div>
           <div class="os-kt-row-lbl">展開先 子 Bank 1 [0x80..0x8F]（タップで書込追跡）</div>
           <div class="os-kt-byte-strip">${childCells.join('')}</div>
@@ -1956,7 +2092,7 @@ export class Ark8OsIdePanel {
       return `
         <div class="os-kt-panel ch6-panel" aria-label="UNIXファイルシステム鎖モニタ">
           <div class="os-kt-head">
-            <span>📂 UNIX FS鎖: Dir → Inode → Block → FD表</span>
+            <span>${svgIcon('folder', 'xs')} UNIX FS鎖: Dir → Inode → Block → FD表</span>
             <span class="os-kt-pill">DPTR:${fmtHex2(dPtr)}</span>
           </div>
           <div class="os-fs-chain">
@@ -1986,7 +2122,7 @@ export class Ark8OsIdePanel {
             const ok = Boolean(this.lastEvalResult?.passed);
             return `
               <div class="os-reboot-banner ${ok ? 'ok' : 'warn'}" role="status">
-                <span class="os-reboot-main">🔌 電源断(RAM全消去) → 再起動 → Disk読出: "<b>${escapeHtml(rebootCrt || '(空)')}</b>" ${ok ? '✔ 永続化実証！' : '⚠ 未達'}</span>
+                <span class="os-reboot-main">${svgIcon('plug', 'xs')} 電源断(RAM全消去) → 再起動 → Disk読出: "<b>${escapeHtml(rebootCrt || '(空)')}</b>" ${ok ? `${svgIcon('check', 'xs')} 永続化実証！` : `${svgIcon('alert', 'xs')} 未達`}</span>
               </div>
             `;
           })()
@@ -2022,7 +2158,7 @@ export class Ark8OsIdePanel {
       return `
         <div class="os-kt-panel ch6-panel" aria-label="FDカーソルと不揮発ディスク書込モニタ">
           <div class="os-kt-head">
-            <span>💾 FD 読込/書込カーソル ＆ 不揮発 Disk 書戻し</span>
+            <span>${svgIcon('disk', 'xs')} FD 読込/書込カーソル ＆ 不揮発 Disk 書戻し</span>
             <span class="os-kt-pill ${fdUsed ? 'ok' : ''}">FD0:${fdUsed ? `OPEN off=${fdOff}` : 'CLOSED'} · DPTR:${fmtHex2(dPtr)}</span>
           </div>
           ${rebootBannerHtml}
@@ -2063,7 +2199,7 @@ export class Ark8OsIdePanel {
           if (!ino) return `<span class="os-fs-chip dir">${escapeHtml(d.name)}</span>`;
           const isExec = ino.type === 2;
           const active = fdUsed === ino.blockAddr || (isExec && dPtr >= ino.blockAddr && dPtr < ino.blockAddr + ino.size + 1);
-          return `<span class="os-fs-chip ${isExec ? 'ino' : 'blk'} ${active ? 'active' : ''}"><b>${escapeHtml(d.name)}</b>:${isExec ? `${ino.size}B⚡` : `"${escapeHtml(ino.text)}"`}</span>`;
+          return `<span class="os-fs-chip ${isExec ? 'ino' : 'blk'} ${active ? 'active' : ''}"><b>${escapeHtml(d.name)}</b>:${isExec ? `${ino.size}B ${svgIcon('bolt', 'xs')}` : `"${escapeHtml(ino.text)}"`}</span>`;
         })
         .join('');
 
@@ -2075,7 +2211,7 @@ export class Ark8OsIdePanel {
       return `
         <div class="os-kt-panel ch6-panel arksh-finale-panel" aria-label="UNIX arksh 最終統合ダッシュボード">
           <div class="os-kt-head">
-            <span>🐚 UNIX 対話シェル arksh 統合モニタ</span>
+            <span>${svgIcon('shell', 'xs')} UNIX 対話シェル arksh 統合モニタ</span>
             <span class="os-kt-pill ${st.halt ? 'ok' : ''}">B${st.ramBank ? 1 : 0} · KB:${st.kbLen ?? 0} · DPTR:${fmtHex2(dPtr)}</span>
           </div>
           <div class="os-pcb-grid">
@@ -2161,8 +2297,8 @@ export class Ark8OsIdePanel {
           ? probeArk8OsInstructionDecode(this._hw, activePart)
           : null;
     const modeLabel = isStepping
-      ? `⚡ 実行 ${st.stepIdx + 1}/${this.asmTrace.length}拍目`
-      : '📡 編集中プレビュー';
+      ? `実行 ${st.stepIdx + 1}/${this.asmTrace.length}拍目`
+      : '編集中プレビュー';
 
     const { nandCount, swCount, pullCount } = this._getSiliconCounts();
     const spec = this.stage?.asmProgramSpec || {};
@@ -2211,151 +2347,158 @@ export class Ark8OsIdePanel {
     const opBadgeColor = activePart?.color || '#33465a';
     const wordHex = activePart ? activePart.hex16 : '0x0000';
     const swKStr = swCount >= 10000 ? `${(swCount / 1000).toFixed(1)}kFET` : `${swCount}FET`;
+    const tab = this.activeViewTab || 'main';
 
     return `
       <div class="asm-hw-head">
         <div class="asm-hw-title-wrap">
-          <span class="asm-hw-title">🖥️ ARK-8 OS対応PC実機</span>
+          <span class="asm-hw-title">${svgIcon('monitor', 'xs')} ARK-8 OS対応PC実機</span>
         </div>
         <div class="asm-hw-controls">
-          <button type="button" class="asm-mini-ctrl" id="btn-asm-reset" title="ハードウェアRST (K=1, PC=0, SP=0xF0, CRT消去)" aria-label="ハードウェアリセット">↺</button>
-          <button type="button" class="asm-step-btn" id="btn-asm-step">⚡ 1拍実行</button>
+          <button type="button" class="asm-mini-ctrl" id="btn-asm-reset" title="ハードウェアRST (K=1, PC=0, SP=0xF0, CRT消去)" aria-label="ハードウェアリセット">${svgIcon('refresh', 'xs')}</button>
+          <button type="button" class="asm-step-btn" id="btn-asm-step">${svgIcon('bolt', 'xs')} 1拍実行</button>
         </div>
       </div>
 
-      <div class="asm-hw-chain" aria-label="ARK-8 OS対応PC ハードウェア内部回路インスペクタ">
-        <button type="button" class="asm-inspect-btn" data-inspect-chip="MMU_8B" title="自作 Base/Limit メモリ保護ユニット (MMU_8B) の内部回路を見る">🔍 MMU</button>
-        <span class="asm-chain-arrow" aria-hidden="true">▸</span>
-        <button type="button" class="asm-inspect-btn" data-inspect-chip="PRIV_CTRL" title="自作 K/U 特権リング制御器 (PRIV_CTRL) の内部回路を見る">🔍 PRIV</button>
-        <span class="asm-chain-arrow" aria-hidden="true">▸</span>
-        <button type="button" class="asm-inspect-btn cpu" id="btn-asm-inspect" data-inspect-chip="ARK8_OS_HW" title="自作 OS対応CPU (ARK8_OS_HW: ${nandCount} NAND = MOSFET ${swCount}個 ＋ 抵抗 ${pullCount}本)">
-          🔍 CPU (<span class="asm-cpu-nand-part">${nandCount}N · </span>${swKStr})
-        </button>
-      </div>
-
-      <div class="asm-hw-subtools">
-        <button type="button" class="asm-subtool-btn blueprint" id="btn-asm-export-verilog" title="OS対応PC全MOSFET・抵抗ネットリストをVerilog HDL設計図として出力">
-          💾 設計図(Verilog)
-        </button>
-        <button type="button" class="asm-subtool-btn" id="btn-os-open-isa" title="16命令ISA仕様とMMIOポート一覧を開く">
-          📖 16命令表
-        </button>
-      </div>
-
-      <!-- LIVE GLOWING EMERALD PHOSPHOR ASCII CRT SCREEN (MMIO 0xF0) -->
-      <div class="os-crt-monitor ${isArksh ? 'unix-term' : ''}" role="region" aria-label="緑色蛍光ASCII CRTモニタ (MMIO 0xF0)">
-        <div class="os-crt-head">
-          <span>${isArksh ? '🐚 ARK-OS UNIX TERMINAL · CRT 0xF0' : '📺 CRT 0xF0 · EMERALD PHOSPHOR'}</span>
-          ${
-            targetCrt
-              ? `<span class="os-crt-target-pill ${crtHit ? 'hit' : ''}">${crtHit ? '✔ ' : '目標: '}"${escapeHtml(targetCrtDisp)}"</span>`
-              : ''
-          }
+      <div class="os-tab-panel ${tab === 'main' ? 'is-active' : 'hidden'}" data-os-panel="main">
+        <div class="asm-hw-chain" aria-label="ARK-8 OS対応PC ハードウェア内部回路インスペクタ">
+          <button type="button" class="asm-inspect-btn" data-inspect-chip="MMU_8B" title="自作 Base/Limit メモリ保護ユニット (MMU_8B) の内部回路を見る">${svgIcon('search', 'xs')} <span>MMU</span></button>
+          <span class="asm-chain-arrow" aria-hidden="true">▸</span>
+          <button type="button" class="asm-inspect-btn" data-inspect-chip="PRIV_CTRL" title="自作 K/U 特権リング制御器 (PRIV_CTRL) の内部回路を見る">${svgIcon('search', 'xs')} <span>PRIV</span></button>
+          <span class="asm-chain-arrow" aria-hidden="true">▸</span>
+          <button type="button" class="asm-inspect-btn cpu" id="btn-asm-inspect" data-inspect-chip="ARK8_OS_HW" title="自作 OS対応CPU (ARK8_OS_HW: ${nandCount} NAND = MOSFET ${swCount}個 ＋ 抵抗 ${pullCount}本)">
+            ${svgIcon('search', 'xs')} <span>CPU (<span class="asm-cpu-nand-part">${nandCount}N · </span>${swKStr})</span>
+          </button>
         </div>
-        <div class="os-crt-screen">
-          <div class="os-crt-line ${isArksh || crtText.includes('\n') ? 'multiline' : ''}">
-            ${isArksh ? '' : '<span class="os-crt-prompt">ARK8-OS&gt;</span>'}
-            <span class="os-crt-output ${crtText ? '' : 'empty'}">${
-              crtText ? escapeHtml(crtText) : isArksh ? '$ STANDBY...' : 'STANDBY...'
-            }<span class="os-crt-cursor" aria-hidden="true"></span></span>
-          </div>
-          <div class="os-crt-meta">
-            <span>出力: ${crtText.length}文字${st.halt ? ' · ✔ HALT停止' : ''}</span>
+
+        <div class="asm-hw-subtools">
+          <button type="button" class="asm-subtool-btn blueprint" id="btn-asm-export-verilog" title="OS対応PC全MOSFET・抵抗ネットリストをVerilog HDL設計図として出力">
+            ${svgIcon('save', 'xs')} 設計図(Verilog)
+          </button>
+          <button type="button" class="asm-subtool-btn" id="btn-os-open-isa" title="16命令ISA仕様とMMIOポート一覧を開く">
+            ${svgIcon('book', 'xs')} 16命令表
+          </button>
+        </div>
+
+        <!-- LIVE GLOWING EMERALD PHOSPHOR ASCII CRT SCREEN (MMIO 0xF0) -->
+        <div class="os-crt-monitor ${isArksh ? 'unix-term' : ''}" role="region" aria-label="緑色蛍光ASCII CRTモニタ (MMIO 0xF0)">
+          <div class="os-crt-head">
+            <span>${svgIcon(isArksh ? 'shell' : 'terminal', 'xs')} ${isArksh ? 'ARK-OS UNIX TERMINAL · CRT 0xF0' : 'CRT 0xF0 · EMERALD PHOSPHOR'}</span>
             ${
-              st.blockedCount > 0
-                ? `<span style="color:#ff9ea6;font-weight:900;">🛡 不正攻撃遮断 ×${st.blockedCount}</span>`
-                : `<span>${isBanked ? 'MMIO 0xF0 · 2×256B BANK' : 'MMIO 0xF0'}</span>`
+              targetCrt
+                ? `<span class="os-crt-target-pill ${crtHit ? 'hit' : ''}">${crtHit ? `${svgIcon('check', 'xs')} ` : '目標: '}"${escapeHtml(targetCrtDisp)}"</span>`
+                : ''
             }
           </div>
+          <div class="os-crt-screen">
+            <div class="os-crt-line ${isArksh || crtText.includes('\n') ? 'multiline' : ''}">
+              ${isArksh ? '' : '<span class="os-crt-prompt">ARK8-OS&gt;</span>'}
+              <span class="os-crt-output ${crtText ? '' : 'empty'}">${
+                crtText ? escapeHtml(crtText) : isArksh ? '$ STANDBY...' : 'STANDBY...'
+              }<span class="os-crt-cursor" aria-hidden="true"></span></span>
+            </div>
+            <div class="os-crt-meta">
+              <span>出力: ${crtText.length}文字${st.halt ? ' · HALT停止' : ''}</span>
+              ${
+                st.blockedCount > 0
+                  ? `<span style="color:#ff9ea6;font-weight:900;">${svgIcon('shield', 'xs')} 不正攻撃遮断 ×${st.blockedCount}</span>`
+                  : `<span>${isBanked ? 'MMIO 0xF0 · 2×256B BANK' : 'MMIO 0xF0'}</span>`
+              }
+            </div>
+          </div>
         </div>
-      </div>
 
-      <!-- LIVE OS HARDWARE STATUS STRIP -->
-      <div class="os-hw-strip" aria-label="OS特権リング・MMU・スタック・トラップ状態">
-        <span class="os-ring-badge ${isKernel ? 'kernel' : 'user'}" title="${isKernel ? 'カーネル特権モード (Ring 0 / K=1)' : 'ユーザー保護モード (Ring 3 / K=0)'}">
-          ${isKernel ? '🛡️ K-MODE' : '👤 U-MODE'}
-        </span>
-        ${
-          isBanked
-            ? `<span class="os-bank-badge ${isBank1 ? 'bank1' : 'bank0'} ${bankChanged ? 'changed' : ''}" title="RAM_BANK [0xFA] 実REG_8B (0=Bank 0 カーネルRAM / 1=Bank 1 ユーザーRAM)">
-                ${isBank1 ? '🔀 BANK 1: USER' : '🔀 BANK 0: KERNEL'}
-              </span>`
-            : ''
-        }
-        <span class="os-stat-pill">PC:<b>${isStepping ? `${st.pc}→${st.pcNext}` : st.pc}</b></span>
-        <span class="os-stat-pill ${spChanged ? 'changed' : ''}" title="スタックポインタ SP (${st.sp})">SP:<b>${fmtHex2(st.sp)}</b></span>
-        <span class="os-stat-pill" title="例外復帰先カウンタ EPC (${st.epc})">EPC:<b>${st.epc}</b></span>
-        <span class="os-stat-pill mmu" title="MMU BASE / LIMIT">MMU:<b>${mmuLabel}</b></span>
-        <span class="os-stat-pill tmr ${st.irqPin ? 'firing' : ''}" title="タイマー残拍 / 周期">TMR:<b>${tmrLabel}</b></span>
-        <span class="os-trap-badge ${trapDisp.tone}" title="最新ハードウェアトラップ原因">TRAP:${trapDisp.label}</span>
-      </div>
-
-      <!-- 1-CYCLE DELTA FOCUS BAR (ONLY WHAT CHANGED ON THIS STEP!) -->
-      ${this._renderCycleDeltaBar(st, isStepping)}
-
-      <!-- 3-PHASE FETCH (T0 FETCH_LO -> T1 FETCH_HI -> T2 EXEC) & ABSTRACTION BOUNDARY -->
-      ${this._renderFetchBoundaryStrip(st, isStepping, activeAddr, activePart, swCount)}
-
-      <!-- LIVE CHAPTER 5 KERNEL TELEMETRY PANEL (100% REAL RAM/DISK/KB STATE) -->
-      ${this._renderKernelTelemetryPanel(st, isStepping)}
-
-      <!-- 16-BIT INSTRUCTION & INST_DEC16 DECODE BRIDGE -->
-      <div class="asm-bus-bridge ark8-bridge">
-        <div class="asm-bus-source">
-          <span class="asm-bus-mode">${escapeHtml(modeLabel)}</span>
-          <span class="asm-bus-inst" style="background:${opBadgeColor}">${activeAddr}番: ${escapeHtml(opNameDisp)}</span>
-          <span class="ark8-hex-pill" title="16bit機械語">${escapeHtml(wordHex)}</span>
-        </div>
-        ${
-          decode
-            ? `<div class="ark8-dec-strip">
-                ${ctrlBit('REG_WE', decode.regWe)}
-                ${ctrlBit('MEM_WE', decode.memWe)}
-                ${ctrlBit('CALL', decode.call)}
-                ${ctrlBit('RET', decode.ret)}
-                ${ctrlBit('SYS', decode.sys)}
-                ${ctrlBit('IRET', decode.iret)}
-                ${ctrlBit('PRIV', decode.priv)}
-              </div>`
-            : ''
-        }
-        <div class="ark8-dec-summary">${escapeHtml(decSummary)}</div>
-      </div>
-
-      <!-- LIVE REGFILE_4 (JTAG-PROBED DIRECTLY FROM ARK8_OS_HW MOSFETS) -->
-      <div class="ark8-state-section">
-        <div class="ark8-section-head">
-          <span>🧠 REGFILE_4（4本レジスタ）</span>
-          <span class="ark8-pc-badges">
-            ${st.halt ? `<span class="ark8-badge halt">HALT</span>` : `<span class="ark8-badge ${isKernel ? 'pc' : 'on'}">${isKernel ? 'K=1' : 'K=0'}</span>`}
+        <!-- LIVE OS HARDWARE STATUS STRIP -->
+        <div class="os-hw-strip" aria-label="OS特権リング・MMU・スタック・トラップ状態">
+          <span class="os-ring-badge ${isKernel ? 'kernel' : 'user'}" title="${isKernel ? 'カーネル特権モード (Ring 0 / K=1)' : 'ユーザー保護モード (Ring 3 / K=0)'}">
+            ${svgIcon(isKernel ? 'shield' : 'terminal', 'xs')} ${isKernel ? 'K-MODE' : 'U-MODE'}
           </span>
-        </div>
-        <div class="ark8-regs-grid">${regsHtml}</div>
-      </div>
-
-      <!-- COMPACT UNIFIED 256B RAM / DUAL-BANK 2x256B RAM PROBE -->
-      <div class="ark8-state-section">
-        <div class="ark8-section-head">
-          <span>${isBanked ? `💾 物理RAM 2×256B (B${this.memBankView})` : '💾 統一RAM 256B'}</span>
           ${
             isBanked
-              ? `<div class="os-bank-switcher" role="group" aria-label="表示バンク切替">
-                  <button type="button" class="os-bank-sw-btn ${this.memBankView === 0 ? 'active bank0' : ''}" data-mem-bank="0">B0:Kernel</button>
-                  <button type="button" class="os-bank-sw-btn ${this.memBankView === 1 ? 'active bank1' : ''}" data-mem-bank="1">B1:User</button>
+              ? `<span class="os-bank-badge ${isBank1 ? 'bank1' : 'bank0'} ${bankChanged ? 'changed' : ''}" title="RAM_BANK [0xFA] 実REG_8B (0=Bank 0 カーネルRAM / 1=Bank 1 ユーザーRAM)">
+                  ${svgIcon('branch', 'xs')} ${isBank1 ? 'BANK 1: USER' : 'BANK 0: KERNEL'}
+                </span>`
+              : ''
+          }
+          <span class="os-stat-pill">PC:<b>${isStepping ? `${st.pc}→${st.pcNext}` : st.pc}</b></span>
+          <span class="os-stat-pill ${spChanged ? 'changed' : ''}" title="スタックポインタ SP (${st.sp})">SP:<b>${fmtHex2(st.sp)}</b></span>
+          <span class="os-stat-pill" title="例外復帰先カウンタ EPC (${st.epc})">EPC:<b>${st.epc}</b></span>
+          <span class="os-stat-pill mmu" title="MMU BASE / LIMIT">MMU:<b>${mmuLabel}</b></span>
+          <span class="os-stat-pill tmr ${st.irqPin ? 'firing' : ''}" title="タイマー残拍 / 周期">TMR:<b>${tmrLabel}</b></span>
+          <span class="os-trap-badge ${trapDisp.tone}" title="最新ハードウェアトラップ原因">TRAP:${trapDisp.label}</span>
+        </div>
+
+        <!-- 1-CYCLE DELTA FOCUS BAR (ONLY WHAT CHANGED ON THIS STEP!) -->
+        ${this._renderCycleDeltaBar(st, isStepping)}
+      </div>
+
+      <div class="os-tab-panel ${tab === 'state' ? 'is-active' : 'hidden'}" data-os-panel="state">
+        <!-- 3-PHASE FETCH (T0 FETCH_LO -> T1 FETCH_HI -> T2 EXEC) & ABSTRACTION BOUNDARY -->
+        ${this._renderFetchBoundaryStrip(st, isStepping, activeAddr, activePart, swCount)}
+
+        <!-- LIVE CHAPTER 5/6 KERNEL TELEMETRY PANEL (100% REAL RAM/DISK/KB STATE) -->
+        ${this._renderKernelTelemetryPanel(st, isStepping)}
+
+        <!-- 16-BIT INSTRUCTION & INST_DEC16 DECODE BRIDGE -->
+        <div class="asm-bus-bridge ark8-bridge">
+          <div class="asm-bus-source">
+            <span class="asm-bus-mode">${svgIcon(isStepping ? 'bolt' : 'radio', 'xs')} ${escapeHtml(modeLabel)}</span>
+            <span class="asm-bus-inst" style="background:${opBadgeColor}">${activeAddr}番: ${escapeHtml(opNameDisp)}</span>
+            <span class="ark8-hex-pill" title="16bit機械語">${escapeHtml(wordHex)}</span>
+          </div>
+          ${
+            decode
+              ? `<div class="ark8-dec-strip">
+                  ${ctrlBit('REG_WE', decode.regWe)}
+                  ${ctrlBit('MEM_WE', decode.memWe)}
+                  ${ctrlBit('CALL', decode.call)}
+                  ${ctrlBit('RET', decode.ret)}
+                  ${ctrlBit('SYS', decode.sys)}
+                  ${ctrlBit('IRET', decode.iret)}
+                  ${ctrlBit('PRIV', decode.priv)}
                 </div>`
               : ''
           }
-          <div class="os-mem-tabs" role="tablist" aria-label="RAM表示領域切替">
-            ${this._getMemoryTabDefs(st)
-              .map(
-                (tab) =>
-                  `<button type="button" class="os-mem-tab ${this.memTab === tab.id ? 'active' : ''}" data-mem-tab="${tab.id}">${escapeHtml(tab.label)}</button>`
-              )
-              .join('')}
-          </div>
+          <div class="ark8-dec-summary">${escapeHtml(decSummary)}</div>
         </div>
-        <div class="os-mem-grid">${this._renderMemoryProbeCells(st, isStepping)}</div>
-        ${this._blamePlacement === 'kt' && this.selectedBlameAddr !== null ? '' : this._renderWriteBlameBar(st, isStepping, true)}
+
+        <!-- LIVE REGFILE_4 (JTAG-PROBED DIRECTLY FROM ARK8_OS_HW MOSFETS) -->
+        <div class="ark8-state-section">
+          <div class="ark8-section-head">
+            <span>${svgIcon('cpu', 'xs')} REGFILE_4（4本レジスタ）</span>
+            <span class="ark8-pc-badges">
+              ${st.halt ? `<span class="ark8-badge halt">HALT</span>` : `<span class="ark8-badge ${isKernel ? 'pc' : 'on'}">${isKernel ? 'K=1' : 'K=0'}</span>`}
+            </span>
+          </div>
+          <div class="ark8-regs-grid">${regsHtml}</div>
+        </div>
+      </div>
+
+      <div class="os-tab-panel ${tab === 'ram' ? 'is-active' : 'hidden'}" data-os-panel="ram">
+        <!-- COMPACT UNIFIED 256B RAM / DUAL-BANK 2x256B RAM PROBE -->
+        <div class="ark8-state-section">
+          <div class="ark8-section-head">
+            <span>${svgIcon('memory', 'xs')} ${isBanked ? `物理RAM 2×256B (B${this.memBankView})` : '統一RAM 256B'}</span>
+            ${
+              isBanked
+                ? `<div class="os-bank-switcher" role="group" aria-label="表示バンク切替">
+                    <button type="button" class="os-bank-sw-btn ${this.memBankView === 0 ? 'active bank0' : ''}" data-mem-bank="0">B0:Kernel</button>
+                    <button type="button" class="os-bank-sw-btn ${this.memBankView === 1 ? 'active bank1' : ''}" data-mem-bank="1">B1:User</button>
+                  </div>`
+                : ''
+            }
+            <div class="os-mem-tabs" role="tablist" aria-label="RAM表示領域切替">
+              ${this._getMemoryTabDefs(st)
+                .map(
+                  (tabDef) =>
+                    `<button type="button" class="os-mem-tab ${this.memTab === tabDef.id ? 'active' : ''}" data-mem-tab="${tabDef.id}">${escapeHtml(tabDef.label)}</button>`
+                )
+                .join('')}
+            </div>
+          </div>
+          <div class="os-mem-grid">${this._renderMemoryProbeCells(st, isStepping)}</div>
+          ${this._blamePlacement === 'kt' && this.selectedBlameAddr !== null ? '' : this._renderWriteBlameBar(st, isStepping, true)}
+        </div>
       </div>
     `;
   }
@@ -2400,6 +2543,9 @@ export class Ark8OsIdePanel {
         this.selectedBlameAddr = addr;
         this.selectedBlameBank = bank;
         this._blamePlacement = el.dataset.blameSrc === 'kt' ? 'kt' : 'ram';
+        if (this._blamePlacement === 'ram' && this.activeViewTab !== 'ram') {
+          this._setActiveViewTab('ram');
+        }
         this.cb.onSound?.('switch');
         this._syncHardwarePanelInPlace();
       });
@@ -2431,6 +2577,22 @@ export class Ark8OsIdePanel {
         this.cb.onSound?.('switch');
         this.cb.onInspectChip?.(chipId);
       });
+    });
+  }
+
+  _setActiveViewTab(nextTab) {
+    if (!['main', 'state', 'ram'].includes(nextTab)) return;
+    this.activeViewTab = nextTab;
+    if (!this.container) return;
+    this.container.querySelectorAll('.os-view-tab[data-os-view-tab]').forEach((btn) => {
+      const active = btn.dataset.osViewTab === nextTab;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    this.container.querySelectorAll('[data-os-panel]').forEach((panel) => {
+      const show = panel.dataset.osPanel === nextTab;
+      panel.classList.toggle('is-active', show);
+      panel.classList.toggle('hidden', !show);
     });
   }
 
@@ -2478,7 +2640,7 @@ export class Ark8OsIdePanel {
           const byteHiHex = fmtHex2((byteLo + 1) & 0xff);
           const divider = getVectorSectionMeta(this.stage, r.addr);
           const dividerHtml = divider
-            ? `<div class="os-vec-divider ${divider.cls}">${escapeHtml(divider.title)}</div>`
+            ? `<div class="os-vec-divider ${divider.cls}">${divider.icon ? `${svgIcon(divider.icon, 'xs')} ` : ''}<span>${escapeHtml(divider.title)}</span></div>`
             : '';
 
           return `
@@ -2490,7 +2652,7 @@ export class Ark8OsIdePanel {
               data-addr="${r.addr}"
               data-locked="${r.locked ? '1' : '0'}">
               <span class="asm-row-gutter os-dual-gutter" title="命令番号 PC ${r.addr} ／ 物理バイト番地 ${byteHex}..${byteHiHex}（1命令=2バイト）">
-                ${r.locked ? '<span class="os-lock-icon" aria-label="固定行">🔒</span>' : `<span class="asm-pc-arrow">${isPcNow ? '▶' : isSelected ? '▸' : ''}</span>`}
+                ${r.locked ? `<span class="os-lock-icon" aria-label="固定行">${svgIcon('lock', 'xs')}</span>` : `<span class="asm-pc-arrow">${isPcNow ? svgIcon('play', 'xs') : isSelected ? '▸' : ''}</span>`}
                 <span class="asm-addr-num">${r.addr}</span>
                 <span class="os-byte-addr">${byteHex}</span>
               </span>
@@ -2513,8 +2675,8 @@ export class Ark8OsIdePanel {
     } else {
       const errBanner =
         this.textErrors.length > 0
-          ? `<div class="asm-text-status err">⚠ ${escapeHtml(this.textErrors[0].message)}</div>`
-          : `<div class="asm-text-status ok">✔ アセンブルOK（16bit統一RAM機械語に変換完了 → 1拍実行またはテスト実行へ！）</div>`;
+          ? `<div class="asm-text-status err">! ${escapeHtml(this.textErrors[0].message)}</div>`
+          : `<div class="asm-text-status ok">✓ アセンブルOK（16bit統一RAM機械語に変換完了 → 1拍実行またはテスト実行へ！）</div>`;
 
       const textExample =
         this.stage.chapter === 6
@@ -2534,8 +2696,9 @@ export class Ark8OsIdePanel {
       `;
     }
 
+    const toneIcon = this.statusTone === 'err' || this.statusTone === 'warn' ? 'alert' : this.statusTone === 'ok' ? 'check' : 'info';
     const statusBarHtml = this.statusMsg
-      ? `<div class="asm-live-banner tone-${this.statusTone}">${escapeHtml(this.statusMsg)}</div>`
+      ? `<div class="asm-live-banner tone-${this.statusTone}">${svgIcon(toneIcon, 'xs')} <span>${escapeHtml(this.statusMsg)}</span></div>`
       : '';
 
     const addrMin = rows.length > 0 ? rows[0].addr : 0;
@@ -2545,18 +2708,25 @@ export class Ark8OsIdePanel {
     const kLibBadgeHtml =
       kLibList.length > 0
         ? `<div class="os-klib-badge" title="これまでのステージで構築したカーネル基盤ルーチンが実RAM上に常駐稼働しています">
-            <span class="os-klib-count">📚 カーネル基盤 <b>${kLibList.length}命令</b> 稼働中</span>
+            <span class="os-klib-count">${svgIcon('layers', 'xs')} カーネル基盤 <b>${kLibList.length}命令</b> 稼働中</span>
             ${kLibMods.length > 0 ? `<span class="os-klib-mods">${escapeHtml(kLibMods.join(' · '))}</span>` : ''}
           </div>`
         : '';
 
+    const tab = this.activeViewTab || 'main';
     this.container.innerHTML = `
       <div class="asm-ide-grid ark8-ide-grid os-ide-grid">
+        <div class="os-view-tabs" role="tablist" aria-label="OS実機パネル切替">
+          <button type="button" role="tab" class="os-view-tab ${tab === 'main' ? 'is-active' : ''}" data-os-view-tab="main" aria-selected="${tab === 'main' ? 'true' : 'false'}">${svgIcon('terminal', 'xs')} 実機・コード</button>
+          <button type="button" role="tab" class="os-view-tab ${tab === 'state' ? 'is-active' : ''}" data-os-view-tab="state" aria-selected="${tab === 'state' ? 'true' : 'false'}">${svgIcon('activity', 'xs')} 状態・レジスタ</button>
+          <button type="button" role="tab" class="os-view-tab ${tab === 'ram' ? 'is-active' : ''}" data-os-view-tab="ram" aria-selected="${tab === 'ram' ? 'true' : 'false'}">${svgIcon('memory', 'xs')} RAMメモリ</button>
+        </div>
+
         <section class="asm-hw-panel ark8-hw-panel os-hw-panel">
           ${this._renderHardwarePanelInnerHtml()}
         </section>
 
-        <section class="asm-editor-panel">
+        <section class="asm-editor-panel os-tab-panel ${tab === 'main' ? 'is-active' : 'hidden'}" data-os-panel="main">
           <div class="asm-editor-head">
             <div class="asm-editor-file">
               <span class="asm-file-dot"></span>
@@ -2564,12 +2734,12 @@ export class Ark8OsIdePanel {
               <span class="asm-file-range" title="1命令=2バイト（PC×2 が物理RAM番地）">PC ${addrMin}〜${addrMax} · ${fmtHex2((addrMin << 1) & 0xff)}〜${fmtHex2(((addrMax << 1) + 1) & 0xff)}</span>
             </div>
             <div class="asm-editor-actions">
-              <button type="button" class="asm-mode-btn ${this.editorMode === 'visual' ? 'active' : ''}" data-editor-mode="visual" aria-pressed="${this.editorMode === 'visual' ? 'true' : 'false'}">🧩 行入力</button>
-              <button type="button" class="asm-mode-btn ${this.editorMode === 'text' ? 'active' : ''}" data-editor-mode="text" aria-pressed="${this.editorMode === 'text' ? 'true' : 'false'}">⌨ 直打ち</button>
-              <button type="button" class="asm-clear-btn ${this._clearArmed ? 'armed' : ''}" id="btn-asm-clear" title="${this._clearArmed ? 'もう1回押すと編集行を消去' : '編集可能な命令をクリア'}" aria-label="編集可能な命令をクリア">${this._clearArmed ? '消去?' : '✕'}</button>
+              <button type="button" class="asm-mode-btn ${this.editorMode === 'visual' ? 'active' : ''}" data-editor-mode="visual" aria-pressed="${this.editorMode === 'visual' ? 'true' : 'false'}">${svgIcon('code', 'xs')} 行入力</button>
+              <button type="button" class="asm-mode-btn ${this.editorMode === 'text' ? 'active' : ''}" data-editor-mode="text" aria-pressed="${this.editorMode === 'text' ? 'true' : 'false'}">${svgIcon('keyboard', 'xs')} 直打ち</button>
+              <button type="button" class="asm-clear-btn ${this._clearArmed ? 'armed' : ''}" id="btn-asm-clear" title="${this._clearArmed ? 'もう1回押すと編集行を消去' : '編集可能な命令をクリア'}" aria-label="編集可能な命令をクリア">${this._clearArmed ? '消去?' : svgIcon('x', 'xs')}</button>
             </div>
           </div>
-          <div class="asm-goal-strip">🎯 ${escapeHtml(spec?.goalTitle || this.stage.plainGoal)}</div>
+          <div class="asm-goal-strip">${svgIcon('target', 'xs')} <span>${escapeHtml(spec?.goalTitle || this.stage.plainGoal)}</span></div>
           ${kLibBadgeHtml}
           ${editorContentHtml}
           ${statusBarHtml}
@@ -2582,6 +2752,15 @@ export class Ark8OsIdePanel {
 
   _bindContainerEvents() {
     this._bindHardwarePanelEvents(this.container.querySelector('.asm-hw-panel'));
+
+    this.container.querySelectorAll('.os-view-tab[data-os-view-tab]').forEach((tabBtn) => {
+      tabBtn.addEventListener('click', () => {
+        const nextTab = tabBtn.dataset.osViewTab;
+        if (!nextTab || nextTab === this.activeViewTab) return;
+        this.cb.onSound?.('switch');
+        this._setActiveViewTab(nextTab);
+      });
+    });
 
     this.container.querySelector('#btn-asm-clear')?.addEventListener('click', () => {
       if (!this._hasAnyInstruction()) {
@@ -2628,7 +2807,7 @@ export class Ark8OsIdePanel {
         this._disarmClear();
         const addr = Number(rowBtn.dataset.addr);
         if (rowBtn.dataset.locked === '1') {
-          this.statusMsg = `🔒 ${addr}番地はシステム固定コードです。空きベクタ行をタップして編集しよう！`;
+          this.statusMsg = `${addr}番地はシステム固定コードです。空きベクタ行をタップして編集しよう！`;
           this.statusTone = 'info';
           this.cb.onSound?.('switch');
           this.render();
@@ -2670,10 +2849,10 @@ export class Ark8OsIdePanel {
         if (statusEl) {
           if (this.textErrors.length > 0) {
             statusEl.className = 'asm-text-status err';
-            statusEl.textContent = `⚠ ${this.textErrors[0].message}`;
+            statusEl.textContent = `! ${this.textErrors[0].message}`;
           } else {
             statusEl.className = 'asm-text-status ok';
-            statusEl.textContent = '✔ アセンブルOK（16bit統一RAM機械語に変換完了 → 1拍実行またはテスト実行へ！）';
+            statusEl.textContent = '✓ アセンブルOK（16bit統一RAM機械語に変換完了 → 1拍実行またはテスト実行へ！）';
           }
         }
       });
@@ -2686,8 +2865,8 @@ export class Ark8OsIdePanel {
     if (this.editorMode === 'text') {
       this.paletteHost.innerHTML = `
         <div class="asm-composer-text-tip">
-          <span>⌨ 直打ち中：<code>CALL 5</code> / <code>LDR R0, [R1]</code> / <code>STOR R0, [0xF0]</code> / <code>RET</code> / <code>IRET</code> / <code>HALT</code>（<code>'!'</code> や <code>0xF0</code> もOK）</span>
-          <button type="button" class="asm-comp-help-btn" id="btn-asm-comp-isa">📖 16命令表</button>
+          <span>${svgIcon('keyboard', 'xs')} 直打ち中：<code>CALL 5</code> / <code>LDR R0, [R1]</code> / <code>STOR R0, [0xF0]</code> / <code>RET</code> / <code>IRET</code> / <code>HALT</code>（<code>'!'</code> や <code>0xF0</code> もOK）</span>
+          <button type="button" class="asm-comp-help-btn" id="btn-asm-comp-isa">${svgIcon('book', 'xs')} 16命令表</button>
         </div>
       `;
       this.paletteHost.querySelector('#btn-asm-comp-isa')?.addEventListener('click', () => {
@@ -2724,15 +2903,15 @@ export class Ark8OsIdePanel {
     // Build Row 2 operands contextually based on selected opcode!
     let operandsHtml = '';
     if (!opDef) {
-      operandsHtml = `<span class="ark8-comp-hint">▲ 上の16命令（右へスクロールで POP〜IRET）をタップして引数を設定</span>`;
+      operandsHtml = `<span class="ark8-comp-hint">上の16命令（右へスクロールで POP〜IRET）をタップして引数を設定</span>`;
     } else if (!opDef.usesRd && !opDef.usesRs && !opDef.usesImm) {
       const noArgText =
         curOp === 'HALT'
-          ? '✔ HALT — 引数なし（特権：カーネルで安全停止／ユーザー実行は違反トラップ）'
+          ? 'HALT — 引数なし（特権：カーネルで安全停止／ユーザー実行は違反トラップ）'
           : curOp === 'RET'
-            ? '✔ RET — 引数なし（スタックから戻り番地を取り出し PC へ復帰）'
-            : '✔ IRET — 引数なし（特権：K←0へ降格し EPC 番地へ復帰）';
-      operandsHtml = `<span class="ark8-comp-hint ok">${noArgText}</span>`;
+            ? 'RET — 引数なし（スタックから戻り番地を取り出し PC へ復帰）'
+            : 'IRET — 引数なし（特権：K←0へ降格し EPC 番地へ復帰）';
+      operandsHtml = `<span class="ark8-comp-hint ok">${svgIcon('check', 'xs')} ${noArgText}</span>`;
     } else {
       const parts = [];
       if (opDef.usesRd) {
@@ -2836,7 +3015,7 @@ export class Ark8OsIdePanel {
         <div class="asm-comp-row asm-comp-ops ark8-comp-ops">
           <span class="asm-comp-addr-badge">${this.selectedAddr}番</span>
           ${opButtons}
-          <button type="button" class="asm-comp-util" data-asm-act="clear" title="この行を消す">⌫</button>
+          <button type="button" class="asm-comp-util" data-asm-act="clear" title="この行を消す" aria-label="この行を消す">${svgIcon('x', 'xs')}</button>
           <button type="button" class="asm-comp-util next-line" data-asm-act="next" title="次の編集行へ移動">次行↓</button>
         </div>
         <div class="asm-comp-row asm-comp-vals ark8-comp-vals">

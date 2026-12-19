@@ -3,9 +3,9 @@
  */
 
 import { CHARACTERS } from '../data/characters.js';
-import { PROLOGUE_STEPS } from '../data/prologue.js?v=51';
-import { STAGES } from '../data/stages.js?v=51';
-import { collectTermIdsFromTexts } from '../data/glossary.js?v=51';
+import { PROLOGUE_STEPS } from '../data/prologue.js?v=52';
+import { STAGES } from '../data/stages.js?v=52';
+import { collectTermIdsFromTexts } from '../data/glossary.js?v=52';
 import {
   isChapter1Cleared,
   isChapter2Unlocked,
@@ -18,15 +18,16 @@ import {
   isChapter5Cleared,
   isChapter6Unlocked,
   isChapter6Cleared,
-} from '../state/storage.js?v=51';
-import { sound } from '../audio/sound.js?v=51';
+} from '../state/storage.js?v=52';
+import { sound } from '../audio/sound.js?v=52';
 import {
   mountRichText,
   updateRichTextProgress,
   bindGlossaryDelegation,
   glossaryPopover,
-} from './glossaryPopover.js?v=51';
-import { EndingSceneCanvas } from './endingCanvas.js?v=51';
+} from './glossaryPopover.js?v=52';
+import { EndingSceneCanvas } from './endingCanvas.js?v=52';
+import { svgIcon } from './icons.js?v=52';
 
 export class PrologueOverlay {
   constructor(
@@ -103,7 +104,7 @@ export class PrologueOverlay {
     this.progressFill = rootEl.querySelector('#pro-progress-fill');
 
     this.activeSteps = PROLOGUE_STEPS;
-    this.activeEndLabel = 'ミッション開始 ▶';
+    this.activeEndLabel = 'ミッション開始 ▸';
     this.activeOnComplete = null;
     this.activeInPrologue = true;
     this.stepIdx = 0;
@@ -272,7 +273,7 @@ export class PrologueOverlay {
     if (hasProgress) {
       this.btnStartNew.classList.add('hidden');
       this.btnContinue.classList.remove('hidden');
-      this.btnContinue.textContent = `▶ つづきから（STAGE ${curStage.code}）`;
+      this.btnContinue.innerHTML = `${svgIcon('play', 'xs')} <span>つづきから（STAGE ${curStage.code}）</span>`;
       this.titleProgressMeta.textContent =
         provisionedCount > 0
           ? `自作クリア: ${clearedCount} / ${STAGES.length} · チップ: 自作 ${forgedCount}種 / 支給品 ${provisionedCount}種`
@@ -295,7 +296,7 @@ export class PrologueOverlay {
         btn: this.btnChapter2,
         open: isChapter2Unlocked(save),
         chapter: 2,
-        icon: '☀',
+        icon: 'sun',
         name: '第二章：青空への帰還',
         firstCode: '18',
       },
@@ -303,7 +304,7 @@ export class PrologueOverlay {
         btn: this.btnChapter3,
         open: isChapter3Unlocked(save),
         chapter: 3,
-        icon: '📡',
+        icon: 'radio',
         name: '第三章：記憶の大地',
         firstCode: '27',
       },
@@ -311,7 +312,7 @@ export class PrologueOverlay {
         btn: this.btnChapter4,
         open: isChapter4Unlocked(save),
         chapter: 4,
-        icon: '🖥️',
+        icon: 'monitor',
         name: '第四章：OS対応PCハード',
         firstCode: '43',
       },
@@ -319,7 +320,7 @@ export class PrologueOverlay {
         btn: this.btnChapter5,
         open: isChapter5Unlocked(save),
         chapter: 5,
-        icon: '⚡',
+        icon: 'bolt',
         name: '第五章：OSカーネル中核',
         firstCode: '55',
       },
@@ -327,7 +328,7 @@ export class PrologueOverlay {
         btn: this.btnChapter6,
         open: isChapter6Unlocked(save),
         chapter: 6,
-        icon: '🐚',
+        icon: 'shell',
         name: '第六章：UNIX / ARK-OS',
         firstCode: '63',
       },
@@ -345,7 +346,7 @@ export class PrologueOverlay {
         const anyCleared = chStages.some((s) => clearedSet.has(s.id));
         const nextSt = chStages.find((s) => !clearedSet.has(s.id)) || chStages[chStages.length - 1];
         const codeStr = anyCleared && nextSt ? nextSt.code : spec.firstCode;
-        spec.btn.textContent = `${spec.icon} ${spec.name}（${codeStr}〜）`;
+        spec.btn.innerHTML = `${svgIcon(spec.icon, 'xs')} <span>${spec.name}（${codeStr}〜）</span>`;
       }
     }
     this.chaptersWrap?.classList.toggle('hidden', !anyChapterBtnVisible);
@@ -353,13 +354,13 @@ export class PrologueOverlay {
 
   startStory() {
     this.playSequence(PROLOGUE_STEPS, {
-      endBtnLabel: 'ミッション開始 ▶',
+      endBtnLabel: 'ミッション開始 ▸',
       onComplete: this.onFinish,
       inPrologue: true,
     });
   }
 
-  playEnding(steps, { endBtnLabel = '達成レコードへ ▶', onComplete = null } = {}) {
+  playEnding(steps, { endBtnLabel = '達成レコードへ ▸', onComplete = null } = {}) {
     this.playSequence(steps, {
       endBtnLabel,
       onComplete,
@@ -367,7 +368,7 @@ export class PrologueOverlay {
     });
   }
 
-  playSequence(steps, { endBtnLabel = '次へ ▶', onComplete = null, inPrologue = false } = {}) {
+  playSequence(steps, { endBtnLabel = '次へ ▸', onComplete = null, inPrologue = false } = {}) {
     this._stopTimer();
     this.endingCanvas.stop();
     this.activeSteps = Array.isArray(steps) && steps.length > 0 ? steps : PROLOGUE_STEPS;
@@ -502,7 +503,7 @@ export class PrologueOverlay {
       if (this.termHintEl) this.termHintEl.classList.toggle('hidden', !mounted.hasTerms);
       this.typing = false;
       this.btnNext.textContent =
-        this.stepIdx >= steps.length - 1 ? this.activeEndLabel : '次へ ▶';
+        this.stepIdx >= steps.length - 1 ? this.activeEndLabel : '次へ ▸';
       afterText();
     } else {
       this._typeText(step.text, step.speaker, afterText);
@@ -538,7 +539,7 @@ export class PrologueOverlay {
     if (this.termHintEl) this.termHintEl.classList.toggle('hidden', !mounted.hasTerms);
     const steps = this.activeSteps || PROLOGUE_STEPS;
     this.btnNext.textContent =
-      this.stepIdx >= steps.length - 1 ? this.activeEndLabel : '次へ ▶';
+      this.stepIdx >= steps.length - 1 ? this.activeEndLabel : '次へ ▸';
     this._onTypeDone = onDone;
 
     const pitch =

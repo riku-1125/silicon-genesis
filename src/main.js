@@ -2,7 +2,7 @@
  * SILICON GENESIS — Main Application Orchestrator
  */
 
-import { STAGES, ACTS, getStageById } from './data/stages.js?v=51';
+import { STAGES, ACTS, getStageById } from './data/stages.js?v=52';
 import {
   buildChapter1EndingSteps,
   buildChapter2EndingSteps,
@@ -10,7 +10,7 @@ import {
   buildChapter4EndingSteps,
   buildChapter5EndingSteps,
   buildChapter6EndingSteps,
-} from './data/endings.js?v=51';
+} from './data/endings.js?v=52';
 import {
   PRIMITIVE_CHIPS,
   getChipDef,
@@ -31,8 +31,8 @@ import {
   provisionStandardChips,
   hasStarterBoard,
   buildStarterCircuit,
-} from './engine/blueprints.js?v=51';
-import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=51';
+} from './engine/blueprints.js?v=52';
+import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=52';
 import {
   loadSaveData,
   persistSaveData,
@@ -43,20 +43,33 @@ import {
   isChapter4Unlocked,
   isChapter5Unlocked,
   isChapter6Unlocked,
-} from './state/storage.js?v=51';
-import { sound } from './audio/sound.js?v=51';
-import { SceneCanvas } from './ui/sceneCanvas.js?v=51';
-import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=51';
-import { PhysicsLabCanvas } from './ui/physicsLab.js?v=51';
-import { AssemblyIdePanel } from './ui/assemblyIde.js?v=51';
-import { Ark8IdePanel } from './ui/ark8Ide.js?v=51';
-import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=51';
-import { DialogueController } from './ui/dialogue.js?v=51';
-import { ModalManager } from './ui/modals.js?v=51';
-import { PrologueOverlay } from './ui/prologue.js?v=51';
-import { glossaryPopover } from './ui/glossaryPopover.js?v=51';
-import { LiquidGlassMenu } from './ui/glassMenu.js?v=51';
-import { svgIcon } from './ui/icons.js?v=51';
+  upsertLabSlot,
+  deleteLabSlot,
+} from './state/storage.js?v=52';
+import {
+  SANDBOX_PIN_PROFILES,
+  CIRCUIT_LAB_PRESETS,
+  ARK4_LAB_PRESETS,
+  ARK8_LAB_PRESETS,
+  ARKOS_LAB_PRESETS,
+  buildSandboxStageConfig,
+} from './data/sandboxPresets.js?v=52';
+import { runArk8OsProgram, makeArk8OsInstruction } from './engine/osHwRunner.js?v=52';
+import { sound } from './audio/sound.js?v=52';
+import { SceneCanvas } from './ui/sceneCanvas.js?v=52';
+import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=52';
+import { PhysicsLabCanvas } from './ui/physicsLab.js?v=52';
+import { AssemblyIdePanel } from './ui/assemblyIde.js?v=52';
+import { Ark8IdePanel } from './ui/ark8Ide.js?v=52';
+import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=52';
+import { LabToolbar } from './ui/labBar.js?v=52';
+import { ArkshTerminal } from './ui/arkshTerminal.js?v=52';
+import { DialogueController } from './ui/dialogue.js?v=52';
+import { ModalManager } from './ui/modals.js?v=52';
+import { PrologueOverlay } from './ui/prologue.js?v=52';
+import { glossaryPopover } from './ui/glossaryPopover.js?v=52';
+import { LiquidGlassMenu } from './ui/glassMenu.js?v=52';
+import { svgIcon } from './ui/icons.js?v=52';
 
 class SiliconGenesisApp {
   constructor() {
@@ -81,9 +94,14 @@ class SiliconGenesisApp {
     this._testRunToken = 0;
     this.lastEvalResult = null;
     this._pendingFinalClockResolve = null;
+    this._labAutoClkHz = 0;
+    this._labAutoClkTimer = null;
+    this._labArkosPresetId = 'hello_crt';
+    this._labArkshMounted = false;
     this.selection = { nodeId: null, wireId: null, pendingPin: null, armedChipType: null };
 
     this._cacheDom();
+    this._initLabHosts();
     this.sceneCanvas = new SceneCanvas(this.dom.sceneCanvas);
     this.dialogue = new DialogueController(this.dom.dialogueBox, this.dom.storyTheater);
     this.modals = new ModalManager(this.dom.modalBackdrop);
@@ -116,37 +134,37 @@ class SiliconGenesisApp {
       },
       onReplayEnding1: () => {
         this._playChapterEnding(1, {
-          endBtnLabel: 'タイトルへ戻る ▶',
+          endBtnLabel: 'タイトルへ戻る ▸',
           onComplete: () => this.prologue.showTitle(this.save),
         });
       },
       onReplayEnding2: () => {
         this._playChapterEnding(2, {
-          endBtnLabel: 'タイトルへ戻る ▶',
+          endBtnLabel: 'タイトルへ戻る ▸',
           onComplete: () => this.prologue.showTitle(this.save),
         });
       },
       onReplayEnding3: () => {
         this._playChapterEnding(3, {
-          endBtnLabel: 'タイトルへ戻る ▶',
+          endBtnLabel: 'タイトルへ戻る ▸',
           onComplete: () => this.prologue.showTitle(this.save),
         });
       },
       onReplayEnding4: () => {
         this._playChapterEnding(4, {
-          endBtnLabel: 'タイトルへ戻る ▶',
+          endBtnLabel: 'タイトルへ戻る ▸',
           onComplete: () => this.prologue.showTitle(this.save),
         });
       },
       onReplayEnding5: () => {
         this._playChapterEnding(5, {
-          endBtnLabel: 'タイトルへ戻る ▶',
+          endBtnLabel: 'タイトルへ戻る ▸',
           onComplete: () => this.prologue.showTitle(this.save),
         });
       },
       onReplayEnding6: () => {
         this._playChapterEnding(6, {
-          endBtnLabel: 'タイトルへ戻る ▶',
+          endBtnLabel: 'タイトルへ戻る ▸',
           onComplete: () => this.prologue.showTitle(this.save),
         });
       },
@@ -201,7 +219,7 @@ class SiliconGenesisApp {
     this.assemblyIde = new AssemblyIdePanel(this.dom.assemblyIde, this.dom.paletteScroll, {
       onSlotsChange: (slots) => {
         if (!this.stage) return;
-        this.save.physicsDrafts[this.stage.id] = slots;
+        this.save.physicsDrafts[this._getDraftKey(this.stage)] = slots;
         persistSaveData(this.save);
       },
       onSound: (kind) => {
@@ -247,7 +265,7 @@ class SiliconGenesisApp {
     this.ark8Ide = new Ark8IdePanel(this.dom.assemblyIde, this.dom.paletteScroll, {
       onSlotsChange: (slots) => {
         if (!this.stage) return;
-        this.save.physicsDrafts[this.stage.id] = slots;
+        this.save.physicsDrafts[this._getDraftKey(this.stage)] = slots;
         persistSaveData(this.save);
       },
       onSound: (kind) => {
@@ -287,7 +305,7 @@ class SiliconGenesisApp {
     this.ark8OsIde = new Ark8OsIdePanel(this.dom.assemblyIde, this.dom.paletteScroll, {
       onSlotsChange: (slots) => {
         if (!this.stage) return;
-        this.save.physicsDrafts[this.stage.id] = slots;
+        this.save.physicsDrafts[this._getDraftKey(this.stage)] = slots;
         persistSaveData(this.save);
       },
       onSound: (kind) => {
@@ -325,6 +343,26 @@ class SiliconGenesisApp {
       },
     });
 
+    this.labBar = new LabToolbar(this.dom.labBarHost, {
+      onSelectMode: (mode) => this._switchLabMode(mode),
+      onOpenPins: () => this._openLabPinConfig(),
+      onToggleAutoClk: () => this._cycleLabAutoClk(),
+      onOpenTruthTable: () => this._openLabTruthTable(),
+      onExportVerilog: () => this._exportLabVerilog(),
+      onOpenPresets: () => this._openLabPresets(),
+      onOpenSlots: () => this._openLabSlots(),
+      onToggleArksh: () => this._toggleArkshTerminal(),
+    });
+    this.arkshTerminal = new ArkshTerminal(this.dom.arkshTermHost, {
+      onExecHw: (kind, arg) => this._execLabArkshHw(kind, arg),
+      getTagStatus: () => {
+        const tag = this._getSavedDiskTag();
+        return tag ? `DISK[0x50]: "${tag}"` : 'DISK: log/sos';
+      },
+      onRunRealBinary: () => this._runArkshRealBinary(),
+      onClose: () => this._syncLabBar(),
+    });
+
     this._bindUiEvents();
     this._syncQuickAudioButtons();
     this._applySceneCollapse(this.save.sceneCollapsed);
@@ -354,6 +392,7 @@ class SiliconGenesisApp {
       btnTitleSettings: $('btn-title-settings'),
       btnToggleScene: $('btn-toggle-scene'),
       storySection: $('story-section'),
+      workbenchSection: document.querySelector('.workbench-section'),
       sceneCanvas: $('scene-canvas'),
       dialogueBox: $('dialogue-box'),
       storyTheater: $('story-theater'),
@@ -393,52 +432,59 @@ class SiliconGenesisApp {
       this.modals.openMap(this.save, this.stage.id, {
         onSelectStage: (sid) => this.loadStage(sid, { autoIntro: true }),
         onGoHome: () => {
+          this._stopLabAutoClk();
+          this.arkshTerminal?.close();
           this._saveDraft();
           this.dialogue.close();
           sound.playSwitch(false);
           this.prologue.showTitle(this.save);
         },
         onReplayPrologue: () => {
+          this._stopLabAutoClk();
+          this.arkshTerminal?.close();
           sound.playPowerUp();
           this.prologue.startStory();
         },
         onReplayEnding1: () => {
           this._playChapterEnding(1, {
-            endBtnLabel: '作業台へ戻る ▶',
+            endBtnLabel: '作業台へ戻る ▸',
             onComplete: () => sound.setBgmTrack(this._getStageWorkBgm(this.stage)),
           });
         },
         onReplayEnding2: () => {
           this._playChapterEnding(2, {
-            endBtnLabel: '作業台へ戻る ▶',
+            endBtnLabel: '作業台へ戻る ▸',
             onComplete: () => sound.setBgmTrack(this._getStageWorkBgm(this.stage)),
           });
         },
         onReplayEnding3: () => {
           this._playChapterEnding(3, {
-            endBtnLabel: '作業台へ戻る ▶',
+            endBtnLabel: '作業台へ戻る ▸',
             onComplete: () => sound.setBgmTrack(this._getStageWorkBgm(this.stage)),
           });
         },
         onReplayEnding4: () => {
           this._playChapterEnding(4, {
-            endBtnLabel: '作業台へ戻る ▶',
+            endBtnLabel: '作業台へ戻る ▸',
             onComplete: () => sound.setBgmTrack(this._getStageWorkBgm(this.stage)),
           });
         },
         onReplayEnding5: () => {
           this._playChapterEnding(5, {
-            endBtnLabel: '作業台へ戻る ▶',
+            endBtnLabel: '作業台へ戻る ▸',
             onComplete: () => sound.setBgmTrack(this._getStageWorkBgm(this.stage)),
           });
         },
         onReplayEnding6: () => {
           this._playChapterEnding(6, {
-            endBtnLabel: '作業台へ戻る ▶',
+            endBtnLabel: '作業台へ戻る ▸',
             onComplete: () => sound.setBgmTrack(this._getStageWorkBgm(this.stage)),
           });
         },
         onResetSave: () => {
+          this._stopLabAutoClk();
+          this.arkshTerminal?.close();
+          this._labArkshMounted = false;
           this.save = resetSaveData();
           this.loadStage('stage_00a', { autoIntro: false });
           this.prologue.showTitle(this.save);
@@ -501,17 +547,24 @@ class SiliconGenesisApp {
         onReturnTitle: fromTitle
           ? null
           : () => {
+              this._stopLabAutoClk();
+              this.arkshTerminal?.close();
               this._saveDraft();
               this.dialogue.close();
               sound.playSwitch(false);
               this.prologue.showTitle(this.save);
             },
         onReplayPrologue: () => {
+          this._stopLabAutoClk();
+          this.arkshTerminal?.close();
           this.dialogue.close();
           sound.playPowerUp();
           this.prologue.startStory();
         },
         onResetSave: () => {
+          this._stopLabAutoClk();
+          this.arkshTerminal?.close();
+          this._labArkshMounted = false;
           this.dialogue.close();
           this.save = resetSaveData();
           sound.setEnabled(this.save.soundEnabled);
@@ -555,6 +608,8 @@ class SiliconGenesisApp {
           iconSvg: svgIcon('home'),
           label: 'タイトル画面へ戻る',
           onSelect: () => {
+            this._stopLabAutoClk();
+            this.arkshTerminal?.close();
             this._saveDraft();
             this.dialogue.close();
             sound.playSwitch(false);
@@ -568,6 +623,8 @@ class SiliconGenesisApp {
         iconSvg: svgIcon('film'),
         label: 'プロローグを観る',
         onSelect: () => {
+          this._stopLabAutoClk();
+          this.arkshTerminal?.close();
           this.dialogue.close();
           sound.playPowerUp();
           this.prologue.startStory();
@@ -676,13 +733,16 @@ class SiliconGenesisApp {
           onSelect: () => {
             sound.playSwitch(false);
             this.modals.openConfirm({
-              title: '⚠ セーブデータの完全初期化',
+              title: 'セーブデータの完全初期化',
               message: 'セーブデータと自作チップをすべて消去して、最初から（プロローグから）やり直しますか？',
               subMessage: 'この操作は取り消せません。',
-              confirmLabel: '🗑 消去して最初から',
+              confirmLabel: '消去して最初から',
               cancelLabel: 'キャンセル',
               danger: true,
               onConfirm: () => {
+                this._stopLabAutoClk();
+                this.arkshTerminal?.close();
+                this._labArkshMounted = false;
                 this.dialogue.close();
                 this.save = resetSaveData();
                 sound.setEnabled(this.save.soundEnabled);
@@ -725,10 +785,10 @@ class SiliconGenesisApp {
         stageBadge: this.stage.isSandbox ? 'FREE LAB' : `${act.roman} · STAGE ${this.stage.code}`,
         endLabel:
           this._isAsmStage(this.stage)
-            ? 'プログラムを組む ▶'
+            ? 'プログラムを組む ▸'
             : this.stage.mode === 'physics'
-              ? '実験台へ ▶'
-              : '回路を組む ▶',
+              ? '実験台へ ▸'
+              : '回路を組む ▸',
         onComplete: () => {
           sound.setBgmTrack(this._getStageWorkBgm(this.stage));
         },
@@ -820,7 +880,7 @@ class SiliconGenesisApp {
         return;
       }
       if (this.stage.isSandbox) {
-        this.pulseClock();
+        this._handleSandboxRunBtn();
         return;
       }
       if (this.isRunningTest) return;
@@ -933,6 +993,9 @@ class SiliconGenesisApp {
     window.addEventListener('resize', scheduleRefit);
     window.addEventListener('orientationchange', scheduleRefit);
     window.visualViewport?.addEventListener('resize', scheduleRefit);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this._stopLabAutoClk();
+    });
   }
 
   _isAsmStage(stage = this.stage) {
@@ -1043,10 +1106,20 @@ class SiliconGenesisApp {
   loadStage(stageId, { autoIntro = false } = {}) {
     this._testRunToken++;
     this._pendingFinalClockResolve = null;
+    this._stopLabAutoClk();
     this.isRunningTest = false;
     this.lastEvalResult = null;
-    this.stage = getStageById(stageId);
-    this.save.currentStageId = this.stage.id;
+    const isSandboxTarget = stageId === 'sandbox';
+    if (isSandboxTarget) {
+      const mode = this._getLabMode();
+      this.stage = this._buildCurrentSandboxStage(mode);
+      this.save.currentStageId = 'sandbox';
+    } else {
+      this.stage = getStageById(stageId);
+      this.save.currentStageId = this.stage.id;
+      this.labBar?.hide();
+      this.arkshTerminal?.close();
+    }
     this.hintLevel = 1;
     this.pinGuideActive = false;
     this._lastGuidePulseChip = null;
@@ -1055,12 +1128,15 @@ class SiliconGenesisApp {
 
     // Restore saved draft, stage initialCircuit (e.g. Stage 11 direct-wire demo), or start clean
     const savedDraft = this.save.drafts[this.stage.id];
+    const pinsMatch = (a, b) =>
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((p, idx) => p === b[idx]);
     if (
       savedDraft &&
-      Array.isArray(savedDraft.inputs) &&
-      savedDraft.inputs.length === this.stage.inputs.length &&
-      Array.isArray(savedDraft.outputs) &&
-      savedDraft.outputs.length === this.stage.outputs.length
+      pinsMatch(savedDraft.inputs, this.stage.inputs) &&
+      pinsMatch(savedDraft.outputs, this.stage.outputs)
     ) {
       this.circuit = cloneCircuit(savedDraft);
       this.circuit.busMode = Boolean(this.stage.busMode);
@@ -1107,10 +1183,10 @@ class SiliconGenesisApp {
         stageBadge: this.stage.isSandbox ? 'FREE LAB' : `${act.roman} · STAGE ${this.stage.code}`,
         endLabel:
           this._isAsmStage(this.stage)
-            ? 'プログラムを組む ▶'
+            ? 'プログラムを組む ▸'
             : this.stage.mode === 'physics'
-              ? '実験台へ ▶'
-              : '回路を組む ▶',
+              ? '実験台へ ▸'
+              : '回路を組む ▸',
         onComplete: () => {
           if (this.dom.prologueOverlay.classList.contains('hidden')) {
             sound.setBgmTrack(this._getStageWorkBgm(this.stage));
@@ -1140,11 +1216,21 @@ class SiliconGenesisApp {
     this.selection = { nodeId: null, wireId: null, pendingPin: null, armedChipType: null };
     this._renderSelectionToolbar();
 
+    if (isSandboxTarget) {
+      const unlocks = this._getLabUnlocks();
+      const labMode = this._getLabMode();
+      this.labBar?.show();
+      if (labMode !== 'arkos' || !unlocks.arksh) {
+        this.arkshTerminal?.close();
+      }
+      this._syncLabBar();
+    }
+
     if (isAssembly) {
       this.simulator = null;
       this._getActiveIde(this.stage).setStage(
         this.stage,
-        this.save.physicsDrafts?.[this.stage.id] || null,
+        this.save.physicsDrafts?.[this._getDraftKey(this.stage)] || null,
         this.save.customChips
       );
     } else if (isPhysicsCanvas) {
@@ -1152,7 +1238,7 @@ class SiliconGenesisApp {
       this.simulator = null;
       this.physicsLab.setStage(
         this.stage,
-        this.save.physicsDrafts?.[this.stage.id] || null,
+        this.save.physicsDrafts?.[this._getDraftKey(this.stage)] || null,
         this.save.customChips
       );
       requestAnimationFrame(() => this.physicsLab.fitToView());
@@ -1183,8 +1269,10 @@ class SiliconGenesisApp {
   }
 
   _getDefaultRunBtnLabel() {
-    if (this.stage?.isSandbox) return 'CLK脈動';
-    if (this.stage?.chapter === 6) return 'ARK-OS UNIX実機テスト';
+    if (this.stage?.isSandbox) {
+      return this._getLabMode() === 'circuit' ? 'CLK脈動' : '自由実行';
+    }
+    if (this.stage?.chapter === 6) return 'UNIX実機テスト';
     if (this.stage?.chapter === 5) return 'カーネル実機テスト';
     if (this.stage?.chapter === 4) return 'OS実機テスト実行';
     if (this.stage?.chapter === 3) return '実機テスト実行';
@@ -1194,7 +1282,9 @@ class SiliconGenesisApp {
 
   _setRunBtnContent(customText = null, customIcon = null) {
     const label = customText || this._getDefaultRunBtnLabel();
-    const iconName = customIcon || (this.stage?.isSandbox ? 'zap' : 'play');
+    const iconName =
+      customIcon ||
+      (this.stage?.isSandbox && this._getLabMode() === 'circuit' ? 'zap' : 'play');
     this.dom.btnRunTest.innerHTML = `${svgIcon(iconName, 'sm')}<span>${label}</span>`;
   }
 
@@ -1224,7 +1314,7 @@ class SiliconGenesisApp {
     const next = this._getNextStage();
     this.dom.btnNextStageQuick.classList.toggle('hidden', !isCleared);
     if (isCleared) {
-      this.dom.btnNextStageQuick.textContent = next ? `次へ (${next.code}) ▶` : '自由実験室 ▶';
+      this.dom.btnNextStageQuick.textContent = next ? `次へ (${next.code}) ▸` : '自由実験室 ▸';
     }
   }
 
@@ -1390,6 +1480,7 @@ class SiliconGenesisApp {
     if (this.undoStack.length === 0) return;
     this.redoStack.push(cloneCircuit(this.circuit));
     this.circuit = this.undoStack.pop();
+    this._syncSandboxStagePinsFromCircuit();
     sound.playDelete();
     this.workbench.clearSelection();
     this._afterCircuitEdit();
@@ -1399,6 +1490,7 @@ class SiliconGenesisApp {
     if (this.redoStack.length === 0) return;
     this.undoStack.push(cloneCircuit(this.circuit));
     this.circuit = this.redoStack.pop();
+    this._syncSandboxStagePinsFromCircuit();
     sound.playChipPlace();
     this.workbench.clearSelection();
     this._afterCircuitEdit();
@@ -1538,7 +1630,7 @@ class SiliconGenesisApp {
           : null;
         this.modals.openChipInspector(node.type, this.save.customChips, {
           liveInputs: liveNodeInputs,
-          backLabel: '◀ 調査中の盤面へ戻る',
+          backLabel: '◂ 調査中の盤面へ戻る',
         });
       });
       bar.querySelector('#sel-del').addEventListener('click', () => this.deleteSelectedNode());
@@ -1604,7 +1696,7 @@ class SiliconGenesisApp {
           this._setPinGuideActive(Boolean(enable));
           if (enable) {
             this.modals.close();
-            this.showToast('🧭 盤面ピンガイドをONにしました（光る手順どおりに組めます）');
+            this.showToast('盤面ピンガイドをONにしました（光る手順どおりに組めます）');
           } else {
             this.showToast('盤面ピンガイドをOFFにしました');
           }
@@ -1676,8 +1768,10 @@ class SiliconGenesisApp {
       if (this.dom.pinGuideProgress) {
         const done = step.doneWires ?? 0;
         const total = step.totalWires ?? 0;
-        this.dom.pinGuideProgress.textContent =
-          step.kind === 'complete' ? `✔ ${done}/${total}` : `🧭 ${done}/${total}`;
+        this.dom.pinGuideProgress.innerHTML =
+          step.kind === 'complete'
+            ? `${svgIcon('check', 'xs')} <span>${done}/${total}</span>`
+            : `${svgIcon('compass', 'xs')} <span>${done}/${total}</span>`;
       }
       if (this.dom.pinGuideText) {
         this.dom.pinGuideText.textContent = step.messageJa || '';
@@ -1728,12 +1822,13 @@ class SiliconGenesisApp {
     sound.playChipPlace();
     this.showToast(
       startPinGuide
-        ? '🛠 スターター基板をセット＋🧭 ピンガイドを開始しました！（↶ 戻すで元に戻せます）'
-        : '🛠 スターター基板（既習土台）を盤面にセットしました！（↶ 戻すで元に戻せます）'
+        ? 'スターター基板をセット＋ピンガイドを開始しました！（↶ 戻すで元に戻せます）'
+        : 'スターター基板（既習土台）を盤面にセットしました！（↶ 戻すで元に戻せます）'
     );
   }
 
   _saveDraft() {
+    if (!this.stage || this._isAsmStage(this.stage) || !this.circuit) return;
     this.save.drafts[this.stage.id] = cloneCircuit(this.circuit);
     persistSaveData(this.save);
   }
@@ -1930,7 +2025,7 @@ class SiliconGenesisApp {
       if (isAsm) activeIde.setAwaitingFinalClock(true);
       else this.physicsLab.setAwaitingFinalClock(true);
       this.dom.testProgressLabel.textContent =
-        `⚡ カウント0達成・${finalAddr}番地到達！ 最終開門クロックを入力せよ！`;
+        `カウント0達成・${finalAddr}番地到達！ 最終開門クロックを入力せよ！`;
       this.dom.btnRunTest.disabled = false;
       this.dom.btnRunTest.classList.add('final-clock-ready');
       this._setRunBtnContent('最終開門CLK送出 (1111)！', 'zap');
@@ -1944,7 +2039,7 @@ class SiliconGenesisApp {
       else this.physicsLab.setAwaitingFinalClock(false);
       this.dom.btnRunTest.disabled = true;
       this.dom.btnRunTest.classList.remove('final-clock-ready');
-      this.dom.testProgressLabel.textContent = `⚡ 最終開門クロック実行: ${finalStep.label}`;
+      this.dom.testProgressLabel.textContent = `最終開門クロック実行: ${finalStep.label}`;
       showStep(finalStep.input[0]);
       sound.playClockPulse();
       sound.playTestStep(finalIdx, true);
@@ -2080,7 +2175,7 @@ class SiliconGenesisApp {
                     ? 'ark8_os'
                     : 'auto',
                 onBack: () => openCeremony(),
-                backLabel: '◀ クリア画面へ戻る',
+                backLabel: '◂ クリア画面へ戻る',
               })
           : null,
         onReplayEnding:
@@ -2099,7 +2194,7 @@ class SiliconGenesisApp {
                             ? 2
                             : 1,
                   {
-                    endBtnLabel: '達成レコードへ戻る ▶',
+                    endBtnLabel: '達成レコードへ戻る ▸',
                     onComplete: () => openCeremony(),
                   }
                 )
@@ -2110,7 +2205,7 @@ class SiliconGenesisApp {
         onOpenCodex: () => {
           this._openCodexModal({
             highlightIds: this.stage.codexUnlock || [],
-            nextStageLabel: nextStage ? `次のミッションへ進む (${nextStage.code}) ▶` : '自由実験室（FREE LAB）へ ▶',
+            nextStageLabel: nextStage ? `次のミッションへ進む (${nextStage.code}) ▸` : '自由実験室（FREE LAB）へ ▸',
             onNextStage: () => {
               this.loadStage(nextStage?.id || 'sandbox', { autoIntro: true });
             },
@@ -2124,54 +2219,54 @@ class SiliconGenesisApp {
     };
 
     if (isCh1Finale) {
-      this.dialogue.showGoal(`✔ 第一章完結：${this.stage.revealedTitle}`, 'hako');
+      this.dialogue.showGoal(`✓ 第一章完結：${this.stage.revealedTitle}`, 'hako');
       this._playChapterEnding(1, {
-        endBtnLabel: '第一章・達成レコードへ ▶',
+        endBtnLabel: '第一章・達成レコードへ ▸',
         metrics,
         onComplete: openCeremony,
       });
     } else if (isCh2Finale) {
-      this.dialogue.showGoal(`☀ 第二章完結：${this.stage.revealedTitle}`, 'hako');
+      this.dialogue.showGoal(`第二章完結：${this.stage.revealedTitle}`, 'hako');
       this._playChapterEnding(2, {
-        endBtnLabel: '第二章・達成認定証へ ▶',
+        endBtnLabel: '第二章・達成認定証へ ▸',
         metrics,
         onComplete: openCeremony,
       });
     } else if (isCh3Finale) {
-      this.dialogue.showGoal(`📡 第三章完結：${this.stage.revealedTitle}`, 'hako');
+      this.dialogue.showGoal(`第三章完結：${this.stage.revealedTitle}`, 'hako');
       this._playChapterEnding(3, {
-        endBtnLabel: '第三章・達成認定証へ ▶',
+        endBtnLabel: '第三章・達成認定証へ ▸',
         metrics,
         onComplete: openCeremony,
       });
     } else if (isCh4Finale) {
-      this.dialogue.showGoal(`🖥️ 第四章完結：${this.stage.revealedTitle}`, 'hako');
+      this.dialogue.showGoal(`第四章完結：${this.stage.revealedTitle}`, 'hako');
       this._playChapterEnding(4, {
-        endBtnLabel: '第四章・達成認定証へ ▶',
+        endBtnLabel: '第四章・達成認定証へ ▸',
         metrics,
         onComplete: openCeremony,
       });
     } else if (isCh5Finale) {
-      this.dialogue.showGoal(`⚡ 第五章完結：${this.stage.revealedTitle}`, 'hako');
+      this.dialogue.showGoal(`第五章完結：${this.stage.revealedTitle}`, 'hako');
       this._playChapterEnding(5, {
-        endBtnLabel: '第五章・達成認定証へ ▶',
+        endBtnLabel: '第五章・達成認定証へ ▸',
         metrics,
         onComplete: openCeremony,
       });
     } else if (isCh6Finale) {
-      this.dialogue.showGoal(`🏆 全6章完結：${this.stage.revealedTitle}`, 'hako');
+      this.dialogue.showGoal(`全6章完結：${this.stage.revealedTitle}`, 'hako');
       this._playChapterEnding(6, {
-        endBtnLabel: '最終章・完全制覇認定証へ ▶',
+        endBtnLabel: '最終章・完全制覇認定証へ ▸',
         metrics,
         onComplete: openCeremony,
       });
     } else if (this.stage.outroDialogue && this.stage.outroDialogue.length > 0) {
       const act = ACTS.find((a) => a.id === this.stage.act) || ACTS[0];
       this.dialogue.playLines(this.stage.outroDialogue, {
-        fallbackGoal: `✔ クリア済：${this.stage.revealedTitle}`,
+        fallbackGoal: `✓ クリア済：${this.stage.revealedTitle}`,
         sceneKey: this.stage.scene,
-        stageBadge: `✔ CLEAR · ${act.roman} ${this.stage.code}`,
-        endLabel: this._isAsmStage(this.stage) ? '実行結果へ ▶' : 'チップ登録へ ▶',
+        stageBadge: `✓ CLEAR · ${act.roman} ${this.stage.code}`,
+        endLabel: this._isAsmStage(this.stage) ? '実行結果へ ▸' : 'チップ登録へ ▸',
         onComplete: openCeremony,
       });
     } else {
@@ -2186,7 +2281,7 @@ class SiliconGenesisApp {
       onExportSilicon: () => {
         this._openSiliconExportModal({
           onBack: () => this._openCodexModal(opts),
-          backLabel: '◀ 図鑑へ戻る',
+          backLabel: '◂ 図鑑へ戻る',
         });
       },
     });
@@ -2199,8 +2294,12 @@ class SiliconGenesisApp {
     romArch = 'auto',
     bankedRam = null,
     stageTitle = '',
+    customCircuit = null,
+    customCircuitName = 'FREE_LAB_CIRCUIT',
+    customInputs = null,
+    customOutputs = null,
     onBack = null,
-    backLabel = '◀ 戻る',
+    backLabel = '◂ 戻る',
   } = {}) {
     let exportChips = customChips ? { ...customChips } : { ...(this.save?.customChips || {}) };
     let finalRomCircuit = romCircuit;
@@ -2212,7 +2311,7 @@ class SiliconGenesisApp {
         : Boolean(this.stage?.asmProgramSpec?.bankedRam);
     let finalStageTitle = stageTitle;
 
-    if (this._isAsmStage(this.stage) && !finalRomRows) {
+    if (this._isAsmStage(this.stage) && !finalRomRows && !customCircuit) {
       const asmPayload = this._getActiveIde(this.stage)?.getExportPayload?.();
       if (asmPayload) {
         exportChips = asmPayload.customChips || exportChips;
@@ -2229,6 +2328,10 @@ class SiliconGenesisApp {
       romRows: finalRomRows,
       romArch: finalRomArch,
       bankedRam: finalBankedRam,
+      customCircuit,
+      customCircuitName,
+      customInputs,
+      customOutputs,
       stageTitle:
         finalStageTitle ||
         (this.stage ? `STAGE ${this.stage.code} ${this.stage.revealedTitle || this.stage.title}` : ''),
@@ -2343,7 +2446,7 @@ class SiliconGenesisApp {
     };
   }
 
-  _playChapterEnding(chapterNum, { endBtnLabel = '次へ ▶', metrics = null, onComplete = null } = {}) {
+  _playChapterEnding(chapterNum, { endBtnLabel = '次へ ▸', metrics = null, onComplete = null } = {}) {
     const stats = this._collectEndingStats(metrics);
     const steps =
       chapterNum === 6
@@ -2362,6 +2465,947 @@ class SiliconGenesisApp {
       endBtnLabel,
       onComplete,
     });
+  }
+
+  // ===========================================================================
+  // 4-MODE FREE LAB (`自由実験室`)
+  // ===========================================================================
+  _initLabHosts() {
+    const wbSection = this.dom.workbenchSection;
+    if (!wbSection) return;
+    let barHost = document.getElementById('lab-bar-host');
+    if (!barHost) {
+      barHost = document.createElement('div');
+      barHost.id = 'lab-bar-host';
+      barHost.className = 'lab-bar-host hidden';
+      wbSection.prepend(barHost);
+    }
+    let termHost = document.getElementById('arksh-term-host');
+    if (!termHost) {
+      termHost = document.createElement('div');
+      termHost.id = 'arksh-term-host';
+      termHost.className = 'arksh-term-host hidden';
+      wbSection.appendChild(termHost);
+    }
+    this.dom.labBarHost = barHost;
+    this.dom.arkshTermHost = termHost;
+  }
+
+  _ensureLabState() {
+    if (!this.save.labState || typeof this.save.labState !== 'object') {
+      this.save.labState = {
+        activeMode: 'circuit',
+        pinProfileId: 'basic',
+        customInputs: ['IN0', 'IN1', 'IN2', 'IN3', 'A', 'B', 'CLK'],
+        customOutputs: ['OUT0', 'OUT1', 'OUT2', 'OUT3', 'Q'],
+        arkshFs: null,
+      };
+    }
+    if (!Array.isArray(this.save.labSlots)) {
+      this.save.labSlots = [];
+    }
+    return this.save.labState;
+  }
+
+  _getLabUnlocks() {
+    return {
+      ark4: isChapter2Unlocked(this.save),
+      ark8: isChapter3Unlocked(this.save),
+      arkos: isChapter4Unlocked(this.save),
+      arksh: isChapter6Unlocked(this.save),
+    };
+  }
+
+  _getLabMode() {
+    const lab = this._ensureLabState();
+    const unlocks = this._getLabUnlocks();
+    const mode = lab.activeMode || 'circuit';
+    if (mode === 'ark4' && !unlocks.ark4) {
+      lab.activeMode = 'circuit';
+      return 'circuit';
+    }
+    if (mode === 'ark8' && !unlocks.ark8) {
+      lab.activeMode = 'circuit';
+      return 'circuit';
+    }
+    if (mode === 'arkos' && !unlocks.arkos) {
+      lab.activeMode = 'circuit';
+      return 'circuit';
+    }
+    return ['circuit', 'ark4', 'ark8', 'arkos'].includes(mode) ? mode : 'circuit';
+  }
+
+  _getDraftKey(stage = this.stage) {
+    if (stage?.isSandbox) return `sandbox_${this._getLabMode()}`;
+    return stage?.id || 'sandbox_circuit';
+  }
+
+  _buildCurrentSandboxStage(mode = this._getLabMode()) {
+    const lab = this._ensureLabState();
+    const unlocks = this._getLabUnlocks();
+    if (mode === 'arkos') {
+      const candidate = lab.arkosPreset || this._labArkosPresetId || 'hello_crt';
+      const meta = ARKOS_LAB_PRESETS.find((p) => p.id === candidate);
+      const safePreset =
+        meta && (!meta.minChapter || meta.minChapter < 6 || unlocks.arksh) ? meta.id : 'hello_crt';
+      this._labArkosPresetId = safePreset;
+      return buildSandboxStageConfig('arkos', { arkosPreset: safePreset });
+    }
+    if (mode === 'circuit') {
+      return buildSandboxStageConfig('circuit', {
+        pinProfileId: lab.pinProfileId || 'basic',
+        customInputs: lab.customInputs,
+        customOutputs: lab.customOutputs,
+      });
+    }
+    return buildSandboxStageConfig(mode);
+  }
+
+  _syncLabBar() {
+    if (!this.labBar || !this.stage?.isSandbox) return;
+    const lab = this._ensureLabState();
+    const mode = this._getLabMode();
+    const prof = SANDBOX_PIN_PROFILES[lab.pinProfileId] || SANDBOX_PIN_PROFILES.basic;
+    const pinLabel = prof.id === 'custom'
+      ? `カスタム (${(lab.customInputs || []).length}/${(lab.customOutputs || []).length})`
+      : prof.id === 'bus4'
+        ? '4bit束線'
+        : prof.id === 'bus8'
+          ? '8bit束線'
+          : '基本';
+    this.labBar.render({
+      mode,
+      unlocks: this._getLabUnlocks(),
+      autoClkHz: this._labAutoClkHz,
+      slotCount: (this.save.labSlots || []).length,
+      arkshOpen: Boolean(this.arkshTerminal?.isOpen?.()),
+      pinLabel,
+    });
+  }
+
+  _syncSandboxStagePinsFromCircuit() {
+    if (!this.stage?.isSandbox || this._getLabMode() !== 'circuit' || !this.circuit) return;
+    const ins = Array.isArray(this.circuit.inputs) ? this.circuit.inputs : this.stage.inputs;
+    const outs = Array.isArray(this.circuit.outputs) ? this.circuit.outputs : this.stage.outputs;
+    const hasBus =
+      Boolean(this.circuit.busMode) ||
+      ins.some((p) => /\[\d+:\d+\]$/.test(p)) ||
+      outs.some((p) => /\[\d+:\d+\]$/.test(p));
+    this.stage = {
+      ...this.stage,
+      inputs: [...ins],
+      outputs: [...outs],
+      busMode: hasBus,
+    };
+    this.circuit.busMode = hasBus;
+    this.inputBits = new Array(getTotalPinBits(ins)).fill(0);
+    this.dom.btnClockPulse.classList.toggle('hidden', !ins.includes('CLK'));
+    this.workbench.setContext({ stage: this.stage, inputBits: this.inputBits });
+  }
+
+  _switchLabMode(mode) {
+    const unlocks = this._getLabUnlocks();
+    if (mode === 'ark4' && !unlocks.ark4) {
+      sound.playSwitch(false);
+      this.showToast('第2章を解放するとARK-4モードが使えます');
+      return;
+    }
+    if (mode === 'ark8' && !unlocks.ark8) {
+      sound.playSwitch(false);
+      this.showToast('第3章を解放するとARK-8モードが使えます');
+      return;
+    }
+    if (mode === 'arkos' && !unlocks.arkos) {
+      sound.playSwitch(false);
+      this.showToast('第4章を解放するとOS・UNIXモードが使えます');
+      return;
+    }
+    this._stopLabAutoClk();
+    if (mode !== 'arkos' || !unlocks.arksh) {
+      this.arkshTerminal?.close();
+    }
+    if (this._getLabMode() === 'circuit' && this.circuit) {
+      this._saveDraft();
+    }
+    const lab = this._ensureLabState();
+    lab.activeMode = mode;
+    persistSaveData(this.save);
+    sound.playSwitch(true);
+    this.loadStage('sandbox', { autoIntro: false });
+    requestAnimationFrame(() => this._fitActiveCanvas());
+  }
+
+  _cycleLabAutoClk() {
+    if (!this.stage?.isSandbox || this._getLabMode() !== 'circuit') return;
+    if (!this.stage.inputs.includes('CLK')) {
+      this._stopLabAutoClk();
+      sound.playSwitch(false);
+      this.showToast('CLK端子がありません（ピン構成から追加できます）');
+      return;
+    }
+    const nextHz = this._labAutoClkHz === 0 ? 1 : this._labAutoClkHz === 1 ? 4 : 0;
+    this._stopLabAutoClk();
+    this._labAutoClkHz = nextHz;
+    if (nextHz > 0) {
+      sound.playSwitch(true);
+      this.pulseClock();
+      this._labAutoClkTimer = setInterval(() => {
+        if (!this.stage?.isSandbox || this._getLabMode() !== 'circuit' || document.hidden) {
+          this._stopLabAutoClk();
+          return;
+        }
+        if (!this.stage.inputs.includes('CLK')) {
+          this._stopLabAutoClk();
+          return;
+        }
+        this.pulseClock();
+      }, Math.round(1000 / nextHz));
+      this.showToast(`自動CLKを ${nextHz}Hz にしました`);
+    } else {
+      sound.playSwitch(false);
+      this.showToast('自動CLKをOFFにしました');
+    }
+    this._syncLabBar();
+  }
+
+  _stopLabAutoClk() {
+    if (this._labAutoClkTimer !== null) {
+      clearInterval(this._labAutoClkTimer);
+      this._labAutoClkTimer = null;
+    }
+    if (this._labAutoClkHz !== 0) {
+      this._labAutoClkHz = 0;
+      if (this.stage?.isSandbox) this._syncLabBar();
+    }
+  }
+
+  _handleSandboxRunBtn() {
+    const mode = this._getLabMode();
+    if (mode === 'circuit') {
+      if (this.stage.inputs.includes('CLK')) {
+        this.pulseClock();
+      } else {
+        this._evaluateLive();
+        this.showToast('CLK端子がありません（ピン構成から追加できます）');
+      }
+      return;
+    }
+    const ide = this._getActiveIde(this.stage);
+    const res = ide?.runFree?.();
+    if (res && !res.ok && res.error) {
+      sound.playTestStep(0, false);
+      this.showToast(`実行エラー: ${res.error}`);
+    } else if (res?.unstable) {
+      sound.playAlarm();
+      this.showToast('発振を検出しました（配線・ループを確認してください）');
+    } else {
+      sound.playClockPulse();
+      this.showToast(`自由実行完了（${res?.stepCount ?? 0}拍・合否判定なし）`);
+    }
+  }
+
+  _openLabPinConfig() {
+    const lab = this._ensureLabState();
+    sound.playSwitch(true);
+    this.modals.openLabPinConfigModal({
+      profileId: lab.pinProfileId || 'basic',
+      customInputs: lab.customInputs,
+      customOutputs: lab.customOutputs,
+      profiles: SANDBOX_PIN_PROFILES,
+      onApply: ({ profileId, customInputs, customOutputs }) => {
+        this._applyLabPinConfig({ profileId, customInputs, customOutputs });
+      },
+    });
+  }
+
+  _applyLabPinConfig({ profileId, customInputs, customOutputs }) {
+    const lab = this._ensureLabState();
+    this._pushUndo();
+    lab.pinProfileId = profileId || 'basic';
+    if (Array.isArray(customInputs) && customInputs.length > 0) {
+      lab.customInputs = [...customInputs];
+    }
+    if (Array.isArray(customOutputs) && customOutputs.length > 0) {
+      lab.customOutputs = [...customOutputs];
+    }
+    const nextStage = this._buildCurrentSandboxStage('circuit');
+    const samePins =
+      JSON.stringify(this.circuit?.inputs || []) === JSON.stringify(nextStage.inputs) &&
+      JSON.stringify(this.circuit?.outputs || []) === JSON.stringify(nextStage.outputs);
+    this.stage = nextStage;
+    if (!this.stage.inputs.includes('CLK')) {
+      this._stopLabAutoClk();
+    }
+    if (!samePins) {
+      this.circuit = createEmptyCircuit(this.stage.inputs, this.stage.outputs, {
+        busMode: Boolean(this.stage.busMode),
+      });
+    } else {
+      this.circuit.busMode = Boolean(this.stage.busMode);
+    }
+    this.inputBits = new Array(getTotalPinBits(this.stage.inputs)).fill(0);
+    this.dom.btnClockPulse.classList.toggle('hidden', !this.stage.inputs.includes('CLK'));
+    this.workbench.clearSelection();
+    this._saveDraft();
+    this._rebuildSimulator({ reset: true });
+    this.workbench.setContext({
+      stage: this.stage,
+      circuit: this.circuit,
+      customChips: this.save.customChips,
+      simulator: this.simulator,
+      inputBits: this.inputBits,
+      fit: true,
+    });
+    this._syncUndoBtn();
+    this._syncLabBar();
+    persistSaveData(this.save);
+    this.showToast(
+      samePins
+        ? '端子構成を維持しました'
+        : '端子構成を変更しました（↶ 戻すで前の回路へ戻れます）'
+    );
+  }
+
+  _isCircuitSequential(circuit) {
+    if (!circuit) return false;
+    if ((circuit.inputs || []).includes('CLK')) return true;
+    const seqRe = /(?:DFF|LATCH|REG_|PC_|SRAM|RAM|COUNTER|STACK|TMR_IRQ|IRQ_VEC|ARK4_|ARK8_)/i;
+    if ((circuit.nodes || []).some((n) => seqRe.test(String(n.type || '')))) return true;
+    // Detect combinational feedback loops via node-to-node DFS
+    const adj = new Map();
+    for (const w of circuit.wires || []) {
+      if (w.from?.kind === 'node' && w.to?.kind === 'node') {
+        if (!adj.has(w.from.nodeId)) adj.set(w.from.nodeId, []);
+        adj.get(w.from.nodeId).push(w.to.nodeId);
+      }
+    }
+    const state = new Map();
+    const hasCycle = (u) => {
+      const s = state.get(u) || 0;
+      if (s === 1) return true;
+      if (s === 2) return false;
+      state.set(u, 1);
+      for (const v of adj.get(u) || []) {
+        if (hasCycle(v)) return true;
+      }
+      state.set(u, 2);
+      return false;
+    };
+    for (const id of adj.keys()) {
+      if (hasCycle(id)) return true;
+    }
+    return false;
+  }
+
+  _formatLabPinCell(width, val) {
+    if (width <= 1) return val ? '1' : '0';
+    const mask = (1 << width) - 1;
+    const v = (Number(val) || 0) & mask;
+    return {
+      bin: v.toString(2).padStart(width, '0'),
+      hex: `0x${v.toString(16).toUpperCase().padStart(Math.ceil(width / 4), '0')}`,
+      dec: v,
+    };
+  }
+
+  _openLabTruthTable() {
+    if (!this.circuit) return;
+    sound.playSwitch(true);
+    const inputs = this.stage?.inputs || this.circuit.inputs || [];
+    const outputs = this.stage?.outputs || this.circuit.outputs || [];
+    const totalInBits = getTotalPinBits(inputs);
+    const isSeq = this._isCircuitSequential(this.circuit);
+    const canEnumerate = !isSeq && totalInBits > 0 && totalInBits <= 6;
+
+    if (canEnumerate) {
+      let sim = null;
+      try {
+        sim = compileCircuit(this.circuit, this.save.customChips);
+      } catch (err) {
+        this.showToast(`真理値表エラー: ${err.message}`);
+        return;
+      }
+      const inWidths = inputs.map((p) => getPinWidth(p));
+      const outWidths = outputs.map((p) => getPinWidth(p));
+      const totalRows = 1 << totalInBits;
+      const rows = [];
+      let unstableSeen = false;
+      for (let mask = 0; mask < totalRows; mask++) {
+        // Count mask left-to-right across pins so row order matches textbook truth tables
+        let shift = totalInBits;
+        const inVals = inWidths.map((w) => {
+          shift -= w;
+          return (mask >> shift) & ((1 << w) - 1);
+        });
+        const flatIn = packBusVector(inputs, inVals);
+        sim.reset();
+        sim.evaluate(flatIn);
+        if (sim.unstable) unstableSeen = true;
+        const outVals = unpackBusVector(outputs, sim.getOutputs());
+        rows.push({
+          inputs: inVals.map((v, i) => this._formatLabPinCell(inWidths[i], v)),
+          outputs: outVals.map((v, i) => this._formatLabPinCell(outWidths[i], v)),
+        });
+      }
+      this.modals.openLabTruthTableModal({
+        title: '真理値表（全パターン検証）',
+        inputs,
+        outputs,
+        rows,
+        isSequential: false,
+        summary: unstableSeen
+          ? `全${totalRows}パターンを評価しました（一部の行で発振を検出）`
+          : `全${totalRows}入力パターンをシミュレーションしました。`,
+      });
+      return;
+    }
+
+    const inWidths = inputs.map((p) => getPinWidth(p));
+    const outWidths = outputs.map((p) => getPinWidth(p));
+    const curInVals = unpackBusVector(inputs, this.inputBits || []);
+    const curOutVals = unpackBusVector(outputs, this.simulator ? this.simulator.getOutputs() : []);
+    this.modals.openLabTruthTableModal({
+      title: isSeq ? 'ライブ状態スナップショット（順序回路）' : 'ライブ入出力スナップショット',
+      inputs,
+      outputs,
+      rows: [
+        {
+          label: 'LIVE',
+          inputs: curInVals.map((v, i) => this._formatLabPinCell(inWidths[i], v)),
+          outputs: curOutVals.map((v, i) => this._formatLabPinCell(outWidths[i], v)),
+        },
+      ],
+      isSequential: true,
+      summary: isSeq
+        ? '順序回路（CLK/記憶/ループあり）のため、現在の入出力状態（bin / hex / dec）を表示しています。'
+        : `入力合計が${totalInBits}ビットのため、現在のバス入出力（bin / hex / dec）を表示しています。`,
+    });
+  }
+
+  _exportLabVerilog() {
+    sound.playSwitch(true);
+    const mode = this._getLabMode();
+    if (mode !== 'circuit') {
+      this._openSiliconExportModal();
+      return;
+    }
+    this._openSiliconExportModal({
+      customCircuit: cloneCircuit(this.circuit),
+      customCircuitName: 'FREE_LAB_CIRCUIT',
+      customInputs: [...(this.circuit?.inputs || [])],
+      customOutputs: [...(this.circuit?.outputs || [])],
+      romArch: 'custom',
+      stageTitle: '自由実験室 (FREE LAB)',
+    });
+  }
+
+  _openLabPresets() {
+    const mode = this._getLabMode();
+    const unlocks = this._getLabUnlocks();
+    sound.playSwitch(true);
+    let presets = [];
+    if (mode === 'circuit') {
+      presets = CIRCUIT_LAB_PRESETS.map((p) => {
+        const missing = (p.requiresChips || []).filter((id) => !this.save.customChips?.[id]);
+        return {
+          ...p,
+          locked: missing.length > 0,
+          lockReason: missing.length > 0 ? `未作成: ${missing.join(', ')}` : '',
+        };
+      });
+    } else if (mode === 'ark4') {
+      presets = ARK4_LAB_PRESETS.map((p) => ({ ...p }));
+    } else if (mode === 'ark8') {
+      presets = ARK8_LAB_PRESETS.map((p) => ({ ...p }));
+    } else if (mode === 'arkos') {
+      presets = ARKOS_LAB_PRESETS.map((p) => {
+        const locked = Boolean(p.minChapter >= 6 && !unlocks.arksh);
+        return {
+          ...p,
+          locked,
+          lockReason: locked ? '第6章解放で使用可能' : '',
+        };
+      });
+    }
+    this.modals.openLabPresetsModal({
+      mode,
+      presets,
+      onSelect: (preset) => this._applyLabPreset(mode, preset),
+    });
+  }
+
+  _applyLabPreset(mode, preset) {
+    if (!preset) return;
+    if (mode === 'circuit') {
+      const lab = this._ensureLabState();
+      this._pushUndo();
+      let built = null;
+      try {
+        built = preset.buildCircuit();
+      } catch (err) {
+        this.showToast(`プリセット生成エラー: ${err.message}`);
+        return;
+      }
+      lab.pinProfileId = preset.profileId || 'basic';
+      this.stage = this._buildCurrentSandboxStage('circuit');
+      this.circuit = cloneCircuit(built);
+      this.circuit.busMode = Boolean(this.stage.busMode);
+      this.inputBits = new Array(getTotalPinBits(this.stage.inputs)).fill(0);
+      if (!this.stage.inputs.includes('CLK')) this._stopLabAutoClk();
+      this.dom.btnClockPulse.classList.toggle('hidden', !this.stage.inputs.includes('CLK'));
+      this.workbench.clearSelection();
+      this._saveDraft();
+      this._rebuildSimulator({ reset: true });
+      this.workbench.setContext({
+        stage: this.stage,
+        circuit: this.circuit,
+        customChips: this.save.customChips,
+        simulator: this.simulator,
+        inputBits: this.inputBits,
+        fit: true,
+      });
+      this._syncUndoBtn();
+      this._syncLabBar();
+      persistSaveData(this.save);
+      this.showToast(`プリセット「${preset.name}」を読み込みました`);
+      return;
+    }
+    if (mode === 'ark4') {
+      this.assemblyIde.loadPreset({ ...(preset.slots || {}) });
+      this.showToast(`プリセット「${preset.name}」を読み込みました`);
+      return;
+    }
+    if (mode === 'ark8') {
+      const nextStage = buildSandboxStageConfig('ark8');
+      if (preset.initialRam && nextStage.asmProgramSpec) {
+        nextStage.asmProgramSpec = {
+          ...nextStage.asmProgramSpec,
+          initialRam: JSON.parse(JSON.stringify(preset.initialRam)),
+        };
+      }
+      this.stage = nextStage;
+      this.ark8Ide.loadPreset({ ...(preset.slots || {}) }, nextStage);
+      this.showToast(`プリセット「${preset.name}」を読み込みました`);
+      return;
+    }
+    if (mode === 'arkos') {
+      const lab = this._ensureLabState();
+      lab.arkosPreset = preset.id;
+      this._labArkosPresetId = preset.id;
+      this.stage = buildSandboxStageConfig('arkos', { arkosPreset: preset.id });
+      this.ark8OsIde.loadPreset({ ...(preset.slots || {}) }, this.stage);
+      persistSaveData(this.save);
+      this.showToast(`プリセット「${preset.name}」を読み込みました`);
+    }
+  }
+
+  _openLabSlots() {
+    const mode = this._getLabMode();
+    sound.playSwitch(true);
+    this.modals.openLabSlotsModal({
+      mode,
+      slots: this.save.labSlots || [],
+      currentName: '',
+      onSave: (name) => {
+        const id = `lab_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        let data = {};
+        let meta = '';
+        if (mode === 'circuit') {
+          const lab = this._ensureLabState();
+          data = {
+            pinProfileId: lab.pinProfileId || 'basic',
+            customInputs: [...(lab.customInputs || [])],
+            customOutputs: [...(lab.customOutputs || [])],
+            circuit: cloneCircuit(this.circuit),
+          };
+          meta = `${this.circuit?.nodes?.length || 0}部品 · ${this.circuit?.wires?.length || 0}配線`;
+        } else {
+          const slots = this._getActiveIde(this.stage)?.getDraftSlots?.() || {};
+          const lineCount = Object.values(slots).filter(Boolean).length;
+          data = {
+            slots,
+            arkosPreset: mode === 'arkos' ? this._labArkosPresetId : null,
+          };
+          meta = `${lineCount}行コード${mode === 'arkos' && this._labArkosPresetId ? ` · ${this._labArkosPresetId}` : ''}`;
+        }
+        upsertLabSlot(this.save, {
+          id,
+          name,
+          mode,
+          meta,
+          data,
+          updatedAt: Date.now(),
+        });
+        persistSaveData(this.save);
+        this._syncLabBar();
+        this.showToast(`実験「${name}」を保存しました`);
+        return this.save.labSlots;
+      },
+      onLoad: (slot) => this._loadLabSlot(slot),
+      onDuplicate: (slot) => {
+        const dupId = `lab_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        upsertLabSlot(this.save, {
+          ...slot,
+          id: dupId,
+          name: `${slot.name || '実験'} (複製)`,
+          updatedAt: Date.now(),
+        });
+        persistSaveData(this.save);
+        this._syncLabBar();
+        this.showToast(`「${slot.name}」を複製しました`);
+        return this.save.labSlots;
+      },
+      onDelete: (slotId) => {
+        deleteLabSlot(this.save, slotId);
+        persistSaveData(this.save);
+        this._syncLabBar();
+        this.showToast('スロットを削除しました');
+        return this.save.labSlots;
+      },
+    });
+  }
+
+  _loadLabSlot(slot) {
+    if (!slot || !slot.mode) return;
+    const unlocks = this._getLabUnlocks();
+    if (slot.mode === 'ark4' && !unlocks.ark4) {
+      sound.playSwitch(false);
+      this.showToast('第2章解放後に読み込めます');
+      return;
+    }
+    if (slot.mode === 'ark8' && !unlocks.ark8) {
+      sound.playSwitch(false);
+      this.showToast('第3章解放後に読み込めます');
+      return;
+    }
+    if (slot.mode === 'arkos' && !unlocks.arkos) {
+      sound.playSwitch(false);
+      this.showToast('第4章解放後に読み込めます');
+      return;
+    }
+    this._stopLabAutoClk();
+    const lab = this._ensureLabState();
+    lab.activeMode = slot.mode;
+    const d = slot.data || {};
+    if (slot.mode === 'circuit') {
+      lab.pinProfileId = d.pinProfileId || 'basic';
+      if (Array.isArray(d.customInputs) && d.customInputs.length > 0) {
+        lab.customInputs = [...d.customInputs];
+      }
+      if (Array.isArray(d.customOutputs) && d.customOutputs.length > 0) {
+        lab.customOutputs = [...d.customOutputs];
+      }
+      if (d.circuit) {
+        this.save.drafts.sandbox = cloneCircuit(d.circuit);
+      }
+      persistSaveData(this.save);
+      this.loadStage('sandbox', { autoIntro: false });
+    } else {
+      if (slot.mode === 'arkos') {
+        const presetId = d.arkosPreset || 'hello_crt';
+        const presetMeta = ARKOS_LAB_PRESETS.find((p) => p.id === presetId);
+        const safePreset =
+          presetMeta && (!presetMeta.minChapter || presetMeta.minChapter < 6 || unlocks.arksh)
+            ? presetMeta.id
+            : 'hello_crt';
+        lab.arkosPreset = safePreset;
+        this._labArkosPresetId = safePreset;
+      }
+      this.save.physicsDrafts[`sandbox_${slot.mode}`] = d.slots
+        ? JSON.parse(JSON.stringify(d.slots))
+        : {};
+      persistSaveData(this.save);
+      this.loadStage('sandbox', { autoIntro: false });
+    }
+    this.showToast(`実験「${slot.name}」を読み込みました`);
+  }
+
+  _getSavedDiskTag() {
+    const raw = this._ensureLabState().arkshFs?.tag;
+    if (typeof raw !== 'string' || raw.length !== 2) return null;
+    if (!/^[\x20-\x7e]{2}$/.test(raw)) return null;
+    return raw;
+  }
+
+  _buildIdealOsSlots(stage) {
+    const slots = {};
+    for (const r of stage?.asmProgramSpec?.rows || []) {
+      if (!r.locked && r.ideal) {
+        slots[r.slotId] = r.ideal;
+      }
+    }
+    return slots;
+  }
+
+  _execLabArkshHw(kind, arg = '') {
+    try {
+      const chips = this.save.customChips || {};
+      const boardFetCount = (run) => run?.hw?.siliconStats?.bankedBoardSwCount ?? 19446;
+
+      if (kind === 'cat') {
+        const target = String(arg || '').trim().toLowerCase();
+        if (target === 'tag') {
+          const savedTag = this._getSavedDiskTag();
+          if (!savedTag) {
+            return {
+              ok: false,
+              crt: '',
+              cycles: 0,
+              pc: 0,
+              halted: false,
+              detail: '',
+              error: 'DISK[0x50] tag empty (run write OK first)',
+            };
+          }
+          const stage67 = STAGES.find((s) => s.id === 'stage_67');
+          const spec67 = stage67?.asmProgramSpec;
+          if (!stage67 || !spec67) {
+            return { ok: false, crt: '', cycles: 0, pc: 0, halted: false, detail: '', error: 'stage_67 missing' };
+          }
+          const diskFs = {
+            ...spec67.diskFs,
+            dataBlocks: [
+              { addr: 0x40, text: 'ABXY' },
+              { addr: 0x50, text: savedTag },
+            ],
+          };
+          const run = runArk8OsProgram(stage67, this._buildIdealOsSlots(stage67), chips, {
+            fast: true,
+            diskFs,
+            userPrograms: spec67.rebootUserPrograms,
+          });
+          const ok = !run.unstable && Boolean(run.haltedNormally);
+          const cycles = run.stats?.cycles ?? 0;
+          return {
+            ok,
+            crt: run.final?.crtText ?? '',
+            cycles,
+            pc: run.final?.pc ?? 0,
+            halted: Boolean(run.haltedNormally),
+            stage: 'Stage 67',
+            tag: savedTag,
+            detail: `Stage 67 DISK[0x50] · ${cycles} cycles · ${boardFetCount(run)} MOSFET`,
+            error: run.unstable ? 'Circuit oscillation detected' : undefined,
+          };
+        }
+
+        if (target === 'log' || target === 'sos') {
+          const stage68 = STAGES.find((s) => s.id === 'stage_68');
+          if (!stage68) {
+            return { ok: false, crt: '', cycles: 0, pc: 0, halted: false, detail: '', error: 'stage_68 missing' };
+          }
+          const run = runArk8OsProgram(stage68, this._buildIdealOsSlots(stage68), chips, {
+            fast: true,
+            initialKeys: `cat ${target}\n`,
+          });
+          const ok = !run.unstable && Boolean(run.haltedNormally);
+          const cycles = run.stats?.cycles ?? 0;
+          return {
+            ok,
+            crt: run.final?.crtText ?? '',
+            cycles,
+            pc: run.final?.pc ?? 0,
+            halted: Boolean(run.haltedNormally),
+            stage: 'Stage 68',
+            detail: `Stage 68 ARKSH_CAT · ${cycles} cycles · ${boardFetCount(run)} MOSFET`,
+            error: run.unstable ? 'Circuit oscillation detected' : undefined,
+          };
+        }
+
+        return {
+          ok: false,
+          crt: '',
+          cycles: 0,
+          pc: 0,
+          halted: false,
+          detail: '',
+          error: `cat: unknown file "${target}" (available: log, sos, tag)`,
+        };
+      }
+
+      if (kind === 'write') {
+        const rawArg = String(arg ?? '').trim();
+        const candidate = rawArg || 'OK';
+        if (!/^[\x20-\x7e]{1,2}$/.test(candidate)) {
+          return {
+            ok: false,
+            crt: '',
+            cycles: 0,
+            pc: 0,
+            halted: false,
+            detail: '',
+            error: 'write: pass 1-2 printable ASCII chars (e.g. write HI)',
+          };
+        }
+        const text2 = candidate.padEnd(2, ' ');
+        const c0 = text2.charCodeAt(0) & 0xff;
+        const c1 = text2.charCodeAt(1) & 0xff;
+        const stage67 = STAGES.find((s) => s.id === 'stage_67');
+        const spec67 = stage67?.asmProgramSpec;
+        if (!stage67 || !spec67) {
+          return { ok: false, crt: '', cycles: 0, pc: 0, halted: false, detail: '', error: 'stage_67 missing' };
+        }
+        const userPrograms = (spec67.userPrograms || []).map((p, idx) => {
+          if (idx !== 0 || !Array.isArray(p.instructions)) return p;
+          const instructions = p.instructions.map((ins, i) => {
+            if (i === 27) return makeArk8OsInstruction('LDI', 1, 0, c0);
+            if (i === 30) return makeArk8OsInstruction('LDI', 1, 0, c1);
+            return ins;
+          });
+          return { ...p, instructions };
+        });
+        const run = runArk8OsProgram(stage67, this._buildIdealOsSlots(stage67), chips, {
+          fast: true,
+          userPrograms,
+        });
+        const ok = !run.unstable && Boolean(run.haltedNormally);
+        const diskWrites = run.stats?.diskWriteCount ?? 0;
+        const b0 = run.board?.disk?.[0x50] ?? 0;
+        const b1 = run.board?.disk?.[0x51] ?? 0;
+        const writtenTag = String.fromCharCode(b0, b1);
+        if (ok && diskWrites >= 2 && /^[\x20-\x7e]{2}$/.test(writtenTag)) {
+          this._ensureLabState().arkshFs = { tag: writtenTag };
+          persistSaveData(this.save);
+        }
+        const cycles = run.stats?.cycles ?? 0;
+        return {
+          ok,
+          crt: run.final?.crtText ?? '',
+          cycles,
+          pc: run.final?.pc ?? 0,
+          halted: Boolean(run.haltedNormally),
+          stage: 'Stage 67',
+          tag: writtenTag,
+          detail: `Stage 67 DISK[0x50]="${writtenTag}" (${diskWrites} writes) · ${cycles} cycles · ${boardFetCount(run)} MOSFET`,
+          error: run.unstable ? 'Circuit oscillation detected' : undefined,
+        };
+      }
+
+      if (kind === 'reboot') {
+        const savedTag = this._getSavedDiskTag();
+        if (savedTag) {
+          const stage67 = STAGES.find((s) => s.id === 'stage_67');
+          const spec67 = stage67?.asmProgramSpec;
+          if (!stage67 || !spec67) {
+            return { ok: false, crt: '', cycles: 0, pc: 0, halted: false, detail: '', error: 'stage_67 missing' };
+          }
+          const diskFs = {
+            ...spec67.diskFs,
+            dataBlocks: [
+              { addr: 0x40, text: 'ABXY' },
+              { addr: 0x50, text: savedTag },
+            ],
+          };
+          const run = runArk8OsProgram(stage67, this._buildIdealOsSlots(stage67), chips, {
+            fast: true,
+            diskFs,
+            userPrograms: spec67.rebootUserPrograms,
+          });
+          const ok = !run.unstable && Boolean(run.haltedNormally);
+          const cycles = run.stats?.cycles ?? 0;
+          return {
+            ok,
+            crt: run.final?.crtText ?? '',
+            cycles,
+            pc: run.final?.pc ?? 0,
+            halted: Boolean(run.haltedNormally),
+            stage: 'Stage 67',
+            tag: savedTag,
+            detail: `Stage 67 Cold Reboot (RAM wiped, DISK[0x50] survived) · ${cycles} cycles · ${boardFetCount(run)} MOSFET`,
+            error: run.unstable ? 'Circuit oscillation detected' : undefined,
+          };
+        }
+
+        const stage68 = STAGES.find((s) => s.id === 'stage_68');
+        if (!stage68) {
+          return { ok: false, crt: '', cycles: 0, pc: 0, halted: false, detail: '', error: 'stage_68 missing' };
+        }
+        const run = runArk8OsProgram(stage68, this._buildIdealOsSlots(stage68), chips, {
+          fast: true,
+          initialKeys: '',
+        });
+        const ok = !run.unstable && Boolean(run.haltedNormally);
+        const cycles = run.stats?.cycles ?? 0;
+        return {
+          ok,
+          crt: run.final?.crtText ?? '',
+          cycles,
+          pc: run.final?.pc ?? 0,
+          halted: Boolean(run.haltedNormally),
+          stage: 'Stage 68',
+          detail: `Stage 68 Cold Boot (RAM wiped, DISK[0x50] empty) · ${cycles} cycles · ${boardFetCount(run)} MOSFET`,
+          error: run.unstable ? 'Circuit oscillation detected' : undefined,
+        };
+      }
+
+      return {
+        ok: false,
+        crt: '',
+        cycles: 0,
+        pc: 0,
+        halted: false,
+        detail: '',
+        error: `unknown hw op: ${kind}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        crt: '',
+        cycles: 0,
+        pc: 0,
+        halted: false,
+        detail: '',
+        error: err?.message || String(err),
+      };
+    }
+  }
+
+  _toggleArkshTerminal() {
+    if (!this.stage?.isSandbox || this._getLabMode() !== 'arkos') return;
+    if (!this._getLabUnlocks().arksh) {
+      sound.playSwitch(false);
+      this.showToast('第6章解放後に arksh 端末が使えます');
+      return;
+    }
+    if (!this.arkshTerminal) return;
+    if (this.arkshTerminal.isOpen()) {
+      this.arkshTerminal.close();
+      sound.playSwitch(false);
+    } else {
+      const savedTag = this._getSavedDiskTag();
+      const hwState = savedTag ? { tag: savedTag } : null;
+      if (!this._labArkshMounted) {
+        this.arkshTerminal.mount(hwState);
+        this._labArkshMounted = true;
+      } else {
+        this.arkshTerminal.setFiles(hwState);
+      }
+      this.arkshTerminal.open();
+      sound.playSwitch(true);
+    }
+    this._syncLabBar();
+  }
+
+  _runArkshRealBinary() {
+    if (!this._getLabUnlocks().arksh) return;
+    this.arkshTerminal?.close();
+    const preset = ARKOS_LAB_PRESETS.find((p) => p.id === 'arksh_live');
+    if (!preset) return;
+    const lab = this._ensureLabState();
+    lab.activeMode = 'arkos';
+    lab.arkosPreset = 'arksh_live';
+    this._labArkosPresetId = 'arksh_live';
+    this.stage = buildSandboxStageConfig('arkos', { arkosPreset: 'arksh_live' });
+    this.ark8OsIde.loadPreset({ ...(preset.slots || {}) }, this.stage);
+    persistSaveData(this.save);
+    this._syncLabBar();
+    const res = this.ark8OsIde.runFree?.();
+    if (res && res.ok) {
+      sound.playClockPulse();
+      this.showToast('arksh_live を ARK8_OS_HW 実機で実行しました');
+    } else {
+      this.showToast('arksh_live を実機エディタに読み込みました');
+    }
   }
 
   // ===========================================================================
@@ -2607,7 +3651,7 @@ class SiliconGenesisApp {
         }
       });
       navigator.serviceWorker
-        .register('./sw.js?v=51', { updateViaCache: 'none' })
+        .register('./sw.js?v=52', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     }

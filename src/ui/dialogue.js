@@ -8,16 +8,48 @@
  */
 
 import { CHARACTERS, SCENES } from '../data/characters.js';
-import { STAGES } from '../data/stages.js?v=51';
-import { collectTermIdsFromTexts } from '../data/glossary.js?v=51';
-import { sound } from '../audio/sound.js?v=51';
+import { STAGES } from '../data/stages.js?v=52';
+import { collectTermIdsFromTexts } from '../data/glossary.js?v=52';
+import { sound } from '../audio/sound.js?v=52';
 import {
   mountRichText,
   updateRichTextProgress,
   bindGlossaryDelegation,
   glossaryPopover,
-} from './glossaryPopover.js?v=51';
-import { StoryDiagramPlayer } from './storyDiagram.js?v=51';
+} from './glossaryPopover.js?v=52';
+import { StoryDiagramPlayer } from './storyDiagram.js?v=52';
+import { svgIcon } from './icons.js?v=52';
+
+function stripLeadingEmoji(str) {
+  return String(str ?? '')
+    .replace(/^(?:[\p{Extended_Pictographic}\u2600-\u27bf\u2300-\u23ff\ufe0f\u200d]+\s*)+/gu, '')
+    .trim();
+}
+
+function condenseText(str, maxLen = 74) {
+  const clean = stripLeadingEmoji(str).replace(/\s*\n+\s*/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  const firstSentence = clean.split('。')[0];
+  if (firstSentence && firstSentence.length >= 16 && firstSentence.length <= maxLen) {
+    return firstSentence;
+  }
+  return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
+function condenseStripGoal(goalText, incidentBrief) {
+  if (!incidentBrief) return condenseText(goalText, 82);
+  const rawRule = String(incidentBrief.shortRule || incidentBrief.condition || '').trim();
+  const isDenseDump =
+    rawRule.length > 74 ||
+    (rawRule.match(/→/g) || []).length >= 3 ||
+    (rawRule.match(/\//g) || []).length >= 3 ||
+    (rawRule.match(/／/g) || []).length >= 2 ||
+    /\b(?:STOR|LOAD|LDR|STR|ADDI|JNZ|CALL|RET|IRET|PUSH|POP)\b/.test(rawRule);
+  if (isDenseDump && goalText) {
+    return condenseText(goalText, 72);
+  }
+  return condenseText(rawRule || goalText, 76);
+}
 
 export class DialogueController {
   constructor(stripEl, theaterEl) {
@@ -56,7 +88,7 @@ export class DialogueController {
     this._timer = null;
     this.onComplete = null;
     this.idleGoal = '';
-    this.endBtnLabel = '作業を始める ▶';
+    this.endBtnLabel = '作業を始める';
     this.diagramPlayer = new StoryDiagramPlayer();
 
     // Reopen stage intro story from mission strip
@@ -111,7 +143,7 @@ export class DialogueController {
       incidentBrief = null,
       sceneKey = 'shelter_hub',
       stageBadge = '',
-      endLabel = '回路を組む ▶',
+      endLabel = '回路を組む',
     } = {}
   ) {
     this._stopTimer();
@@ -143,12 +175,10 @@ export class DialogueController {
     const ch = CHARACTERS[speakerKey] || CHARACTERS.hako;
     this.stripPortrait.src = ch.portrait;
     this.stripPortrait.alt = ch.name;
-    this.stripSpeaker.textContent = incidentBrief ? `🚨 ${incidentBrief.where}` : ch.name;
+    this.stripSpeaker.textContent = incidentBrief ? stripLeadingEmoji(incidentBrief.where) : ch.name;
     this.stripSpeaker.style.color = incidentBrief ? '#ffb84d' : ch.color;
     this.stripProgress.textContent = incidentBrief ? 'TROUBLE' : 'MISSION';
-    this.stripText.textContent = incidentBrief
-      ? `${incidentBrief.shortRule || incidentBrief.condition}`
-      : goalText;
+    this.stripText.textContent = condenseStripGoal(goalText, incidentBrief);
     this.strip.style.setProperty('--speaker-color', ch.color);
   }
 
@@ -206,7 +236,7 @@ export class DialogueController {
           ${
             vc.anim
               ? `<div class="vc-live-wrap">
-                  <div class="vc-live-hint">⚡ 動く図解（タップで状態切替）</div>
+                  <div class="vc-live-hint">${svgIcon('bolt', 'xs')} 動く図解（タップで状態切替）</div>
                   <canvas class="vc-live-canvas" aria-label="${vc.title || '動く論理図解'}"></canvas>
                 </div>`
               : vc.diagram
@@ -229,7 +259,7 @@ export class DialogueController {
         this.stVisualCard.className = 'st-visual-card st-incident-card';
         this.stVisualCard.style.setProperty('--vc-accent', '#ff7b6b');
         this.stVisualCard.innerHTML = `
-          <div class="inc-head">🚨 現場トラブル要約 // ${ib.where}</div>
+          <div class="inc-head">${svgIcon('alert', 'xs')} 現場トラブル要約 // ${stripLeadingEmoji(ib.where)}</div>
           <div class="inc-row"><span class="inc-lbl bad">異常</span><span>${ib.trouble}</span></div>
           <div class="inc-row"><span class="inc-lbl ok">目標</span><span class="inc-cond">${ib.condition}</span></div>
         `;
@@ -245,14 +275,14 @@ export class DialogueController {
     if (this.stProgressFill) {
       this.stProgressFill.style.width = `${Math.round(((idx + 1) / Math.max(1, this.lines.length)) * 100)}%`;
     }
-    this.btnNext.textContent = idx < this.lines.length - 1 ? '次へ ▶' : this.endBtnLabel;
+    this.btnNext.textContent = idx < this.lines.length - 1 ? '次へ ›' : this.endBtnLabel;
 
     this._stopTimer();
     const mounted = mountRichText(this.stText, this.fullText, { instant });
     this._richNodes = mounted.nodes;
     if (this.stTapHint) {
       const anyTerms = mounted.hasTerms || cardHasTerms;
-      this.stTapHint.textContent = anyTerms ? '💡 下線タップで用語解説' : 'タップでも進む';
+      this.stTapHint.textContent = anyTerms ? '下線タップで用語解説' : 'タップでも進む';
       this.stTapHint.classList.toggle('term-hint-active', anyTerms);
     }
 

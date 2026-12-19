@@ -25,10 +25,11 @@ import {
   resetArk8Hardware,
   runArk8Program,
   evaluateArk8Stage,
-} from '../engine/romRunner8.js?v=51';
+} from '../engine/romRunner8.js?v=52';
+import { svgIcon } from './icons.js?v=52';
 
 const EDITABLE_OPCODES = ['LDI', 'ADD', 'SUB', 'JNZ', 'LOAD', 'STOR', 'ADDI', 'HALT'];
-const CLEAR_ARM_MSG = '⚠ もう一度「消去?」を押すと全番地の命令をクリアします';
+const CLEAR_ARM_MSG = 'もう一度「消去?」を押すと全番地の命令をクリアします';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -101,8 +102,111 @@ export class Ark8IdePanel {
     };
   }
 
+  _normalizeStage(stage) {
+    if (!stage?.isSandbox || !stage.asmProgramSpec?.rows) return stage;
+    const rows = stage.asmProgramSpec.rows.map((r) =>
+      r.locked ? { ...r, locked: false, slotId: r.slotId || `slot_${r.addr}` } : r
+    );
+    return { ...stage, asmProgramSpec: { ...stage.asmProgramSpec, rows } };
+  }
+
+  getDraftSlots() {
+    const out = {};
+    for (const [k, v] of Object.entries(this.slots || {})) {
+      out[k] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : (v ?? null);
+    }
+    return out;
+  }
+
+  loadPreset(slots, stageOverride = null) {
+    const baseStage = stageOverride || this.stage;
+    if (!baseStage) return;
+    const nextSlots = slots && typeof slots === 'object' ? slots : {};
+    if (stageOverride) {
+      this.setStage(stageOverride, nextSlots, this.customChips);
+    } else {
+      this._disarmClear();
+      this.slots = {};
+      const rows = this.stage?.asmProgramSpec?.rows || [];
+      for (const r of rows) {
+        if (!r.locked) {
+          const resolved = resolveArk8Slot(nextSlots[r.slotId]);
+          this.slots[r.slotId] = resolved ? resolved.id : null;
+        }
+      }
+      const firstFilled = rows.find((r) => !r.locked && this.slots[r.slotId]);
+      const firstEditable = rows.find((r) => !r.locked);
+      this.selectedAddr = firstFilled ? firstFilled.addr : firstEditable ? firstEditable.addr : 0;
+      this.rawText = formatArk8ProgramText(this.stage, this.slots);
+      this.textErrors = [];
+      this._resetExecution();
+    }
+    this.statusMsg = 'プリセットを読み込みました。「自由実行」または「1拍実行」で動かそう。';
+    this.statusTone = 'info';
+    this.cb.onSlotsChange?.(this.getDraftSlots());
+    this.render();
+    this.renderComposer();
+    this._notifyLiveState();
+  }
+
+  runFree() {
+    if (!this.stage) return { ok: false, error: 'ステージ未読込', trace: [], final: null, stepCount: 0 };
+    this._disarmClear();
+
+    if (this.editorMode === 'text' && this.textErrors.length > 0) {
+      this.statusMsg = `構文エラー: ${this.textErrors[0].message}`;
+      this.statusTone = 'err';
+      this.cb.onSound?.('error');
+      this.render();
+      return { ok: false, error: this.textErrors[0].message, trace: [], final: null, stepCount: 0 };
+    }
+
+    let run;
+    try {
+      run = runArk8Program(
+        this.stage,
+        this.slots,
+        this.customChips,
+        this.stage.asmProgramSpec?.maxCycles || 64
+      );
+    } catch (err) {
+      this.statusMsg = `コンパイルエラー: ${err?.message || err}`;
+      this.statusTone = 'err';
+      this.cb.onSound?.('error');
+      this.render();
+      return { ok: false, error: err?.message || String(err), trace: [], final: null, stepCount: 0 };
+    }
+
+    if (!run.trace || run.trace.length === 0) {
+      this.statusMsg = '0番地にまだ命令がありません。下のキーで命令を書き込んでから実行しよう。';
+      this.statusTone = 'warn';
+      this.cb.onSound?.('error');
+      this.render();
+      return { ok: false, error: '命令がありません', trace: [], final: null, stepCount: 0 };
+    }
+
+    this.asmTrace = run.trace;
+    const lastIdx = this.asmTrace.length - 1;
+    this.asmState = this._traceEntryToState(this.asmTrace[lastIdx], lastIdx);
+    const r = this.asmState.regs;
+    const haltTag = this.asmState.halt ? ' · HALT' : '';
+    this.statusMsg = `自由実行完了（${this.asmTrace.length}拍）：R0=${r[0]} R1=${r[1]} R2=${r[2]} R3=${r[3]}${haltTag}`;
+    this.statusTone = this.asmState.unstable ? 'err' : 'info';
+    this.cb.onSound?.('clock');
+    this.render();
+    this._notifyLiveState();
+    return {
+      ok: true,
+      trace: this.asmTrace,
+      final: this.asmState,
+      stepCount: this.asmTrace.length,
+      unstable: Boolean(this.asmState.unstable),
+    };
+  }
+
   setStage(stage, savedSlots = null, customChips = null) {
-    this.stage = stage;
+    const rawRows = stage?.asmProgramSpec?.rows || [];
+    this.stage = this._normalizeStage(stage);
     if (customChips) this.customChips = customChips;
     this.showFuseMatrix = false;
     this.editorMode = 'visual';
@@ -112,10 +216,12 @@ export class Ark8IdePanel {
     this._disarmClear();
 
     this.slots = {};
-    const rows = stage?.asmProgramSpec?.rows || [];
-    for (const r of rows) {
+    const rows = this.stage?.asmProgramSpec?.rows || [];
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
       if (!r.locked) {
-        const resolved = resolveArk8Slot(savedSlots?.[r.slotId]);
+        const rawSlot = savedSlots?.[r.slotId] ?? (rawRows[i]?.locked ? rawRows[i].fixedPart : null);
+        const resolved = resolveArk8Slot(rawSlot);
         this.slots[r.slotId] = resolved ? resolved.id : null;
       }
     }
@@ -169,7 +275,7 @@ export class Ark8IdePanel {
     const btn = this.container?.querySelector('#btn-asm-clear');
     if (btn && btn.classList.contains('armed')) {
       btn.classList.remove('armed');
-      btn.textContent = '✕';
+      btn.innerHTML = svgIcon('x', 'xs');
       btn.title = 'プログラムを全消去';
     }
   }
@@ -226,7 +332,7 @@ export class Ark8IdePanel {
   setTraceStep(stepIdx) {
     if (Array.isArray(this.asmTrace) && this.asmTrace[stepIdx]) {
       this.asmState = this._traceEntryToState(this.asmTrace[stepIdx], stepIdx);
-      this.statusMsg = `⚡ 実行 ${stepIdx + 1}/${this.asmTrace.length}拍目：${this.asmState.label}`;
+      this.statusMsg = `実行 ${stepIdx + 1}/${this.asmTrace.length}拍目：${this.asmState.label}`;
       this.statusTone = this.asmState.unstable ? 'err' : 'ok';
       this.render();
       this._notifyLiveState();
@@ -323,7 +429,7 @@ export class Ark8IdePanel {
     this._disarmClear();
 
     if (this.editorMode === 'text' && this.textErrors.length > 0) {
-      this.statusMsg = `⚠ 構文エラー: ${this.textErrors[0].message}`;
+      this.statusMsg = `構文エラー: ${this.textErrors[0].message}`;
       this.statusTone = 'err';
       this.cb.onSound?.('error');
       this.render();
@@ -340,7 +446,7 @@ export class Ark8IdePanel {
           this.stage.asmProgramSpec?.maxCycles || 64
         );
       } catch (err) {
-        this.statusMsg = `💥 コンパイルエラー: ${err?.message || err}`;
+        this.statusMsg = `コンパイルエラー: ${err?.message || err}`;
         this.statusTone = 'err';
         this.cb.onSound?.('error');
         this.render();
@@ -355,7 +461,7 @@ export class Ark8IdePanel {
       }
       this.asmTrace = run.trace;
       this.asmState = this._traceEntryToState(this.asmTrace[0], 0);
-      this.statusMsg = `⚡ 1/${this.asmTrace.length}拍目：${this.asmState.label}`;
+      this.statusMsg = `1/${this.asmTrace.length}拍目：${this.asmState.label}`;
       this.statusTone = this.asmState.unstable ? 'err' : 'ok';
       this.cb.onSound?.('clock');
       this.render();
@@ -366,13 +472,13 @@ export class Ark8IdePanel {
     const nextIdx = (this.asmState.stepIdx ?? -1) + 1;
     if (nextIdx >= this.asmTrace.length) {
       this._resetExecution();
-      this.statusMsg = '↺ ハードウェアRST（PC=0, R0〜R3=0, 初期SRAM復元）しました。';
+      this.statusMsg = 'ハードウェアRST（PC=0, R0〜R3=0, 初期SRAM復元）しました。';
       this.statusTone = 'info';
       this.cb.onSound?.('switch');
     } else {
       this.asmState = this._traceEntryToState(this.asmTrace[nextIdx], nextIdx);
-      const doneTag = this.asmState.halt ? '（✔ HALT停止）' : '';
-      this.statusMsg = `⚡ ${nextIdx + 1}/${this.asmTrace.length}拍目：${this.asmState.label}${doneTag}`;
+      const doneTag = this.asmState.halt ? '（HALT停止）' : '';
+      this.statusMsg = `${nextIdx + 1}/${this.asmTrace.length}拍目：${this.asmState.label}${doneTag}`;
       this.statusTone = this.asmState.unstable ? 'err' : 'ok';
       this.cb.onSound?.('clock');
     }
@@ -384,7 +490,7 @@ export class Ark8IdePanel {
   resetPc() {
     this._disarmClear();
     this._resetExecution();
-    this.statusMsg = '↺ 実機 ARK8_SYS をハードウェアRST（PC=0, R0〜R3=0, 初期SRAM復元）しました。';
+    this.statusMsg = '実機 ARK8_SYS をハードウェアRST（PC=0, R0〜R3=0, 初期SRAM復元）しました。';
     this.statusTone = 'info';
     this.cb.onSound?.('switch');
     this.render();
@@ -419,7 +525,7 @@ export class Ark8IdePanel {
 
     if (op) {
       const p = makeArk8Instruction(op, rd, rs, imm);
-      this.statusMsg = `📡 ${addr}番地を [${p.name}]（16bit ${p.hex16}）に更新しました`;
+      this.statusMsg = `${addr}番地を [${p.name}]（16bit ${p.hex16}）に更新しました`;
       this.statusTone = 'info';
     } else {
       this.statusMsg = `${addr}番地を空欄にしました`;
@@ -505,7 +611,7 @@ export class Ark8IdePanel {
           <tr class="asm-fuse-row ${isLivePc ? 'pc-live' : ''} ${isSelected ? 'is-selected' : ''} ${!r.valid ? 'is-empty' : ''}"
             data-fuse-addr="${r.addr}">
             <td class="fuse-word-cell">
-              <span class="fuse-pc-mark">${isLivePc ? '▶' : ''}</span>W${r.addr}
+              <span class="fuse-pc-mark">${isLivePc ? svgIcon('play', 'xs') : ''}</span>W${r.addr}
             </td>
             <td class="fuse-cmd-cell">${escapeHtml(cmdLabel)}</td>
             ${fuseCell(r.op2, r.valid, 'op-fuse', 'OP2')}
@@ -531,7 +637,7 @@ export class Ark8IdePanel {
     return `
       <div class="asm-fuse-matrix-panel ark8-fuse-panel" role="region" aria-label="16ビット焼付ROM配線図">
         <div class="asm-fuse-head">
-          <span class="asm-fuse-title">🔥 16bit焼付ROM図（DEC×2 ＋ OR ヒューズ）</span>
+          <span class="asm-fuse-title">${svgIcon('flame', 'xs')} 16bit焼付ROM図（DEC×2 ＋ OR ヒューズ）</span>
           <span class="asm-fuse-badge">${fuseMatrix.totalBurnedFuses}箇所焼付 · ${fuseMatrix.wordCount}語</span>
         </div>
         <div class="asm-fuse-table-wrap">
@@ -572,8 +678,8 @@ export class Ark8IdePanel {
     const activePart = isStepping ? st.part : this._getCurrentSelectedPart();
     const decode = isStepping && st.dec ? st.dec : probeArk8InstructionDecode(this._hw, activePart);
     const modeLabel = isStepping
-      ? `⚡ 実行 ${st.stepIdx + 1}/${this.asmTrace.length}拍目`
-      : '📡 編集中プレビュー';
+      ? `実行 ${st.stepIdx + 1}/${this.asmTrace.length}拍目`
+      : '編集中プレビュー';
 
     const { nandCount, swCount, pullCount } = this._getSiliconCounts();
     const fuseMatrix = this._computeFuseMatrix();
@@ -629,30 +735,30 @@ export class Ark8IdePanel {
     return `
       <div class="asm-hw-head">
         <div class="asm-hw-title-wrap">
-          <span class="asm-hw-title">⚡ ARK-8 自作実機チェーン</span>
+          <span class="asm-hw-title">${svgIcon('bolt', 'xs')} ARK-8 自作実機チェーン</span>
         </div>
         <div class="asm-hw-controls">
-          <button type="button" class="asm-mini-ctrl" id="btn-asm-reset" title="ハードウェアRST (PC=0, R0..R3=0, 初期SRAM復元)" aria-label="ハードウェアリセット">↺</button>
-          <button type="button" class="asm-step-btn" id="btn-asm-step">⚡ 1拍実行(CLK)</button>
+          <button type="button" class="asm-mini-ctrl" id="btn-asm-reset" title="ハードウェアRST (PC=0, R0..R3=0, 初期SRAM復元)" aria-label="ハードウェアリセット">${svgIcon('refresh', 'xs')}</button>
+          <button type="button" class="asm-step-btn" id="btn-asm-step">${svgIcon('bolt', 'xs')} 1拍実行(CLK)</button>
         </div>
       </div>
 
       <div class="asm-hw-chain" aria-label="ARK-8 自作ハードウェア内部回路インスペクタ">
-        <button type="button" class="asm-inspect-btn" data-inspect-chip="ASM_ENC8" title="自作 8→3命令キーエンコーダ (ASM_ENC8) の内部回路を見る">🔍 ENC8</button>
+        <button type="button" class="asm-inspect-btn" data-inspect-chip="ASM_ENC8" title="自作 8→3命令キーエンコーダ (ASM_ENC8) の内部回路を見る">${svgIcon('search', 'xs')} <span>ENC8</span></button>
         <span class="asm-chain-arrow" aria-hidden="true">▸</span>
-        <button type="button" class="asm-inspect-btn" data-inspect-chip="SRAM_16B" title="自作 16バイトSRAM (SRAM_16B) の内部回路を見る">🔍 SRAM</button>
+        <button type="button" class="asm-inspect-btn" data-inspect-chip="SRAM_16B" title="自作 16バイトSRAM (SRAM_16B) の内部回路を見る">${svgIcon('search', 'xs')} <span>SRAM</span></button>
         <span class="asm-chain-arrow" aria-hidden="true">▸</span>
         <button type="button" class="asm-inspect-btn cpu" id="btn-asm-inspect" data-inspect-chip="ARK8_SYS" title="自作 8bit汎用計算機 (ARK8_SYS: ${nandCount} NAND = MOSFET ${swCount}個 ＋ 抵抗 ${pullCount}本)">
-          🔍 CPU (<span class="asm-cpu-nand-part">${nandCount}N · </span>${swKStr})
+          ${svgIcon('search', 'xs')} <span>CPU (<span class="asm-cpu-nand-part">${nandCount}N · </span>${swKStr})</span>
         </button>
       </div>
 
       <div class="asm-hw-subtools">
         <button type="button" class="asm-subtool-btn fuse ${this.showFuseMatrix ? 'active' : ''}" id="btn-asm-fuse-toggle" aria-expanded="${this.showFuseMatrix ? 'true' : 'false'}">
-          🔥 焼付ROM図${fuseMatrix.totalBurnedFuses > 0 ? ` (${fuseMatrix.totalBurnedFuses})` : ''} ${this.showFuseMatrix ? '▴' : '▾'}
+          ${svgIcon('flame', 'xs')} 焼付ROM図${fuseMatrix.totalBurnedFuses > 0 ? ` (${fuseMatrix.totalBurnedFuses})` : ''} ${svgIcon(this.showFuseMatrix ? 'chevronUp' : 'chevronDown', 'xs')}
         </button>
         <button type="button" class="asm-subtool-btn blueprint" id="btn-asm-export-verilog" title="全MOSFET・抵抗ネットリストをVerilog HDL設計図として出力">
-          💾 設計図(Verilog)
+          ${svgIcon('save', 'xs')} 設計図(Verilog)
         </button>
       </div>
 
@@ -661,7 +767,7 @@ export class Ark8IdePanel {
       <!-- 16-BIT WORD & INST_DEC8 WIRE BRIDGE -->
       <div class="asm-bus-bridge ark8-bridge">
         <div class="asm-bus-source">
-          <span class="asm-bus-mode">${escapeHtml(modeLabel)}</span>
+          <span class="asm-bus-mode">${svgIcon(isStepping ? 'bolt' : 'radio', 'xs')} ${escapeHtml(modeLabel)}</span>
           <span class="asm-bus-inst" style="background:${opBadgeColor}">${activeAddr}番: ${escapeHtml(opNameDisp)}</span>
           <span class="ark8-hex-pill" title="16bit機械語">${wordHex}</span>
         </div>
@@ -678,7 +784,7 @@ export class Ark8IdePanel {
       <!-- LIVE REGFILE_4 + PC/Z/HALT MONITOR (JTAG-PROBED DIRECTLY FROM MOSFETS) -->
       <div class="ark8-state-section">
         <div class="ark8-section-head">
-          <span>🧠 REGFILE_4（4本レジスタ）</span>
+          <span>${svgIcon('cpu', 'xs')} REGFILE_4（4本レジスタ）</span>
           <span class="ark8-pc-badges">
             <span class="ark8-badge pc">PC: <b>${isStepping ? `${st.pc}→${st.pcNext}` : st.pc}</b></span>
             <span class="ark8-badge ${st.z ? 'on' : ''}">Z:${st.z}</span>
@@ -691,7 +797,7 @@ export class Ark8IdePanel {
       <!-- LIVE 16-BYTE SRAM DUMP (JTAG-PROBED DIRECTLY FROM SRAM_16B MOSFETS) -->
       <div class="ark8-state-section">
         <div class="ark8-section-head">
-          <span>💾 SRAM_16B（16バイト実測ダンプ）</span>
+          <span>${svgIcon('memory', 'xs')} SRAM_16B（16バイト実測ダンプ）</span>
           <span class="ark8-sram-hint">青=入力 ／ 金=目標 RAM[2]</span>
         </div>
         <div class="ark8-ram-grid">${ramCellsHtml}</div>
@@ -779,7 +885,7 @@ export class Ark8IdePanel {
               data-addr="${r.addr}"
               data-locked="${r.locked ? '1' : '0'}">
               <span class="asm-row-gutter">
-                <span class="asm-pc-arrow">${isPcNow ? '▶' : isSelected ? '▸' : ''}</span>
+                <span class="asm-pc-arrow">${isPcNow ? svgIcon('play', 'xs') : isSelected ? '▸' : ''}</span>
                 <span class="asm-addr-num">${r.addr}:</span>
               </span>
               <span class="asm-row-code ark8-row-code">
@@ -801,8 +907,8 @@ export class Ark8IdePanel {
     } else {
       const errBanner =
         this.textErrors.length > 0
-          ? `<div class="asm-text-status err">⚠ ${escapeHtml(this.textErrors[0].message)}</div>`
-          : `<div class="asm-text-status ok">✔ アセンブルOK（16bit機械語に変換完了 → 1拍実行またはテスト実行へ！）</div>`;
+          ? `<div class="asm-text-status err">! ${escapeHtml(this.textErrors[0].message)}</div>`
+          : `<div class="asm-text-status ok">✓ アセンブルOK（16bit機械語に変換完了 → 1拍実行またはテスト実行へ！）</div>`;
 
       editorContentHtml = `
         <div class="asm-text-editor-wrap">
@@ -813,8 +919,9 @@ export class Ark8IdePanel {
       `;
     }
 
+    const toneIcon = this.statusTone === 'err' || this.statusTone === 'warn' ? 'alert' : this.statusTone === 'ok' ? 'check' : 'info';
     const statusBarHtml = this.statusMsg
-      ? `<div class="asm-live-banner tone-${this.statusTone}">${escapeHtml(this.statusMsg)}</div>`
+      ? `<div class="asm-live-banner tone-${this.statusTone}">${svgIcon(toneIcon, 'xs')} <span>${escapeHtml(this.statusMsg)}</span></div>`
       : '';
 
     this.container.innerHTML = `
@@ -831,12 +938,12 @@ export class Ark8IdePanel {
               <span class="asm-file-range">ROM 0〜${rows.length - 1}番地</span>
             </div>
             <div class="asm-editor-actions">
-              <button type="button" class="asm-mode-btn ${this.editorMode === 'visual' ? 'active' : ''}" data-editor-mode="visual" aria-pressed="${this.editorMode === 'visual' ? 'true' : 'false'}">🧩 行入力</button>
-              <button type="button" class="asm-mode-btn ${this.editorMode === 'text' ? 'active' : ''}" data-editor-mode="text" aria-pressed="${this.editorMode === 'text' ? 'true' : 'false'}">⌨ 直打ち</button>
-              <button type="button" class="asm-clear-btn ${this._clearArmed ? 'armed' : ''}" id="btn-asm-clear" title="${this._clearArmed ? 'もう1回押すと全消去' : 'プログラムを全消去'}" aria-label="プログラムを全消去">${this._clearArmed ? '消去?' : '✕'}</button>
+              <button type="button" class="asm-mode-btn ${this.editorMode === 'visual' ? 'active' : ''}" data-editor-mode="visual" aria-pressed="${this.editorMode === 'visual' ? 'true' : 'false'}">${svgIcon('code', 'xs')} 行入力</button>
+              <button type="button" class="asm-mode-btn ${this.editorMode === 'text' ? 'active' : ''}" data-editor-mode="text" aria-pressed="${this.editorMode === 'text' ? 'true' : 'false'}">${svgIcon('keyboard', 'xs')} 直打ち</button>
+              <button type="button" class="asm-clear-btn ${this._clearArmed ? 'armed' : ''}" id="btn-asm-clear" title="${this._clearArmed ? 'もう1回押すと全消去' : 'プログラムを全消去'}" aria-label="プログラムを全消去">${this._clearArmed ? '消去?' : svgIcon('x', 'xs')}</button>
             </div>
           </div>
-          <div class="asm-goal-strip">🎯 ${escapeHtml(spec?.goalTitle || this.stage.plainGoal)}</div>
+          <div class="asm-goal-strip">${svgIcon('target', 'xs')} <span>${escapeHtml(spec?.goalTitle || this.stage.plainGoal)}</span></div>
           ${editorContentHtml}
           ${statusBarHtml}
         </section>
@@ -929,10 +1036,10 @@ export class Ark8IdePanel {
         if (statusEl) {
           if (this.textErrors.length > 0) {
             statusEl.className = 'asm-text-status err';
-            statusEl.textContent = `⚠ ${this.textErrors[0].message}`;
+            statusEl.textContent = `! ${this.textErrors[0].message}`;
           } else {
             statusEl.className = 'asm-text-status ok';
-            statusEl.textContent = '✔ アセンブルOK（16bit機械語に変換完了 → 1拍実行またはテスト実行へ！）';
+            statusEl.textContent = '✓ アセンブルOK（16bit機械語に変換完了 → 1拍実行またはテスト実行へ！）';
           }
         }
       });
@@ -945,8 +1052,8 @@ export class Ark8IdePanel {
     if (this.editorMode === 'text') {
       this.paletteHost.innerHTML = `
         <div class="asm-composer-text-tip">
-          <span>⌨ 直打ち中：<code>LOAD R0, [0]</code> / <code>ADD R2, R0</code> / <code>SUB R1, R3</code> / <code>JNZ R1, 4</code> / <code>STOR R2, [2]</code> / <code>HALT</code></span>
-          <button type="button" class="asm-comp-help-btn" id="btn-asm-comp-isa">📖 命令表</button>
+          <span>${svgIcon('keyboard', 'xs')} 直打ち中：<code>LOAD R0, [0]</code> / <code>ADD R2, R0</code> / <code>SUB R1, R3</code> / <code>JNZ R1, 4</code> / <code>STOR R2, [2]</code> / <code>HALT</code></span>
+          <button type="button" class="asm-comp-help-btn" id="btn-asm-comp-isa">${svgIcon('book', 'xs')} 命令表</button>
         </div>
       `;
       this.paletteHost.querySelector('#btn-asm-comp-isa')?.addEventListener('click', () => {
@@ -981,9 +1088,9 @@ export class Ark8IdePanel {
     // Build Row 2 operands contextually based on selected opcode!
     let operandsHtml = '';
     if (!opDef) {
-      operandsHtml = `<span class="ark8-comp-hint">▲ 上の命令をタップして引数・DIPスイッチを設定</span>`;
+      operandsHtml = `<span class="ark8-comp-hint">上の命令をタップして引数・DIPスイッチを設定</span>`;
     } else if (curOp === 'HALT') {
-      operandsHtml = `<span class="ark8-comp-hint ok">✔ HALT — 引数なし（この番地で CPU を安全停止させます）</span>`;
+      operandsHtml = `<span class="ark8-comp-hint ok">${svgIcon('check', 'xs')} HALT — 引数なし（この番地で CPU を安全停止させます）</span>`;
     } else {
       const parts = [];
       if (opDef.usesRd) {
@@ -1056,7 +1163,7 @@ export class Ark8IdePanel {
         <div class="asm-comp-row asm-comp-ops ark8-comp-ops">
           <span class="asm-comp-addr-badge">${this.selectedAddr}番</span>
           ${opButtons}
-          <button type="button" class="asm-comp-util" data-asm-act="clear" title="この行を消す">⌫</button>
+          <button type="button" class="asm-comp-util" data-asm-act="clear" title="この行を消す" aria-label="この行を消す">${svgIcon('x', 'xs')}</button>
           <button type="button" class="asm-comp-util next-line" data-asm-act="next" title="次の番地へ移動">次行↓</button>
         </div>
         <div class="asm-comp-row asm-comp-vals ark8-comp-vals">

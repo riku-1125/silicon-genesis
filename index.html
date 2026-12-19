@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icon.svg" />
-  <link rel="stylesheet" href="./styles/main.css?v=51" />
+  <link rel="stylesheet" href="./styles/main.css?v=52" />
 </head>
 <body>
   <!-- iOS 26+ WebKit progressive top-edge blur guard (invisible via background-clip: text) -->
@@ -34,7 +34,7 @@
     <section id="story-section" class="story-section">
       <div class="scene-wrap">
         <canvas id="scene-canvas" aria-label="アーク7 施設モニタ"></canvas>
-        <button id="btn-toggle-scene" class="scene-collapse-btn">▲ 回路を広く</button>
+        <button id="btn-toggle-scene" class="scene-collapse-btn"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg> <span>回路を広く</span></button>
       </div>
       <div id="dialogue-box" class="dialogue-box" role="button" tabindex="0" aria-label="物語を開く">
         <div class="portrait-frame">
@@ -68,13 +68,13 @@
 
       <!-- Floating Clock Pulse & Quick Next Stage Buttons (Top-Right) -->
       <div class="wb-tools-tr">
-        <button id="btn-clock-pulse" class="clk-pulse-btn hidden" title="クロックを1拍進める (0→1→0)">⚡ CLK脈動</button>
-        <button id="btn-next-stage-quick" class="next-stage-quick-btn hidden" title="次のミッションへ進む">次のステージ ▶</button>
+        <button id="btn-clock-pulse" class="clk-pulse-btn hidden" title="クロックを1拍進める (0→1→0)"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> <span>CLK脈動</span></button>
+        <button id="btn-next-stage-quick" class="next-stage-quick-btn hidden" title="次のミッションへ進む"><span>次のステージ</span> <svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button>
       </div>
 
       <!-- Pin Navigation HUD Banner -->
       <div id="pin-guide-bar" class="pin-guide-bar hidden" role="status" aria-live="polite">
-        <span id="pin-guide-progress" class="pin-guide-progress">🧭 0/0</span>
+        <span id="pin-guide-progress" class="pin-guide-progress"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg> <span>0/0</span></span>
         <span id="pin-guide-text" class="pin-guide-text"></span>
         <div class="pin-guide-actions">
           <button id="btn-pin-guide-hint" class="pin-guide-btn" type="button" title="ヒント・スターター基板を開く">解説</button>
@@ -128,23 +128,23 @@
         </p>
         <div id="title-progress-meta" class="title-progress-meta hidden"></div>
         <div class="title-actions">
-          <button id="btn-title-start" class="title-btn-primary">▶ 第一章から物語をはじめる（PROLOGUE）</button>
-          <button id="btn-title-continue" class="title-btn-primary hidden">▶ つづきから</button>
+          <button id="btn-title-start" class="title-btn-primary"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg> <span>第一章から物語をはじめる（PROLOGUE）</span></button>
+          <button id="btn-title-continue" class="title-btn-primary hidden"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg> <span>つづきから</span></button>
           <div id="title-chapters-wrap" class="title-chapters-wrap hidden" aria-label="解放済みの章から始める">
-            <button id="btn-title-chapter2" class="title-btn-chapter2 hidden" type="button">☀ 第二章：青空への帰還</button>
-            <button id="btn-title-chapter3" class="title-btn-chapter3 hidden" type="button">📡 第三章：記憶の大地</button>
-            <button id="btn-title-chapter4" class="title-btn-chapter4 hidden" type="button">🖥️ 第四章：OS対応PCハード</button>
-            <button id="btn-title-chapter5" class="title-btn-chapter5 hidden" type="button">⚡ 第五章：OSカーネル中核</button>
-            <button id="btn-title-chapter6" class="title-btn-chapter6 hidden" type="button">🐚 第六章：UNIX / ARK-OS</button>
+            <button id="btn-title-chapter2" class="title-btn-chapter2 hidden" type="button"><svg class="sg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"/><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"/><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"/></svg> <span>第二章：青空への帰還</span></button>
+            <button id="btn-title-chapter3" class="title-btn-chapter3 hidden" type="button"><svg class="sg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/></svg> <span>第三章：記憶の大地</span></button>
+            <button id="btn-title-chapter4" class="title-btn-chapter4 hidden" type="button"><svg class="sg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg> <span>第四章：OS対応PCハード</span></button>
+            <button id="btn-title-chapter5" class="title-btn-chapter5 hidden" type="button"><svg class="sg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> <span>第五章：OSカーネル中核</span></button>
+            <button id="btn-title-chapter6" class="title-btn-chapter6 hidden" type="button"><svg class="sg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 16 0c0 2.7-1.4 4.8-3.8 6.1L15 20H9l-1.2-1.9C5.4 16.8 4 14.7 4 12z"/><line x1="12" y1="19" x2="12" y2="4"/><line x1="12" y1="19" x2="8" y2="5.1"/><line x1="12" y1="19" x2="16" y2="5.1"/><line x1="12" y1="19" x2="5.1" y2="8.5"/><line x1="12" y1="19" x2="18.9" y2="8.5"/></svg> <span>第六章：UNIX / ARK-OS</span></button>
           </div>
-          <button id="btn-title-prologue" class="title-btn-secondary hidden" aria-hidden="true">🎬 プロローグをもう一度観る</button>
+          <button id="btn-title-prologue" class="title-btn-secondary hidden" aria-hidden="true"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="7" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="8" x2="7" y2="8"/><line x1="2" y1="16" x2="7" y2="16"/><line x1="17" y1="8" x2="22" y2="8"/><line x1="17" y1="16" x2="22" y2="16"/></svg> <span>プロローグをもう一度観る</span></button>
           <div id="title-ending-replays" class="title-ending-replays hidden" aria-hidden="true">
-            <button id="btn-title-end1" class="title-btn-secondary title-btn-ending hidden" type="button">🎬 第一章EDを観る</button>
-            <button id="btn-title-end2" class="title-btn-secondary title-btn-ending sky hidden" type="button">☀ 第二章EDを観る</button>
-            <button id="btn-title-end3" class="title-btn-secondary title-btn-ending horizon hidden" type="button">📡 第三章EDを観る</button>
-            <button id="btn-title-end4" class="title-btn-secondary title-btn-ending os-crt hidden" type="button">🖥️ 第四章EDを観る</button>
-            <button id="btn-title-end5" class="title-btn-secondary title-btn-ending kernel-core hidden" type="button">⚡ 第五章EDを観る</button>
-            <button id="btn-title-end6" class="title-btn-secondary title-btn-ending grand-finale hidden" type="button">🏆 最終章ED</button>
+            <button id="btn-title-end1" class="title-btn-secondary title-btn-ending hidden" type="button"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="7" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="8" x2="7" y2="8"/><line x1="2" y1="16" x2="7" y2="16"/><line x1="17" y1="8" x2="22" y2="8"/><line x1="17" y1="16" x2="22" y2="16"/></svg> <span>第一章EDを観る</span></button>
+            <button id="btn-title-end2" class="title-btn-secondary title-btn-ending sky hidden" type="button"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"/><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"/><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"/></svg> <span>第二章EDを観る</span></button>
+            <button id="btn-title-end3" class="title-btn-secondary title-btn-ending horizon hidden" type="button"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/></svg> <span>第三章EDを観る</span></button>
+            <button id="btn-title-end4" class="title-btn-secondary title-btn-ending os-crt hidden" type="button"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg> <span>第四章EDを観る</span></button>
+            <button id="btn-title-end5" class="title-btn-secondary title-btn-ending kernel-core hidden" type="button"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> <span>第五章EDを観る</span></button>
+            <button id="btn-title-end6" class="title-btn-secondary title-btn-ending grand-finale hidden" type="button"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/></svg> <span>最終章ED</span></button>
           </div>
         </div>
         <div class="title-footnote">CS知識ゼロから始める論理回路・自作CPUパズル</div>
@@ -164,7 +164,7 @@
             <div id="pro-dateline" class="pro-dateline">A.D. 2052</div>
             <div class="pro-topbar-right">
               <span id="pro-step-counter" class="pro-step-counter">1 / 23</span>
-              <button id="btn-pro-skip" class="pro-skip-btn">スキップ ⏭</button>
+              <button id="btn-pro-skip" class="pro-skip-btn"><span>スキップ</span> <svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg></button>
             </div>
           </div>
 
@@ -193,9 +193,9 @@
           <p id="pro-text" class="pro-text"></p>
           <div id="pro-choices" class="pro-choices hidden"></div>
           <div class="pro-footer">
-            <button id="btn-pro-prev" class="st-prev-btn" type="button" disabled>◀ 戻る</button>
-            <span id="pro-term-hint" class="term-hint-inline hidden">💡 下線タップで解説</span>
-            <button id="btn-pro-next" class="st-next-btn" type="button">次へ ▶</button>
+            <button id="btn-pro-prev" class="st-prev-btn" type="button" disabled><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg> <span>戻る</span></button>
+            <span id="pro-term-hint" class="term-hint-inline hidden"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.74V16a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-1.26A7 7 0 0 0 12 2z"/></svg> <span>下線タップで解説</span></span>
+            <button id="btn-pro-next" class="st-next-btn" type="button"><span>次へ</span> <svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button>
           </div>
         </div>
       </div>
@@ -212,7 +212,7 @@
         <span id="st-stage-badge" class="st-stage-badge">ACT 0 · 00</span>
         <div class="pro-topbar-right">
           <span id="st-progress" class="pro-step-counter">1 / 4</span>
-          <button id="btn-st-skip" class="pro-skip-btn" type="button">スキップ ⏭</button>
+          <button id="btn-st-skip" class="pro-skip-btn" type="button"><span>スキップ</span> <svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg></button>
         </div>
       </div>
 
@@ -234,9 +234,9 @@
         <p id="st-text" class="st-text"></p>
       </div>
       <div class="st-footer">
-        <button id="btn-st-prev" class="st-prev-btn" type="button" disabled>◀ 戻る</button>
+        <button id="btn-st-prev" class="st-prev-btn" type="button" disabled><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg> <span>戻る</span></button>
         <span class="st-tap-hint">タップでも進む</span>
-        <button id="btn-st-next" class="st-next-btn" type="button">次へ ▶</button>
+        <button id="btn-st-next" class="st-next-btn" type="button"><span>次へ</span> <svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button>
       </div>
     </div>
   </div>
@@ -246,7 +246,7 @@
     <div id="modal-panel" class="modal-panel">
       <div class="modal-header">
         <h3 id="modal-title" class="modal-title"></h3>
-        <button id="modal-close" class="modal-close" aria-label="閉じる">✕</button>
+        <button id="modal-close" class="modal-close" aria-label="閉じる"><svg class="sg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
       <div id="modal-body" class="modal-body"></div>
       <div id="modal-footer" class="modal-footer"></div>
@@ -258,33 +258,33 @@
     <div class="gp-card">
       <div class="gp-header">
         <div class="gp-header-left">
-          <button id="gp-back-top" class="gp-back-top hidden" type="button">◀ 戻る</button>
-          <span id="gp-category" class="gp-category">📖 用語解説</span>
+          <button id="gp-back-top" class="gp-back-top hidden" type="button"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg> <span>戻る</span></button>
+          <span id="gp-category" class="gp-category"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg> <span>用語解説</span></span>
         </div>
-        <button id="gp-close" class="gp-close" type="button" aria-label="閉じる">✕</button>
+        <button id="gp-close" class="gp-close" type="button" aria-label="閉じる"><svg class="sg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
       <div class="gp-body">
         <div id="gp-title" class="gp-title"></div>
         <div id="gp-reading" class="gp-reading"></div>
         <div id="gp-pins-wrap" class="gp-pins-wrap hidden"></div>
         <div id="gp-view-tabs" class="gp-view-tabs hidden" role="tablist" aria-label="表示切替">
-          <button id="gp-tab-diagram" class="gp-view-tab active" type="button" role="tab" aria-selected="true">⚡ 動く仕組み図解</button>
-          <button id="gp-tab-circuit" class="gp-view-tab" type="button" role="tab" aria-selected="false">🔧 自分が作った回路</button>
+          <button id="gp-tab-diagram" class="gp-view-tab active" type="button" role="tab" aria-selected="true"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> <span>動く仕組み図解</span></button>
+          <button id="gp-tab-circuit" class="gp-view-tab" type="button" role="tab" aria-selected="false"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> <span>自分が作った回路</span></button>
         </div>
         <div id="gp-diagram-wrap" class="vc-live-wrap gp-diagram-wrap hidden">
-          <div class="gp-diagram-hint">⚡ 動くモジュール図解（タップで状態切替）</div>
+          <div class="gp-diagram-hint"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> <span>動くモジュール図解（タップで状態切替）</span></div>
           <canvas id="gp-live-canvas" class="vc-live-canvas" aria-label="モジュール動く図解"></canvas>
         </div>
         <div id="gp-my-circuit-wrap" class="gp-my-circuit-wrap hidden">
           <div id="gp-circuit-head" class="gp-circuit-head"></div>
-          <div id="gp-circuit-step-badge" class="inspector-live-step-badge">⚡ 自動稼働デモ中...</div>
+          <div id="gp-circuit-step-badge" class="inspector-live-step-badge"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> <span>自動稼働デモ中...</span></div>
           <div id="gp-circuit-svg-host" class="gp-circuit-svg-host"></div>
           <div id="gp-circuit-meta" class="gp-circuit-meta"></div>
           <div id="gp-circuit-subchips" class="gp-circuit-subchips hidden"></div>
         </div>
         <p id="gp-summary" class="gp-summary"></p>
         <div id="gp-analogy-wrap" class="gp-analogy-wrap hidden">
-          <div class="gp-analogy-lbl">💡 たとえるなら</div>
+          <div class="gp-analogy-lbl"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.74V16a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-1.26A7 7 0 0 0 12 2z"/></svg> <span>たとえるなら</span></div>
           <div id="gp-analogy" class="gp-analogy"></div>
         </div>
         <div id="gp-related-wrap" class="gp-related-wrap hidden">
@@ -293,7 +293,7 @@
         </div>
       </div>
       <div class="gp-footer">
-        <button id="gp-back-bottom" class="btn btn-amber gp-back-bottom hidden" type="button">◀ ひとつ戻る</button>
+        <button id="gp-back-bottom" class="btn btn-amber gp-back-bottom hidden" type="button"><svg class="sg-ico xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg> <span>ひとつ戻る</span></button>
         <button id="gp-done" class="btn btn-primary gp-done-btn" type="button">わかった（閉じる）</button>
       </div>
     </div>
@@ -302,6 +302,6 @@
   <!-- TOAST NOTIFICATION -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./src/main.js?v=51"></script>
+  <script type="module" src="./src/main.js?v=52"></script>
 </body>
 </html>

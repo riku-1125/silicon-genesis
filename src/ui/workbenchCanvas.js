@@ -1050,38 +1050,104 @@ export class WorkbenchCanvas {
       const def = getChipDef(this.armedChipType, this.customChips);
       const hintLabel = def?.shortRuleJa || def?.titleJa || '';
       const hint = hintLabel ? `｜${hintLabel}` : '';
-      this._drawCanvasBanner(ctx, w, h, `＋ [${def?.name || this.armedChipType}] 置く場所をタップ${hint}`, '#ffb347');
+      this._drawCanvasBanner(ctx, w, h, `[${def?.name || this.armedChipType}] 置く場所をタップ${hint}`, '#ffb347', 'plus');
     } else if (this.gesture?.kind === 'dragNode' && this.gesture.moved) {
-      this._drawCanvasBanner(ctx, w, h, '✋ モジュールを移動中（指を離すと配置）', '#ffd166');
+      this._drawCanvasBanner(ctx, w, h, 'モジュールを移動中（指を離すと配置）', '#ffd166', 'move');
     } else if (this.pendingPin) {
       const msg =
         this.pendingPin.role === 'src'
-          ? '⚡ 接続先の「入力ピン（丸印）」をタップ'
-          : '⚡ 接続元の「出力ピン（丸印）」をタップ';
-      this._drawCanvasBanner(ctx, w, h, msg, '#52e3b6');
+          ? '接続先の「入力ピン（丸印）」をタップ'
+          : '接続元の「出力ピン（丸印）」をタップ';
+      this._drawCanvasBanner(ctx, w, h, msg, '#52e3b6', 'wire');
     } else if (this.simulator?.unstable) {
-      this._drawCanvasBanner(ctx, w, h, '⚠ 信号が無限ループ（発振）しています！', '#ff6b6b');
+      this._drawCanvasBanner(ctx, w, h, '信号が無限ループ（発振）しています！', '#ff6b6b', 'warn');
     }
 
     ctx.restore();
   }
 
-  _drawCanvasBanner(ctx, w, h, text, accent) {
+  _drawCanvasBanner(ctx, w, h, text, accent, iconKind = null) {
     ctx.save();
     ctx.font = 'bold 11.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
-    const tw = Math.min(w - 20, ctx.measureText(text).width + 24);
+    const iconSlot = iconKind ? 18 : 0;
+    const textW = ctx.measureText(text).width;
+    const tw = Math.min(w - 20, textW + 24 + iconSlot);
     const x = (w - tw) / 2;
     const y = this.pinGuide ? (h < 320 ? 74 : 92) : 46;
+    const cy = y + 13;
     ctx.fillStyle = 'rgba(12, 18, 25, 0.94)';
     this._roundRect(ctx, x, y, tw, 26, 13);
     ctx.fill();
     ctx.strokeStyle = accent;
     ctx.lineWidth = 1.5;
     ctx.stroke();
+    if (iconKind) {
+      const ix = x + 15;
+      ctx.save();
+      ctx.strokeStyle = accent;
+      ctx.fillStyle = accent;
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (iconKind === 'plus') {
+        ctx.beginPath();
+        ctx.moveTo(ix - 4, cy);
+        ctx.lineTo(ix + 4, cy);
+        ctx.moveTo(ix, cy - 4);
+        ctx.lineTo(ix, cy + 4);
+        ctx.stroke();
+      } else if (iconKind === 'move') {
+        ctx.beginPath();
+        ctx.moveTo(ix - 5, cy);
+        ctx.lineTo(ix + 5, cy);
+        ctx.moveTo(ix, cy - 5);
+        ctx.lineTo(ix, cy + 5);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(ix - 3.2, cy - 2);
+        ctx.lineTo(ix - 5.2, cy);
+        ctx.lineTo(ix - 3.2, cy + 2);
+        ctx.moveTo(ix + 3.2, cy - 2);
+        ctx.lineTo(ix + 5.2, cy);
+        ctx.lineTo(ix + 3.2, cy + 2);
+        ctx.moveTo(ix - 2, cy - 3.2);
+        ctx.lineTo(ix, cy - 5.2);
+        ctx.lineTo(ix + 2, cy - 3.2);
+        ctx.moveTo(ix - 2, cy + 3.2);
+        ctx.lineTo(ix, cy + 5.2);
+        ctx.lineTo(ix + 2, cy + 3.2);
+        ctx.stroke();
+      } else if (iconKind === 'wire') {
+        ctx.beginPath();
+        ctx.moveTo(ix + 1, cy - 5.5);
+        ctx.lineTo(ix - 3.8, cy + 0.5);
+        ctx.lineTo(ix, cy + 0.5);
+        ctx.lineTo(ix - 1, cy + 5.5);
+        ctx.lineTo(ix + 3.8, cy - 0.5);
+        ctx.lineTo(ix, cy - 0.5);
+        ctx.closePath();
+        ctx.fill();
+      } else if (iconKind === 'warn') {
+        ctx.beginPath();
+        ctx.moveTo(ix, cy - 5);
+        ctx.lineTo(ix + 5.5, cy + 4.5);
+        ctx.lineTo(ix - 5.5, cy + 4.5);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(ix, cy - 1.7);
+        ctx.lineTo(ix, cy + 1.4);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(ix, cy + 3.1, 0.75, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     ctx.fillStyle = accent;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, w / 2, y + 13.5, tw - 16);
+    ctx.fillText(text, w / 2 + iconSlot / 2, y + 13.5, tw - 16 - iconSlot);
     ctx.restore();
   }
 
@@ -1297,9 +1363,26 @@ export class WorkbenchCanvas {
         ctx.textBaseline = 'middle';
         ctx.fillText(`${spec.base} [${spec.width}b]`, r.boxX + r.boxW / 2, r.boxY + r.boxH * 0.3, r.boxW - 8);
 
+        const valCy = r.boxY + r.boxH * 0.72;
+        const valCx = r.boxX + r.boxW / 2;
         ctx.font = `bold ${tall ? 14 : 12.5}px monospace`;
         ctx.fillStyle = on ? '#fff5dc' : '#b7cee2';
-        ctx.fillText(`◀ ${val} ▶`, r.boxX + r.boxW / 2, r.boxY + r.boxH * 0.72, r.boxW - 8);
+        ctx.fillText(`${val}`, valCx, valCy, r.boxW - 24);
+        // Crisp geometric stepper arrows (avoid OS emoji rendering for U+25C0/U+25B6)
+        ctx.fillStyle = on ? '#ffd98a' : '#7b95ad';
+        const arrowOff = Math.min(r.boxW * 0.36, 22);
+        ctx.beginPath();
+        ctx.moveTo(valCx - arrowOff - 4, valCy);
+        ctx.lineTo(valCx - arrowOff + 1, valCy - 3.5);
+        ctx.lineTo(valCx - arrowOff + 1, valCy + 3.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(valCx + arrowOff + 4, valCy);
+        ctx.lineTo(valCx + arrowOff - 1, valCy - 3.5);
+        ctx.lineTo(valCx + arrowOff - 1, valCy + 3.5);
+        ctx.closePath();
+        ctx.fill();
       } else {
         const labelFont = tall ? 14 : 12.5;
         ctx.font = `bold ${labelFont}px monospace`;

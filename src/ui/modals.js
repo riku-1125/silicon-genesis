@@ -4,8 +4,8 @@
  * Campaign Map, CS History Codex, and Custom Chip Internal Schematic Inspector.
  */
 
-import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=51';
-import { CODEX_ENTRIES } from '../data/codex.js?v=51';
+import { ACTS, STAGES, SANDBOX_STAGE } from '../data/stages.js?v=52';
+import { CODEX_ENTRIES } from '../data/codex.js?v=52';
 import {
   ARK4_ISA_TABLE,
   ARK8_ISA_TABLE,
@@ -14,7 +14,7 @@ import {
   stageUsesIsaTable,
   stageUsesArk8IsaTable,
   stageUsesArk8OsIsaTable,
-} from '../data/symbolReference.js?v=51';
+} from '../data/symbolReference.js?v=52';
 import {
   GLOSSARY_TERMS,
   MODULE_ENCYCLOPEDIA_IDS,
@@ -23,11 +23,11 @@ import {
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=51';
+} from '../data/glossary.js?v=52';
 import { PRIMITIVE_CHIPS, getChipDef, computeCircuitMetrics, parsePinSpec } from '../engine/circuit.js';
-import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=51';
-import { hasPinGuide } from '../engine/pinGuide.js?v=51';
-import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=51';
+import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=52';
+import { hasPinGuide } from '../engine/pinGuide.js?v=52';
+import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=52';
 import {
   isStageUnlocked,
   isChapter1Cleared,
@@ -41,12 +41,12 @@ import {
   isChapter5Cleared,
   isChapter6Unlocked,
   isChapter6Cleared,
-} from '../state/storage.js?v=51';
-import { sound } from '../audio/sound.js?v=51';
-import { StoryDiagramGroup } from './storyDiagram.js?v=51';
-import { glossaryPopover } from './glossaryPopover.js?v=51';
-import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=51';
-import { svgIcon } from './icons.js?v=51';
+} from '../state/storage.js?v=52';
+import { sound } from '../audio/sound.js?v=52';
+import { StoryDiagramGroup } from './storyDiagram.js?v=52';
+import { glossaryPopover } from './glossaryPopover.js?v=52';
+import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=52';
+import { svgIcon } from './icons.js?v=52';
 
 function resolveSiliconStats(defOrMetrics, circuit = null, customChips = {}) {
   const calc = circuit ? computeCircuitMetrics(circuit, customChips) : null;
@@ -607,7 +607,7 @@ export class ModalManager {
                   <div class="hint-pin-guide-box">
                     <div class="hint-pin-guide-desc">文字だけで迷ったら、盤面上で「次につなぐ部品・ピン」を1本ずつ光らせて案内します。</div>
                     <button type="button" class="btn-pin-guide-toggle ${guideActive ? 'active' : ''}" id="btn-hint-pin-guide">
-                      ${guideActive ? '✔ 盤面ピンガイド稼働中（OFFにする）' : '🧭 盤面ピンガイドをONにして作業台へ'}
+                      ${guideActive ? `${svgIcon('check', 'xs')} 盤面ピンガイド稼働中（OFFにする）` : `${svgIcon('compass', 'xs')} 盤面ピンガイドをONにして作業台へ`}
                     </button>
                   </div>
                 `
@@ -632,7 +632,7 @@ export class ModalManager {
       const starterCardHtml = starterMeta
         ? `
           <div class="starter-board-card">
-            <div class="starter-board-head">🛠 大規模回路サポート：スターター基板（既習土台＋解説）</div>
+            <div class="starter-board-head">${svgIcon('wrench', 'xs')} 大規模回路サポート：スターター基板（既習土台＋解説）</div>
             ${
               starterMeta.title
                 ? `<div class="starter-board-title">${esc(starterMeta.title)}${
@@ -645,13 +645,13 @@ export class ModalManager {
             ${starterMeta.summary ? `<p class="starter-board-summary">${esc(starterMeta.summary)}</p>` : ''}
             <div class="starter-board-cols">
               <div class="starter-board-sec foundation">
-                <div class="starter-sec-title">✔ 土台に組んである既習部分（${starterMeta.foundationWireCount}本）</div>
+                <div class="starter-sec-title">${svgIcon('check', 'xs')} 土台に組んである既習部分（${starterMeta.foundationWireCount}本）</div>
                 <ul class="starter-sec-list">
                   ${(starterMeta.foundationPoints || []).map((pt) => `<li>${esc(pt)}</li>`).join('')}
                 </ul>
               </div>
               <div class="starter-board-sec core">
-                <div class="starter-sec-title">⚡ あなたが仕上げる核心配線（残り ${starterMeta.coreWireCount}本）</div>
+                <div class="starter-sec-title">${svgIcon('zap', 'xs')} あなたが仕上げる核心配線（残り ${starterMeta.coreWireCount}本）</div>
                 <ul class="starter-sec-list">
                   ${(starterMeta.coreGoalPoints || []).map((pt) => `<li>${esc(pt)}</li>`).join('')}
                 </ul>
@@ -659,10 +659,10 @@ export class ModalManager {
             </div>
             <div class="starter-board-note">※ 全${starterMeta.totalWireCount}本のうち既習の土台部分のみ盤面にセットします（左上の「↶ 戻す」で元の盤面へ戻せます）。</div>
             <div class="starter-board-actions">
-              <button type="button" class="btn btn-amber starter-btn" id="btn-hint-load-starter">🛠 スターター基板を盤面にセット</button>
+              <button type="button" class="btn btn-amber starter-btn" id="btn-hint-load-starter">${svgIcon('wrench', 'xs')} スターター基板を盤面にセット</button>
               ${
                 count >= hints.length
-                  ? `<button type="button" class="btn btn-emerald starter-btn" id="btn-hint-starter-guide">🛠 土台セット ＋ 🧭 ピンガイド開始</button>`
+                  ? `<button type="button" class="btn btn-emerald starter-btn" id="btn-hint-starter-guide">${svgIcon('wrench', 'xs')} 土台セット ＋ ${svgIcon('compass', 'xs')} ピンガイド開始</button>`
                   : ''
               }
             </div>
@@ -730,7 +730,11 @@ export class ModalManager {
     const rowsHtml = evalResult.results
       .map((r) => {
         const cls = r.passed ? 'row-pass' : 'row-fail';
-        const status = r.unstable ? '⚠ 発振' : r.passed ? '✔ OK' : '✘ NG';
+        const status = r.unstable
+          ? `${svgIcon('alert', 'xs')} 発振`
+          : r.passed
+            ? '✓ OK'
+            : '× NG';
         const isBus = Boolean(stage?.busMode && Array.isArray(r.busExpected));
         const pinDiffHtml =
           !r.passed && !r.unstable
@@ -755,7 +759,7 @@ export class ModalManager {
             <td>
               <div>${esc(r.label)}</div>
               ${pinDiffHtml}
-              ${!r.passed ? `<button class="mini-inspect-btn" data-load-idx="${r.index}">🔍 この入力を盤面で調べる ▶</button>` : ''}
+              ${!r.passed ? `<button class="mini-inspect-btn" data-load-idx="${r.index}">${svgIcon('search', 'xs')} この入力を盤面で調べる ▸</button>` : ''}
             </td>
             <td class="mono">${inputStr}</td>
             <td class="mono emerald">${expStr}</td>
@@ -768,21 +772,21 @@ export class ModalManager {
 
     const diagTip =
       stage?.kind === 'ark8_os_program'
-        ? '不合格の行にある <b>「🔍 この入力を盤面で調べる」</b> を押すと、その拍の CRT出力・K/Uモード・PC/SP/EPC・TRAP種別・カーネル実メモリ（PCB/ビットマップ/ヒープ/ディスク）が実機モニタに再現されます。実機パネルの <b>🔍MMU / 🔍PRIV / 🔍CPU</b> から内部配線もいつでも調べられます！'
+        ? `不合格の行にある <b>「${svgIcon('search', 'xs')} この入力を盤面で調べる」</b> を押すと、その拍の CRT出力・K/Uモード・PC/SP/EPC・TRAP種別・カーネル実メモリ（PCB/ビットマップ/ヒープ/ディスク）が実機モニタに再現されます。実機パネルの <b>${svgIcon('search', 'xs')}MMU / ${svgIcon('search', 'xs')}PRIV / ${svgIcon('search', 'xs')}CPU</b> から内部配線もいつでも調べられます！`
         : stage?.kind === 'ark8_program'
-          ? '不合格の行にある <b>「🔍 この入力を盤面で調べる」</b> を押すと、その拍の R0〜R3 と SRAM[0..15] が実機モニタに再現されます。実機パネルの <b>🔍ENC8 / 🔍SRAM / 🔍CPU</b> から内部配線もいつでも調べられます！'
+          ? `不合格の行にある <b>「${svgIcon('search', 'xs')} この入力を盤面で調べる」</b> を押すと、その拍の R0〜R3 と SRAM[0..15] が実機モニタに再現されます。実機パネルの <b>${svgIcon('search', 'xs')}ENC8 / ${svgIcon('search', 'xs')}SRAM / ${svgIcon('search', 'xs')}CPU</b> から内部配線もいつでも調べられます！`
           : stage?.kind === 'assembly_program'
-          ? '不合格の行にある <b>「🔍 この入力を盤面で調べる」</b> を押すと、そのステップの実行状態が実機モニタに再現されます。実機パネルの <b>🔍ENC / 🔍ROM / 🔍CPU</b> から内部配線もいつでも調べられます！'
+          ? `不合格の行にある <b>「${svgIcon('search', 'xs')} この入力を盤面で調べる」</b> を押すと、そのステップの実行状態が実機モニタに再現されます。実機パネルの <b>${svgIcon('search', 'xs')}ENC / ${svgIcon('search', 'xs')}ROM / ${svgIcon('search', 'xs')}CPU</b> から内部配線もいつでも調べられます！`
           : stage?.mode === 'physics'
-            ? '不合格の行にある <b>「🔍 この入力を盤面で調べる」</b> を押すと、その条件のスイッチ状態が実験台に再現されます。枠をタップして材料を入れ替えてみよう！'
-            : '不合格の行にある <b>「🔍 この入力を盤面で調べる」</b> を押すと、そのステップの入力と記憶状態がそのまま作業台に再現されます（赤枠の数字が期待値と異なる出力ビットです）。盤面上のチップを選んで <b>「📖 解説・内部」</b> を開けば、内部配線もそのまま調べられます！';
+            ? `不合格の行にある <b>「${svgIcon('search', 'xs')} この入力を盤面で調べる」</b> を押すと、その条件のスイッチ状態が実験台に再現されます。枠をタップして材料を入れ替えてみよう！`
+            : `不合格の行にある <b>「${svgIcon('search', 'xs')} この入力を盤面で調べる」</b> を押すと、そのステップの入力と記憶状態がそのまま作業台に再現されます（赤枠の数字が期待値と異なる出力ビットです）。盤面上のチップを選んで <b>「${svgIcon('bookOpen', 'xs')} 解説・内部」</b> を開けば、内部配線もそのまま調べられます！`;
 
     this.open({
       title: `ハコ診断レポート：${evalResult.passedCount} / ${evalResult.totalCount} 合格`,
       bodyHtml: `
         ${
           evalResult.error
-            ? `<div class="callout callout-crimson">⚠ ${esc(evalResult.error)}</div>`
+            ? `<div class="callout callout-crimson">${svgIcon('alert', 'xs')} ${esc(evalResult.error)}</div>`
             : ''
         }
         <div class="callout callout-amber">
@@ -833,7 +837,7 @@ export class ModalManager {
       .map(
         (entry) => `
           <div class="codex-preview">
-            <div class="codex-tag">📖 CS史アーカイブ解放 · ${esc(entry.year)}</div>
+            <div class="codex-tag">${svgIcon('bookOpen', 'xs')} CS史アーカイブ解放 · ${esc(entry.year)}</div>
             <div class="codex-term">${esc(entry.term)}</div>
             <p>${esc(entry.body[0])}</p>
           </div>
@@ -856,7 +860,7 @@ export class ModalManager {
       const clearedCount = journeyStats?.clearedCount ?? STAGES.length;
       finaleBanner = `
         <div class="victory-cert-card grand-finale">
-          <div class="vcert-eyebrow">🏆 SILICON GENESIS // GRAND FINALE — ALL 6 CHAPTERS COMPLETE!!</div>
+          <div class="vcert-eyebrow">${svgIcon('trophy', 'xs')} SILICON GENESIS // GRAND FINALE — ALL 6 CHAPTERS COMPLETE!!</div>
           <div class="vcert-title">全6章・全${STAGES.length}ステージ完全制覇 — UNIX環境『ARK-OS』＆ 対話シェル arksh 稼働！！</div>
           <p class="vcert-desc">1粒の砂（MOSFET物理スイッチ）から <code>NAND</code>・<code>ARK-4</code>・<code>ARK-8</code>・<code>ARK8_OS_HW</code>・<code>RAM_BANK (REG_8B)</code> を積み上げ、ついに <code>fork</code>・<code>wait</code>・<code>exec</code>・<code>inode</code>・<code>fd</code>・電源断永続化・対話シェル <code>arksh</code>（<code>cat log</code>）の全系統を自作シリコン実機上で完全統合しました！ ゼロから人類の計算機文明を創り上げた偉業ここに完結！！</p>
           <div class="vcert-grid">
@@ -864,11 +868,11 @@ export class ModalManager {
             <div class="vcert-stat"><span class="vcert-lbl">実機シリコン</span><strong>${boardSw.toLocaleString()} FET</strong><small>CPU ${osNand.toLocaleString()}N · 拡張基板 ${boardNand.toLocaleString()}N</small></div>
             <div class="vcert-stat"><span class="vcert-lbl">完全制覇</span><strong>${clearedCount} / ${STAGES.length}</strong><small>全6章 · 自作チップ ${forgedCount}種</small></div>
           </div>
-          <div class="vcert-chain">砂(MOSFET) → NAND → ARK-4 → ARK-8 → ARK8_OS_HW(19,446FET) → カーネル → fork/exec/inode → 🐚arksh</div>
+          <div class="vcert-chain">砂(MOSFET) → NAND → ARK-4 → ARK-8 → ARK8_OS_HW(19,446FET) → カーネル → fork/exec/inode → ${svgIcon('shell', 'xs')}arksh</div>
           ${
             onExportSilicon
               ? `<div class="vcert-export-row">
-                  <button type="button" class="btn-silicon-pill cert" id="btn-victory-cert-verilog">💾 完全制覇 ARK-OS 実シリコン＋UNIX設計図 (Verilog HDL) を書き出す</button>
+                  <button type="button" class="btn-silicon-pill cert" id="btn-victory-cert-verilog">${svgIcon('save', 'xs')} 完全制覇 ARK-OS 実シリコン＋UNIX設計図 (Verilog HDL) を書き出す</button>
                 </div>`
               : ''
           }
@@ -881,7 +885,7 @@ export class ModalManager {
       const clearedCount = journeyStats?.clearedCount ?? STAGES.length;
       finaleBanner = `
         <div class="victory-cert-card kernel-core">
-          <div class="vcert-eyebrow">⚡ SILICON GENESIS // CHAPTER V COMPLETE (OS KERNEL CORE)</div>
+          <div class="vcert-eyebrow">${svgIcon('bolt', 'xs')} SILICON GENESIS // CHAPTER V COMPLETE (OS KERNEL CORE)</div>
           <div class="vcert-title">第五章完結 — ARK-OS マイクロカーネル中核稼働！！</div>
           <p class="vcert-desc">ディスク起動（Bootloader）・物理メモリ管理（<code>kalloc/kfree</code>）・動的ヒープ衝突ガード（<code>sbrk</code>）・マルチ <code>SYSCALL</code>・<code>PCB</code>＋<code>vDSO</code> 文脈切替・<code>TMR_IRQ</code> 強制プリエンプション・暴走プロセス隔離のすべてを自作 <code>ARK8_OS_HW</code> 実シリコン上で統合稼働させ、328名全員を磁気嵐から守り抜きました！ 次はいよいよ最終章・第6章「ファイルシステム <code>inode</code> ＆ 対話シェル <code>arksh</code>」へ！</p>
           <div class="vcert-grid">
@@ -889,11 +893,11 @@ export class ModalManager {
             <div class="vcert-stat"><span class="vcert-lbl">実機シリコン</span><strong>${osNand.toLocaleString()} NAND</strong><small>MOSFET ${osSw.toLocaleString()}個 ＋ 抵抗 ${osPull.toLocaleString()}本</small></div>
             <div class="vcert-stat"><span class="vcert-lbl">復元レコード</span><strong>${clearedCount} / ${STAGES.length}</strong><small>自作チップ ${forgedCount}種</small></div>
           </div>
-          <div class="vcert-chain">砂(MOSFET) → ARK8_OS_HW → Boot/kalloc/sbrk/SYSCALL → PCB/RR/隔離 → ⚡ARK-OS中核 → 第6章 inode＆arksh</div>
+          <div class="vcert-chain">砂(MOSFET) → ARK8_OS_HW → Boot/kalloc/sbrk/SYSCALL → PCB/RR/隔離 → ${svgIcon('bolt', 'xs')}ARK-OS中核 → 第6章 inode＆arksh</div>
           ${
             onExportSilicon
               ? `<div class="vcert-export-row">
-                  <button type="button" class="btn-silicon-pill cert" id="btn-victory-cert-verilog">💾 ARK-OS実シリコン＋カーネル設計図 (Verilog HDL) を書き出す</button>
+                  <button type="button" class="btn-silicon-pill cert" id="btn-victory-cert-verilog">${svgIcon('save', 'xs')} ARK-OS実シリコン＋カーネル設計図 (Verilog HDL) を書き出す</button>
                 </div>`
               : ''
           }
@@ -906,7 +910,7 @@ export class ModalManager {
       const clearedCount = journeyStats?.clearedCount ?? STAGES.length;
       finaleBanner = `
         <div class="victory-cert-card os-crt">
-          <div class="vcert-eyebrow">🖥️ SILICON GENESIS // CHAPTER IV COMPLETE (HARDWARE HALF FINALE)</div>
+          <div class="vcert-eyebrow">${svgIcon('monitor', 'xs')} SILICON GENESIS // CHAPTER IV COMPLETE (HARDWARE HALF FINALE)</div>
           <div class="vcert-title">第四章完結 — OS対応PCハードウェア完全起動！！</div>
           <p class="vcert-desc">統一256Bメモリ・MMIO緑色CRT・スタック・周期タイマー割込・MMU砂箱・K/U特権保護・割込ベクタをすべて自作シリコンで結集した <code>ARK8_OS_HW</code> が、正規 <code>SYSCALL</code>・<code>TMR_IRQ</code>・不正攻撃遮断 <code>FAULT</code> の3大トラップを完全制圧しました！ ハードウェア編4部作ここに完結——次はいよいよ第5章「OSカーネル中核」へ！</p>
           <div class="vcert-grid">
@@ -914,11 +918,11 @@ export class ModalManager {
             <div class="vcert-stat"><span class="vcert-lbl">OS対応CPU</span><strong>${osNand.toLocaleString()} NAND</strong><small>MOSFET ${osSw.toLocaleString()}個 ＋ 抵抗 ${osPull.toLocaleString()}本</small></div>
             <div class="vcert-stat"><span class="vcert-lbl">復元レコード</span><strong>${clearedCount} / ${STAGES.length}</strong><small>自作チップ ${forgedCount}種</small></div>
           </div>
-          <div class="vcert-chain">砂(MOSFET) → NAND → ARK4 → ARK8 → 統一RAM/MMIO/STACK → TMR/MMU/PRIV/VEC → 🖥️ARK8_OS_HW → 第5章カーネル</div>
+          <div class="vcert-chain">砂(MOSFET) → NAND → ARK4 → ARK8 → 統一RAM/MMIO/STACK → TMR/MMU/PRIV/VEC → ${svgIcon('monitor', 'xs')}ARK8_OS_HW → 第5章カーネル</div>
           ${
             onExportSilicon
               ? `<div class="vcert-export-row">
-                  <button type="button" class="btn-silicon-pill cert" id="btn-victory-cert-verilog">💾 OS対応PC実シリコン設計図 (Verilog HDL) を書き出す</button>
+                  <button type="button" class="btn-silicon-pill cert" id="btn-victory-cert-verilog">${svgIcon('save', 'xs')} OS対応PC実シリコン設計図 (Verilog HDL) を書き出す</button>
                 </div>`
               : ''
           }
@@ -931,7 +935,7 @@ export class ModalManager {
       const clearedCount = journeyStats?.clearedCount ?? STAGES.length;
       finaleBanner = `
         <div class="victory-cert-card horizon">
-          <div class="vcert-eyebrow">📡 SILICON GENESIS // CHAPTER III COMPLETE</div>
+          <div class="vcert-eyebrow">${svgIcon('radio', 'xs')} SILICON GENESIS // CHAPTER III COMPLETE</div>
           <div class="vcert-title">第三章完結 — 記憶の大地と8ビット汎用計算機！！</div>
           <p class="vcert-desc">1万4千個超の自作MOSFETからなる新世代8ビット計算機 <code>ARK8_SYS</code> と書き換え可能な <code>SRAM_16B</code> 上で、真の汎用ループ乗算（22×11＝242）が完全動作しました！ 次はいよいよ第4章の統一RAM・スタック・MMIO・MMU、第5章のカーネル、第6章のUNIX系OS『ARK-OS』へ（全6章）！</p>
           <div class="vcert-grid">
@@ -943,7 +947,7 @@ export class ModalManager {
           ${
             onExportSilicon
               ? `<div class="vcert-export-row">
-                  <button type="button" class="btn-silicon-pill cert" id="btn-victory-cert-verilog">💾 8bit実シリコン設計図 (Verilog HDL) を書き出す</button>
+                  <button type="button" class="btn-silicon-pill cert" id="btn-victory-cert-verilog">${svgIcon('save', 'xs')} 8bit実シリコン設計図 (Verilog HDL) を書き出す</button>
                 </div>`
               : ''
           }
@@ -956,19 +960,19 @@ export class ModalManager {
       const clearedCount = journeyStats?.clearedCount ?? STAGES.length;
       finaleBanner = `
         <div class="victory-cert-card sky">
-          <div class="vcert-eyebrow">☀ SILICON GENESIS // CHAPTER II COMPLETE</div>
+          <div class="vcert-eyebrow">${svgIcon('sun', 'xs')} SILICON GENESIS // CHAPTER II COMPLETE</div>
           <div class="vcert-title">第二章完結 — 42年ぶりの青空への帰還！！</div>
-          <p class="vcert-desc">砂（シリコン）から鍛えた <code>ARK4_SYS</code> と純粋4命令アセンブリが地上大ハッチを開き、118人全員を青空へ導きました！ <b>📡 第三章「記憶の大地」（STAGE 27〜42）</b> が解放されました！</p>
+          <p class="vcert-desc">砂（シリコン）から鍛えた <code>ARK4_SYS</code> と純粋4命令アセンブリが地上大ハッチを開き、118人全員を青空へ導きました！ <b>${svgIcon('radio', 'xs')} 第三章「記憶の大地」（STAGE 27〜42）</b> が解放されました！</p>
           <div class="vcert-grid">
             <div class="vcert-stat"><span class="vcert-lbl">昇格称号</span><strong>アーク7 最高主任技師</strong></div>
             <div class="vcert-stat"><span class="vcert-lbl">自作計算機</span><strong>${sysNand} NAND</strong><small>MOSFET ${sysSw}個 ＋ 抵抗 ${sysPull}本</small></div>
             <div class="vcert-stat"><span class="vcert-lbl">復元レコード</span><strong>${clearedCount} / ${STAGES.length}</strong><small>自作チップ ${forgedCount}種</small></div>
           </div>
-          <div class="vcert-chain">砂(MOSFET) → NAND → 加算器 → ラッチ → CPU → ENC＋ROM → アセンブリ → ☀青空</div>
+          <div class="vcert-chain">砂(MOSFET) → NAND → 加算器 → ラッチ → CPU → ENC＋ROM → アセンブリ → ${svgIcon('sun', 'xs')}青空</div>
           ${
             onExportSilicon
               ? `<div class="vcert-export-row">
-                  <button type="button" class="btn-silicon-pill cert" id="btn-victory-cert-verilog">💾 実シリコン設計図 (Verilog HDL) を書き出す</button>
+                  <button type="button" class="btn-silicon-pill cert" id="btn-victory-cert-verilog">${svgIcon('save', 'xs')} 実シリコン設計図 (Verilog HDL) を書き出す</button>
                 </div>`
               : ''
           }
@@ -980,15 +984,15 @@ export class ModalManager {
       const forgedCount = journeyStats?.forgedChipCount ?? 18;
       finaleBanner = `
         <div class="victory-cert-card">
-          <div class="vcert-eyebrow">★ CHAPTER I COMPLETE // HELLO, WORLD.</div>
+          <div class="vcert-eyebrow">${svgIcon('star', 'xs')} CHAPTER I COMPLETE // HELLO, WORLD.</div>
           <div class="vcert-title">第一章完結 — 自作CPU『ARK-4』稼働開始！</div>
-          <p class="vcert-desc">地上ビーコンから <code>"HELLO, WORLD."</code> が届き、生存シェルター『アーク3』と繋がりました！ <b>☀ 第二章「青空への帰還」（STAGE 18〜26）</b> が解放されました！</p>
+          <p class="vcert-desc">地上ビーコンから <code>"HELLO, WORLD."</code> が届き、生存シェルター『アーク3』と繋がりました！ <b>${svgIcon('sun', 'xs')} 第二章「青空への帰還」（STAGE 18〜26）</b> が解放されました！</p>
           <div class="vcert-grid">
             <div class="vcert-stat"><span class="vcert-lbl">昇格称号</span><strong>アーク7 主任技師</strong></div>
             <div class="vcert-stat"><span class="vcert-lbl">自作CPU規模</span><strong>${cpuNand} NAND</strong><small>MOSFET ${cpuSw}個 ＋ 抵抗 ${cpuPull}本</small></div>
             <div class="vcert-stat"><span class="vcert-lbl">鍛えたチップ</span><strong>${forgedCount} 種</strong><small>全${MODULE_ENCYCLOPEDIA_IDS.length}図鑑連動</small></div>
           </div>
-          <div class="vcert-chain">砂(MOSFET) → NAND → 論理ゲート → 4bit加算器 → 記憶回路 → 🧠ARK-4</div>
+          <div class="vcert-chain">砂(MOSFET) → NAND → 論理ゲート → 4bit加算器 → 記憶回路 → ${svgIcon('cpu', 'xs')}ARK-4</div>
         </div>`;
     }
 
@@ -1028,31 +1032,31 @@ export class ModalManager {
 
     const nextBtnLabel =
       stage.id === 'stage_17'
-        ? '☀ 第二章「青空への帰還」(STAGE 18) へ進む ▶'
+        ? `${svgIcon('sun', 'xs')} 第二章「青空への帰還」(STAGE 18) へ進む ▸`
         : stage.id === 'stage_24'
-          ? '📡 第三章「記憶の大地」(STAGE 27) へ進む ▶'
+          ? `${svgIcon('radio', 'xs')} 第三章「記憶の大地」(STAGE 27) へ進む ▸`
           : stage.id === 'stage_42'
-            ? '🖥️ 第四章「OS対応PCハード完結」(STAGE 43) へ進む ▶'
+            ? `${svgIcon('monitor', 'xs')} 第四章「OS対応PCハード完結」(STAGE 43) へ進む ▸`
             : stage.id === 'stage_54'
-              ? '⚡ 第五章「OSカーネル中核」(STAGE 55) へ進む ▶'
+              ? `${svgIcon('bolt', 'xs')} 第五章「OSカーネル中核」(STAGE 55) へ進む ▸`
               : stage.id === 'stage_62'
-                ? '🐚 第六章「UNIX環境 ARK-OS（最終章）」(STAGE 63) へ進む ▶'
-                : '次のミッションへ進む ▶';
+                ? `${svgIcon('shell', 'xs')} 第六章「UNIX環境 ARK-OS（最終章）」(STAGE 63) へ進む ▸`
+                : '次のミッションへ進む ▸';
 
     this.open({
       title: isCh6Finale
-        ? '🏆 SILICON GENESIS — 全6章・最終章『ARK-OS』完全制覇！！'
+        ? 'SILICON GENESIS — 全6章・最終章『ARK-OS』完全制覇！！'
         : isCh5Finale
-          ? '⚡ SILICON GENESIS — 第五章・OSカーネル中核 完結！！'
+          ? 'SILICON GENESIS — 第五章・OSカーネル中核 完結！！'
           : stage.isChapter4Finale
-            ? '🖥️ SILICON GENESIS — 第四章・OS対応PCハード 完結！！'
+            ? 'SILICON GENESIS — 第四章・OS対応PCハード 完結！！'
             : stage.isChapter3Finale
-              ? '📡 SILICON GENESIS — 第三章・記憶の大地 完結！！'
+              ? 'SILICON GENESIS — 第三章・記憶の大地 完結！！'
               : stage.isChapter2Finale
-                ? '☀ SILICON GENESIS — 第二章・青空への帰還 完結！！'
+                ? 'SILICON GENESIS — 第二章・青空への帰還 完結！！'
                 : stage.isFinale
-                  ? '★ 第一章完結 — 文明再起動完了！'
-                  : `✔ STAGE ${stage.code} クリア！`,
+                  ? '第一章完結 — 文明再起動完了！'
+                  : `✓ STAGE ${stage.code} クリア！`,
       bodyHtml: `
         ${finaleBanner}
         <div class="victory-chip-stage">
@@ -1080,31 +1084,31 @@ export class ModalManager {
         ${
           hasNextStage
             ? `<button class="btn btn-emerald" id="btn-victory-next">${nextBtnLabel}</button>`
-            : `<button class="btn btn-emerald" id="btn-victory-sandbox">自由実験室（FREE LAB）へ ▶</button>`
+            : `<button class="btn btn-emerald" id="btn-victory-sandbox">自由実験室（FREE LAB）へ ▸</button>`
         }
         ${
           onReplayEnding
             ? `<button class="btn btn-sky" id="btn-victory-ending">${
                 isCh6Finale
-                  ? '🏆 最終章エンディングをもう一度観る'
+                  ? `${svgIcon('trophy', 'xs')} 最終章エンディングをもう一度観る`
                   : isCh5Finale
-                    ? '⚡ 第五章エンディングをもう一度観る'
+                    ? `${svgIcon('bolt', 'xs')} 第五章エンディングをもう一度観る`
                     : stage.isChapter4Finale
-                      ? '🖥️ 第四章エンディングをもう一度観る'
+                      ? `${svgIcon('monitor', 'xs')} 第四章エンディングをもう一度観る`
                       : stage.isChapter3Finale
-                        ? '📡 第三章エンディングをもう一度観る'
+                        ? `${svgIcon('radio', 'xs')} 第三章エンディングをもう一度観る`
                         : stage.isChapter2Finale
-                          ? '☀ 第二章エンディングをもう一度観る'
-                          : '🎬 第一章エンディングをもう一度観る'
+                          ? `${svgIcon('sun', 'xs')} 第二章エンディングをもう一度観る`
+                          : `${svgIcon('film', 'xs')} 第一章エンディングをもう一度観る`
               }</button>`
             : ''
         }
         ${
           onExportSilicon
-            ? `<button class="btn btn-silicon" id="btn-victory-verilog">💾 設計図(Verilog)</button>`
+            ? `<button class="btn btn-silicon" id="btn-victory-verilog">${svgIcon('save', 'xs')} 設計図(Verilog)</button>`
             : ''
         }
-        <button class="btn btn-amber" id="btn-victory-codex">📖 CS図鑑を読む</button>
+        <button class="btn btn-amber" id="btn-victory-codex">${svgIcon('bookOpen', 'xs')} CS図鑑を読む</button>
         <button class="btn btn-ghost" id="btn-victory-stay">この回路に留まる</button>
       `,
     });
@@ -1375,7 +1379,7 @@ export class ModalManager {
           const chCleared = chStages.filter((s) => clearedSet.has(s.id)).length;
           const bannerHtml = `
             <div id="map-ch${ch.id}-anchor" class="map-dir-ch-banner ${chOpen ? '' : 'locked'}" style="--ch-accent:${ch.color}">
-              <span class="map-dir-ch-title">${chOpen ? '' : '🔒 '}${esc(ch.title)}</span>
+              <span class="map-dir-ch-title">${chOpen ? '' : `${svgIcon('lock', 'xs')} `}${esc(ch.title)}</span>
               <span class="cdx-metric-pill">${chCleared}/${chStages.length}</span>
             </div>
           `;
@@ -1426,7 +1430,7 @@ export class ModalManager {
                       ? '支給品'
                       : unlocked
                         ? '挑戦可'
-                        : '🔒';
+                        : null;
 
                   const subText = cleared
                     ? st.id === 'stage_00a'
@@ -1465,7 +1469,7 @@ export class ModalManager {
                         <span class="map-sub">${esc(subText)}</span>
                       </span>
                       <span class="map-row-right">
-                        <span class="cdx-metric-pill ${cleared ? 'is-ok' : isProvisioned ? 'is-prov' : ''}">${esc(rightMetric)}</span>
+                        <span class="cdx-metric-pill ${cleared ? 'is-ok' : isProvisioned ? 'is-prov' : ''}">${rightMetric === null ? svgIcon('lock', 'xs') : esc(rightMetric)}</span>
                         ${unlocked ? '<span class="cdx-chevron">›</span>' : ''}
                       </span>
                     </button>
@@ -1506,7 +1510,7 @@ export class ModalManager {
                   }</span>
                 </span>
                 <span class="map-row-right">
-                  <span class="cdx-metric-pill ${ch.ed.unlocked ? 'is-story' : ''}">${ch.ed.unlocked ? '再生' : '🔒'}</span>
+                  <span class="cdx-metric-pill ${ch.ed.unlocked ? 'is-story' : ''}">${ch.ed.unlocked ? '再生' : svgIcon('lock', 'xs')}</span>
                   ${ch.ed.unlocked ? '<span class="cdx-chevron">›</span>' : ''}
                 </span>
               </button>
@@ -1596,10 +1600,10 @@ export class ModalManager {
     this.bodyEl.querySelector('#btn-reset-save')?.addEventListener('click', () => {
       sound.playSwitch(false);
       this.openConfirm({
-        title: '⚠ セーブデータの初期化',
+        title: 'セーブデータの初期化',
         message: '進行状況と自作チップをすべて初期化して最初から始めますか？',
         subMessage: 'この操作は元に戻せません。プロローグから再スタートします。',
-        confirmLabel: '🗑 初期化する',
+        confirmLabel: '初期化する',
         cancelLabel: 'やめる',
         danger: true,
         onConfirm: () => onResetSave(),
@@ -1619,7 +1623,7 @@ export class ModalManager {
       initialModuleId = null,
       initialCodexId = null,
       onNextStage = null,
-      nextStageLabel = '次のミッションへ進む ▶',
+      nextStageLabel = '次のミッションへ進む ▸',
       onBackToVictory = null,
       onExportSilicon = null,
       onToast = null,
@@ -1859,7 +1863,7 @@ export class ModalManager {
     `;
 
     this.open({
-      title: `📖 アーク7 技術・歴史図鑑`,
+      title: `アーク7 技術・歴史図鑑`,
       bodyHtml: shellHtml,
       footerHtml,
     });
@@ -2008,7 +2012,7 @@ export class ModalManager {
             const lockedSummaryHtml = includeLocked
               ? `
                 <div class="cdx-locked-summary">
-                  <span class="cdx-locked-ico">🔒</span>
+                  <span class="cdx-locked-ico">${svgIcon('lock', 'xs')}</span>
                   <span class="cdx-locked-msg">
                     ${
                       unlockedInAct.length === 0
@@ -2100,7 +2104,7 @@ export class ModalManager {
             const lockedSummaryHtml = includeLocked
               ? `
                 <div class="cdx-locked-summary">
-                  <span class="cdx-locked-ico">🔒</span>
+                  <span class="cdx-locked-ico">${svgIcon('lock', 'xs')}</span>
                   <span class="cdx-locked-msg">
                     ${
                       unlockedInCh.length === 0
@@ -2205,11 +2209,11 @@ export class ModalManager {
 
       const prevNav = navHistory.length > 0 ? navHistory[navHistory.length - 1] : null;
       readerNavEl.innerHTML = `
-        <button type="button" id="btn-codex-to-list" class="cdx-nav-btn">◀ 一覧へ</button>
+        <button type="button" id="btn-codex-to-list" class="cdx-nav-btn">◂ 一覧へ</button>
         ${
           prevNav
-            ? `<button type="button" id="btn-codex-history-back" class="cdx-nav-btn is-prev">↩ ${esc(prevNav.label)}</button>`
-            : `<span class="cdx-nav-crumb">${activeTab === 'modules' ? '⚡ モジュール図鑑' : '📜 CS歴史アーカイブ'}</span>`
+            ? `<button type="button" id="btn-codex-history-back" class="cdx-nav-btn is-prev">↩ ${svgIcon(prevNav.tab === 'modules' ? 'zap' : 'scroll', 'xs')} ${esc(prevNav.label)}</button>`
+            : `<span class="cdx-nav-crumb">${activeTab === 'modules' ? `${svgIcon('zap', 'xs')} モジュール図鑑` : `${svgIcon('scroll', 'xs')} CS歴史アーカイブ`}</span>`
         }
       `;
 
@@ -2240,7 +2244,7 @@ export class ModalManager {
               ${
                 prevNeighborId
                   ? `<button type="button" class="cdx-pager-btn" data-step-id="${esc(prevNeighborId)}">
-                      <span class="cdx-pager-dir">◀ 前へ</span>
+                      <span class="cdx-pager-dir">◂ 前へ</span>
                       <span class="cdx-pager-lbl">${esc(getShortLabel(activeTab, prevNeighborId))}</span>
                     </button>`
                   : `<span class="cdx-pager-spacer"></span>`
@@ -2248,7 +2252,7 @@ export class ModalManager {
               ${
                 nextNeighborId
                   ? `<button type="button" class="cdx-pager-btn is-next" data-step-id="${esc(nextNeighborId)}">
-                      <span class="cdx-pager-dir">次へ ▶</span>
+                      <span class="cdx-pager-dir">次へ ▸</span>
                       <span class="cdx-pager-lbl">${esc(getShortLabel(activeTab, nextNeighborId))}</span>
                     </button>`
                   : `<span class="cdx-pager-spacer"></span>`
@@ -2270,12 +2274,12 @@ export class ModalManager {
         const forgedSilicon = forged ? resolveSiliconStats(forged, forged.circuit || null, customChips) : null;
 
         const detailBadge = isProvisionedOnly
-          ? `<span class="mod-status-badge provisioned">📦 標準支給品（未自作）</span>`
+          ? `<span class="mod-status-badge provisioned">${svgIcon('box', 'xs')} 標準支給品（未自作）</span>`
           : forged
-            ? `<span class="mod-status-badge forged">✔ 自作チップ登録済</span>`
+            ? `<span class="mod-status-badge forged">${svgIcon('check', 'xs')} 自作チップ登録済</span>`
             : cleared
-              ? `<span class="mod-status-badge cleared">✔ クリア・習得済</span>`
-              : `<span class="mod-status-badge">📖 動的図解</span>`;
+              ? `<span class="mod-status-badge cleared">${svgIcon('check', 'xs')} クリア・習得済</span>`
+              : `<span class="mod-status-badge">${svgIcon('bookOpen', 'xs')} 動的図解</span>`;
 
         const siliconSpecsHtml = forgedSilicon
           ? `
@@ -2303,7 +2307,7 @@ export class ModalManager {
         const diagramHtml = term.anim
           ? `
             <div class="cdx-detail-section">
-              <div class="cdx-sec-lbl">⚡ 動作アニメーション図解</div>
+              <div class="cdx-sec-lbl">${svgIcon('zap', 'xs')} 動作アニメーション図解</div>
               <div class="vc-live-wrap codex-diagram-wrap">
                 <canvas class="vc-live-canvas codex-live-canvas" data-anim="${esc(term.anim)}" aria-label="${esc(term.title)} 動く図解"></canvas>
               </div>
@@ -2316,7 +2320,7 @@ export class ModalManager {
             ? `
               <div class="codex-inspect-row">
                 <button type="button" class="mini-inspect-btn" data-inspect-chip="${esc(term.chipId)}" data-from-module="${esc(term.id)}">
-                  🔍 あなたが設計した [${esc(forged.name || term.chipId)}] の内部回路を見る ▶
+                  ${svgIcon('search', 'xs')} あなたが設計した [${esc(forged.name || term.chipId)}] の内部回路を見る ▸
                 </button>
               </div>
             `
@@ -2327,13 +2331,13 @@ export class ModalManager {
           linkedCodexEntries.length > 0
             ? `
               <div class="codex-crosslink-box">
-                <div class="codex-crosslink-lbl">📜 CS歴史図鑑（歴史・物理アーカイブ）</div>
+                <div class="codex-crosslink-lbl">${svgIcon('scroll', 'xs')} CS歴史図鑑（歴史・物理アーカイブ）</div>
                 <div class="codex-crosslink-list">
                   ${linkedCodexEntries
                     .map((entry) => {
                       const isHistoryOpen = unlockedSet.has(entry.id);
                       if (!isHistoryOpen) {
-                        return `<div class="cdx-locked-summary"><span class="cdx-locked-ico">🔒</span><span class="cdx-locked-msg">[${esc(entry.act)}] 未解読アーカイブ（対応回路クリアで解放）</span></div>`;
+                        return `<div class="cdx-locked-summary"><span class="cdx-locked-ico">${svgIcon('lock', 'xs')}</span><span class="cdx-locked-msg">[${esc(entry.act)}] 未解読アーカイブ（対応回路クリアで解放）</span></div>`;
                       }
                       return `
                         <button
@@ -2342,7 +2346,7 @@ export class ModalManager {
                           data-jump-codex="${esc(entry.id)}"
                           data-from-module="${esc(term.id)}"
                         >
-                          📜 ${esc(entry.term)} (${esc(entry.year)}) を読む ▶
+                          ${svgIcon('scroll', 'xs')} ${esc(entry.term)} (${esc(entry.year)}) を読む ▸
                         </button>
                       `;
                     })
@@ -2365,11 +2369,11 @@ export class ModalManager {
                       ? isModuleUnlocked(rel)
                       : isGlossaryTermUnlocked(rel.id, isSaveObj ? save : null);
                     if (!relOpen) {
-                      return `<span class="gp-related-chip locked">🔒 未取得（${esc(rel.unlockLabel || '進行で解放')}）</span>`;
+                      return `<span class="gp-related-chip locked">${svgIcon('lock', 'xs')} 未取得（${esc(rel.unlockLabel || '進行で解放')}）</span>`;
                     }
                     return `
                       <button type="button" class="gp-related-chip" data-jump-term="${esc(rel.id)}" data-from-module="${esc(term.id)}">
-                        ${isMod ? '⚡ ' : '📖 '}${esc(rel.title.split('（')[0])}
+                        ${svgIcon(isMod ? 'zap' : 'bookOpen', 'xs')} ${esc(rel.title.split('（')[0])}
                       </button>
                     `;
                   })
@@ -2403,7 +2407,7 @@ export class ModalManager {
               term.analogy
                 ? `
                   <div class="gp-analogy-wrap cdx-art-analogy">
-                    <div class="gp-analogy-lbl">💡 たとえるなら</div>
+                    <div class="gp-analogy-lbl">${svgIcon('lightbulb', 'xs')} たとえるなら</div>
                     <div class="gp-analogy">${esc(term.analogy)}</div>
                   </div>
                 `
@@ -2434,13 +2438,13 @@ export class ModalManager {
           linkedModules.length > 0
             ? `
               <div class="codex-crosslink-box">
-                <div class="codex-crosslink-lbl">⚡ 対応モジュール（動く図解・回路仕様）</div>
+                <div class="codex-crosslink-lbl">${svgIcon('zap', 'xs')} 対応モジュール（動く図解・回路仕様）</div>
                 <div class="codex-crosslink-list">
                   ${linkedModules
                     .map((mod) => {
                       const modOpen = isModuleUnlocked(mod);
                       if (!modOpen) {
-                        return `<span class="gp-related-chip locked">🔒 ${esc(mod.unlockLabel || '未取得モジュール')}</span>`;
+                        return `<span class="gp-related-chip locked">${svgIcon('lock', 'xs')} ${esc(mod.unlockLabel || '未取得モジュール')}</span>`;
                       }
                       return `
                         <button
@@ -2449,7 +2453,7 @@ export class ModalManager {
                           data-jump-module="${esc(mod.id)}"
                           data-from-codex="${esc(entry.id)}"
                         >
-                          ⚡ ${esc(mod.title)}（動的図解を見る）▶
+                          ${svgIcon('zap', 'xs')} ${esc(mod.title)}（動的図解を見る）▸
                         </button>
                       `;
                     })
@@ -2520,7 +2524,7 @@ export class ModalManager {
             navHistory.push({
               tab: 'modules',
               id: fromModuleId,
-              label: `⚡ ${fromTerm ? fromTerm.title.split('（')[0] : fromModuleId}`,
+              label: fromTerm ? fromTerm.title.split('（')[0] : fromModuleId,
             });
           }
           activeTab = 'history';
@@ -2542,7 +2546,7 @@ export class ModalManager {
             navHistory.push({
               tab: 'history',
               id: fromCodexId,
-              label: `📜 ${fromEntry ? fromEntry.term.split('（')[0] : fromCodexId}`,
+              label: fromEntry ? fromEntry.term.split('（')[0] : fromCodexId,
             });
           }
           activeTab = 'modules';
@@ -2566,7 +2570,7 @@ export class ModalManager {
               navHistory.push({
                 tab: 'modules',
                 id: fromId,
-                label: `⚡ ${fromTerm ? fromTerm.title.split('（')[0] : fromId}`,
+                label: fromTerm ? fromTerm.title.split('（')[0] : fromId,
               });
             }
             activeTab = 'modules';
@@ -2614,7 +2618,7 @@ export class ModalManager {
       } else {
         this.openSiliconExport(customChips, {
           onToast,
-          backLabel: '◀ 図鑑へ戻る',
+          backLabel: '◂ 図鑑へ戻る',
           onBack: () => {
             this.openCodex(saveOrUnlockedIds, {
               highlightIds,
@@ -2699,7 +2703,7 @@ export class ModalManager {
     const diagramHtml = animKey
       ? `
         <div class="inspector-func-card">
-          <div class="inspector-section-tag">⚡ この部品の働き（自動アニメーション図解）</div>
+          <div class="inspector-section-tag">${svgIcon('zap', 'xs')} この部品の働き（自動アニメーション図解）</div>
           <div class="vc-live-wrap codex-diagram-wrap">
             <canvas class="vc-live-canvas codex-live-canvas" data-anim="${esc(animKey)}" aria-label="${esc(part.name)} 動く図解"></canvas>
           </div>
@@ -2719,7 +2723,7 @@ export class ModalManager {
         ${
           term?.analogy
             ? `<div class="gp-analogy-wrap" style="margin-top:8px;">
-                <div class="gp-analogy-lbl">💡 たとえるなら</div>
+                <div class="gp-analogy-lbl">${svgIcon('lightbulb', 'xs')} たとえるなら</div>
                 <div class="gp-analogy">${esc(term.analogy)}</div>
               </div>`
             : ''
@@ -2736,7 +2740,7 @@ export class ModalManager {
     customChips,
     {
       onBack = null,
-      backLabel = '◀ モジュール図鑑へ戻る',
+      backLabel = '◂ モジュール図鑑へ戻る',
       liveInputs = null,
       breadcrumb = [],
     } = {}
@@ -2762,19 +2766,19 @@ export class ModalManager {
     const trail = [...breadcrumb, def.name];
     const breadcrumbHtml =
       trail.length > 1
-        ? `<div class="inspector-breadcrumb">🔍 配線調査経路: ${trail.map((t) => `<span>${esc(t)}</span>`).join(' ▸ ')}</div>`
+        ? `<div class="inspector-breadcrumb">${svgIcon('search', 'xs')} 配線調査経路: ${trail.map((t) => `<span>${esc(t)}</span>`).join(' ▸ ')}</div>`
         : '';
 
     const functionalSectionHtml = `
       ${breadcrumbHtml}
       <div class="inspector-func-card">
         <div class="inspector-section-tag">
-          ⚡ このモジュールができること（自動で動く図解）
+          ${svgIcon('zap', 'xs')} このモジュールができること（自動で動く図解）
           ${
             isProvisioned
-              ? '<span class="mod-status-badge provisioned" style="margin-left:6px;">📦 支給品（標準回路）</span>'
+              ? `<span class="mod-status-badge provisioned" style="margin-left:6px;">${svgIcon('box', 'xs')} 支給品（標準回路）</span>`
               : circuitToShow
-                ? '<span class="mod-status-badge forged" style="margin-left:6px;">✔ 自作回路</span>'
+                ? `<span class="mod-status-badge forged" style="margin-left:6px;">${svgIcon('check', 'xs')} 自作回路</span>`
                 : ''
           }
         </div>
@@ -2792,7 +2796,7 @@ export class ModalManager {
           term?.analogy
             ? `
               <div class="gp-analogy-wrap" style="margin-top:8px;">
-                <div class="gp-analogy-lbl">💡 たとえるなら</div>
+                <div class="gp-analogy-lbl">${svgIcon('lightbulb', 'xs')} たとえるなら</div>
                 <div class="gp-analogy">${esc(term.analogy)}</div>
               </div>
             `
@@ -2815,10 +2819,10 @@ export class ModalManager {
     let schematicHtml = '';
     if (circuitToShow) {
       const heading = isProvisioned
-        ? `📦 標準支給回路の内部配線（${circuitToShow.nodes.length}チップ / ${siliconStats.nandCount}N · MOSFET ${siliconStats.swCount}個＋抵抗 ${siliconStats.pullCount}本）`
+        ? `${svgIcon('box', 'xs')} 標準支給回路の内部配線（${circuitToShow.nodes.length}チップ / ${siliconStats.nandCount}N · MOSFET ${siliconStats.swCount}個＋抵抗 ${siliconStats.pullCount}本）`
         : chipType === 'NAND'
-          ? `🔧 あなたが物理スイッチから創り上げた NAND 原板（MOSFET ${siliconStats.swCount}個 ＋ 抵抗 ${siliconStats.pullCount}本）`
-          : `🔧 あなたが設計した内部回路（${circuitToShow.nodes.length}チップ / ${siliconStats.nandCount}N · MOSFET ${siliconStats.swCount}個＋抵抗 ${siliconStats.pullCount}本）`;
+          ? `${svgIcon('wrench', 'xs')} あなたが物理スイッチから創り上げた NAND 原板（MOSFET ${siliconStats.swCount}個 ＋ 抵抗 ${siliconStats.pullCount}本）`
+          : `${svgIcon('wrench', 'xs')} あなたが設計した内部回路（${circuitToShow.nodes.length}チップ / ${siliconStats.nandCount}N · MOSFET ${siliconStats.swCount}個＋抵抗 ${siliconStats.pullCount}本）`;
 
       // Sub-chip drill-down buttons so player can trace signals deeper into sub-modules!
       const drillableNodes = circuitToShow.nodes.filter((n) => {
@@ -2831,7 +2835,7 @@ export class ModalManager {
         drillableNodes.length > 0
           ? `
             <div class="inspector-drilldown-box">
-              <div class="codex-crosslink-lbl">🔍 内部で使われている下位チップの配線をさらに調べる（現在の信号状態を引き継ぎます）：</div>
+              <div class="codex-crosslink-lbl">${svgIcon('search', 'xs')} 内部で使われている下位チップの配線をさらに調べる（現在の信号状態を引き継ぎます）：</div>
               <div class="codex-crosslink-list">
                 ${drillableNodes
                   .map((n, idx) => {
@@ -2843,7 +2847,7 @@ export class ModalManager {
                         data-drill-node-id="${esc(n.id)}"
                         data-drill-chip-type="${esc(n.type)}"
                       >
-                        🔧 ${esc(subDef?.name || n.type)} #${idx + 1} の内部配線を調べる ▶
+                        ${svgIcon('wrench', 'xs')} ${esc(subDef?.name || n.type)} #${idx + 1} の内部配線を調べる ▸
                       </button>
                     `;
                   })
@@ -2857,7 +2861,7 @@ export class ModalManager {
         <div class="inspector-schematic-card">
           <div class="inspector-schematic-head">
             <h4 class="section-heading" style="margin:0;">${heading}</h4>
-            <div id="inspector-live-step-badge" class="inspector-live-step-badge">⚡ 自動稼働デモ中...</div>
+            <div id="inspector-live-step-badge" class="inspector-live-step-badge">${svgIcon('zap', 'xs')} 自動稼働デモ中...</div>
           </div>
           ${this._renderMiniSchematicSvg(circuitToShow, customChips)}
           ${drillDownHtml}
@@ -2909,7 +2913,7 @@ export class ModalManager {
         this.openChipInspector(subChipType, customChips, {
           liveInputs: subInputs,
           breadcrumb: trail,
-          backLabel: `◀ ${def.name} の内部配線へ戻る`,
+          backLabel: `◂ ${def.name} の内部配線へ戻る`,
           onBack: () => {
             this.openChipInspector(chipType, customChips, {
               onBack,
@@ -2940,14 +2944,31 @@ export class ModalManager {
       romArch = 'auto',
       bankedRam = false,
       stageTitle = '',
+      customCircuit = null,
+      customCircuitName = 'FREE_LAB_CIRCUIT',
+      customInputs = null,
+      customOutputs = null,
       onToast = null,
       onBack = null,
-      backLabel = '◀ 戻る',
+      backLabel = '◂ 戻る',
     } = {}
   ) {
+    const hasCustomCircuit = Boolean(customCircuit && Array.isArray(customCircuit.nodes));
+    const chipsForExport = hasCustomCircuit
+      ? {
+          ...customChips,
+          [customCircuitName]: {
+            id: customCircuitName,
+            name: customCircuitName,
+            inputs: customInputs || customCircuit.inputs || [],
+            outputs: customOutputs || customCircuit.outputs || [],
+            circuit: customCircuit,
+          },
+        }
+      : customChips;
     let exported = null;
     try {
-      exported = exportSiliconBlueprint(customChips, { romCircuit, romRows, romArch, bankedRam, stageTitle });
+      exported = exportSiliconBlueprint(chipsForExport, { romCircuit, romRows, romArch, bankedRam, stageTitle });
     } catch (err) {
       exported = {
         verilog: `// Verilog HDL Export Error: ${err?.message || 'unknown'}\n`,
@@ -2973,21 +2994,28 @@ export class ModalManager {
     const verilog = String(exported?.verilog || '');
     const summaryJa = String(exported?.summaryJa || '');
     const stats = exported?.stats || {};
-    const totalNand = stats.totalNandCount ?? 0;
-    const totalSw = stats.totalSwCount ?? 0;
-    const totalPull = stats.totalPullCount ?? 0;
+    const customMetrics = hasCustomCircuit ? computeCircuitMetrics(customCircuit, chipsForExport) : null;
+    const totalNand = stats.totalNandCount || customMetrics?.nandCount || 0;
+    const totalSw = stats.totalSwCount || customMetrics?.swCount || 0;
+    const totalPull = stats.totalPullCount || customMetrics?.pullCount || 0;
     const moduleCount = stats.moduleCount ?? 0;
     const lineCount = verilog ? verilog.split('\n').length : 0;
     const sizeKb = (new Blob([verilog]).size / 1024).toFixed(1);
     const isAutoArch = !romArch || romArch === 'auto';
-    const verilogFilename =
-      romArch === 'ark8_os' || (isAutoArch && Boolean(customChips?.ARK8_OS_HW))
+    const verilogFilename = hasCustomCircuit
+      ? `${String(customCircuitName || 'free_lab_circuit').toLowerCase().replace(/[^a-z0-9_]+/g, '_')}.v`
+      : romArch === 'ark8_os' || (isAutoArch && Boolean(customChips?.ARK8_OS_HW))
         ? 'ark8_os_silicon_genesis.v'
         : romArch === 'ark8' || (isAutoArch && Boolean(customChips?.ARK8_SYS))
           ? 'ark8_silicon_genesis.v'
           : 'ark4_silicon_genesis.v';
 
     const subPills = [];
+    if (customMetrics && (customMetrics.nandCount > 0 || customMetrics.swCount > 0)) {
+      subPills.push(
+        `<span class="silicon-sub-pill cpu">LAB: <b>${customMetrics.nandCount}N</b> (${customMetrics.swCount}FET + ${customMetrics.pullCount}抵抗)</span>`
+      );
+    }
     if ((stats.cpuNandCount ?? 0) > 0) {
       subPills.push(
         `<span class="silicon-sub-pill cpu">CPU: <b>${stats.cpuNandCount}N</b> (${stats.cpuSwCount}FET + ${stats.cpuPullCount}抵抗)</span>`
@@ -3005,18 +3033,18 @@ export class ModalManager {
     }
 
     this.open({
-      title: '💾 シリコン設計図（Verilog HDL ネットリスト）',
+      title: 'シリコン設計図（Verilog HDL ネットリスト）',
       bodyHtml: `
         <div class="silicon-bom-hero">
           <div class="silicon-bom-eyebrow">PHOTOLITHOGRAPHY &amp; FPGA READY // REAL VERILOG HDL</div>
           <div class="silicon-bom-tagline">このまま<button type="button" class="term-link" data-term-id="photolithography">半導体露光</button>・<button type="button" class="term-link" data-term-id="fpga">FPGA合成</button>に持ち込める<button type="button" class="term-link" data-term-id="netlist">実ネットリスト</button>（<button type="button" class="term-link" data-term-id="verilog_hdl">Verilog HDL</button>）</div>
           <div class="silicon-realworld-row">
-            <span class="silicon-rw-hint">💡 現実の半導体とどう繋がる？ タップで解説</span>
+            <span class="silicon-rw-hint">${svgIcon('lightbulb', 'xs')} 現実の半導体とどう繋がる？ タップで解説</span>
             <div class="silicon-rw-links">
-              <button type="button" class="silicon-rw-link" data-term-id="verilog_hdl">📘 Verilogとは？</button>
-              <button type="button" class="silicon-rw-link" data-term-id="netlist">🔌 実ネットリストとは？</button>
-              <button type="button" class="silicon-rw-link" data-term-id="fpga">⚡ FPGAで実機動作</button>
-              <button type="button" class="silicon-rw-link" data-term-id="photolithography">🏭 半導体工場での露光</button>
+              <button type="button" class="silicon-rw-link" data-term-id="verilog_hdl">${svgIcon('book', 'xs')} Verilogとは？</button>
+              <button type="button" class="silicon-rw-link" data-term-id="netlist">${svgIcon('plug', 'xs')} 実ネットリストとは？</button>
+              <button type="button" class="silicon-rw-link" data-term-id="fpga">${svgIcon('bolt', 'xs')} FPGAで実機動作</button>
+              <button type="button" class="silicon-rw-link" data-term-id="photolithography">${svgIcon('layers', 'xs')} 半導体工場での露光</button>
             </div>
           </div>
           ${summaryJa ? `<p class="silicon-bom-summary">${esc(summaryJa)}</p>` : ''}
@@ -3047,15 +3075,15 @@ export class ModalManager {
 
         <div class="verilog-preview-wrap">
           <div class="verilog-preview-head">
-            <span class="verilog-file-name">📄 ${verilogFilename}</span>
+            <span class="verilog-file-name">${svgIcon('fileText', 'xs')} ${verilogFilename}</span>
             <span class="verilog-file-meta">${lineCount}行 · ${sizeKb} KB</span>
           </div>
           <pre class="verilog-code-pre" id="verilog-code-pre"><code>${esc(verilog)}</code></pre>
         </div>
       `,
       footerHtml: `
-        <button type="button" class="btn btn-amber" id="btn-verilog-copy">📋 Verilogコピー</button>
-        <button type="button" class="btn btn-emerald" id="btn-verilog-download">⬇ .v ファイル保存</button>
+        <button type="button" class="btn btn-amber" id="btn-verilog-copy">${svgIcon('copy', 'xs')} Verilogコピー</button>
+        <button type="button" class="btn btn-emerald" id="btn-verilog-download">${svgIcon('download', 'xs')} .v ファイル保存</button>
         ${onBack ? `<button type="button" class="btn btn-ghost" id="btn-verilog-back">${esc(backLabel)}</button>` : ''}
         <button type="button" class="btn btn-ghost" data-close-modal>閉じる</button>
       `,
@@ -3099,12 +3127,12 @@ export class ModalManager {
       }
       sound.playSwitch(copied);
       if (copied) {
-        copyBtn.textContent = '✔ コピー完了！';
+        copyBtn.innerHTML = `${svgIcon('check', 'xs')} コピー完了！`;
         copyBtn.classList.add('is-copied');
         onToast?.('Verilog HDL 設計図をクリップボードにコピーしました！');
         setTimeout(() => {
           if (copyBtn.isConnected) {
-            copyBtn.textContent = '📋 Verilogコピー';
+            copyBtn.innerHTML = `${svgIcon('copy', 'xs')} Verilogコピー`;
             copyBtn.classList.remove('is-copied');
           }
         }, 2000);
@@ -3164,11 +3192,11 @@ export class ModalManager {
     const chipCount = Object.keys(save.customChips || {}).length;
 
     this.open({
-      title: '⚙ システム設定（BGM・音量・セーブ）',
+      title: 'システム設定（BGM・音量・セーブ）',
       bodyHtml: `
         <div class="settings-section">
           <div class="settings-heading">BGM・サウンド設定</div>
-          <div id="set-bgm-now" class="bgm-now-pill">♪ BGM: ${esc(bgmTrackName || '待機中')}</div>
+          <div id="set-bgm-now" class="bgm-now-pill">${svgIcon('music', 'xs')} BGM: ${esc(bgmTrackName || '待機中')}</div>
 
           <label class="setting-row">
             <span class="setting-info">
@@ -3211,7 +3239,7 @@ export class ModalManager {
           </label>
 
           <div class="sound-test-box">
-            <button type="button" id="btn-sound-test" class="btn btn-amber">🔊 テスト音を鳴らす</button>
+            <button type="button" id="btn-sound-test" class="btn btn-amber">${svgIcon('volume2', 'xs')} テスト音を鳴らす</button>
             <div id="set-audio-status" class="audio-status-note">音声エンジン: ${esc(audioStatusText)}</div>
             <div class="audio-status-tip">※ ゲーム音ON時はiPhoneのマナーモードでも再生されます。消音モードにすると他アプリ（Spotify / Apple Music等）の音楽と完全に共存し、アプリを裏へ回すと自動で停止します。</div>
           </div>
@@ -3225,11 +3253,11 @@ export class ModalManager {
           <div class="settings-actions-col">
             ${
               onReturnTitle
-                ? `<button type="button" id="btn-set-return-title" class="btn btn-primary">🏠 タイトル画面（ホーム）へ戻る</button>`
+                ? `<button type="button" id="btn-set-return-title" class="btn btn-primary">${svgIcon('home', 'xs')} タイトル画面（ホーム）へ戻る</button>`
                 : ''
             }
-            <button type="button" id="btn-set-replay-pro" class="btn btn-ghost">🎬 プロローグをもう一度観る（データ保持）</button>
-            <button type="button" id="btn-set-reset-save" class="btn btn-danger-solid">🗑 セーブデータを消して最初からプレイ</button>
+            <button type="button" id="btn-set-replay-pro" class="btn btn-ghost">${svgIcon('film', 'xs')} プロローグをもう一度観る（データ保持）</button>
+            <button type="button" id="btn-set-reset-save" class="btn btn-danger-solid">${svgIcon('trash', 'xs')} セーブデータを消して最初からプレイ</button>
           </div>
         </div>
       `,
@@ -3248,7 +3276,7 @@ export class ModalManager {
 
     chkBgm?.addEventListener('change', () => {
       const name = onChangeBgmEnabled?.(chkBgm.checked);
-      if (name && bgmNowEl) bgmNowEl.textContent = `♪ BGM: ${name}`;
+      if (name && bgmNowEl) bgmNowEl.innerHTML = `${svgIcon('music', 'xs')} BGM: ${esc(name)}`;
     });
 
     sliderBgm?.addEventListener('input', () => {
@@ -3295,14 +3323,543 @@ export class ModalManager {
     this.bodyEl.querySelector('#btn-set-reset-save')?.addEventListener('click', () => {
       sound.playSwitch(false);
       this.openConfirm({
-        title: '⚠ セーブデータの完全初期化',
+        title: 'セーブデータの完全初期化',
         message: 'セーブデータと自作チップをすべて消去して、最初から（プロローグから）やり直しますか？',
         subMessage: 'この操作は取り消せません。',
-        confirmLabel: '🗑 消去して最初から',
+        confirmLabel: '消去して最初から',
         cancelLabel: 'キャンセル',
         danger: true,
         onConfirm: () => onResetSave?.(),
       });
+    });
+
+    this.footerEl.querySelector('[data-close-modal]')?.addEventListener('click', () => this.close());
+  }
+
+  // ===========================================================================
+  // 10. FREE LAB MODALS (PRESETS, SLOTS, PIN CONFIG, TRUTH TABLE)
+  // ===========================================================================
+  openLabPresetsModal({ mode = 'circuit', presets = [], onSelect = null } = {}) {
+    const modeMeta = {
+      circuit: { label: '回路', icon: 'cpu' },
+      ark4: { label: 'ARK-4', icon: 'code' },
+      ark8: { label: 'ARK-8', icon: 'layers' },
+      arkos: { label: 'OS・UNIX', icon: 'terminal' },
+    }[mode] || { label: String(mode || '回路'), icon: 'bookOpen' };
+
+    const itemsHtml =
+      presets.length > 0
+        ? presets
+            .map((p, idx) => {
+              const locked = Boolean(p.locked || p.disabled);
+              const reqText =
+                p.lockReason ||
+                p.requiresLabel ||
+                (p.minChapter ? `第${p.minChapter}章〜` : '') ||
+                (Array.isArray(p.requiresChips) && p.requiresChips.length > 0
+                  ? `必要: ${p.requiresChips.join(', ')}`
+                  : '');
+              return `
+                <button
+                  type="button"
+                  class="lab-modal-card cdx-row ${locked ? 'is-locked' : ''}"
+                  data-lab-preset-idx="${idx}"
+                  ${locked ? 'disabled' : ''}
+                >
+                  <span class="cdx-row-bar"></span>
+                  <span class="cdx-row-main">
+                    <span class="cdx-row-title">${svgIcon(locked ? 'lock' : modeMeta.icon, 'xs')} ${esc(p.name || p.id || `プリセット ${idx + 1}`)}</span>
+                    ${p.desc ? `<span class="cdx-row-sub">${esc(p.desc)}</span>` : ''}
+                  </span>
+                  <span class="cdx-row-right">
+                    ${reqText ? `<span class="cdx-metric-pill ${locked ? '' : 'is-prov'}">${esc(reqText)}</span>` : ''}
+                    ${locked ? '' : '<span class="cdx-chevron">›</span>'}
+                  </span>
+                </button>
+              `;
+            })
+            .join('')
+        : `<div class="spec-hero-card"><p class="spec-hero-note">このモードで利用できるプリセットはまだありません。</p></div>`;
+
+    this.open({
+      title: `プリセット読込 · ${modeMeta.label}`,
+      bodyHtml: `
+        <div class="spec-hero-card">
+          <div class="spec-hero-goal">${svgIcon('bookOpen', 'xs')} サンプル構成を選んで自由実験室に読み込みます</div>
+          <p class="spec-hero-note">現在の編集内容は上書きされます（回路モードでは「戻す」で復元できます）。</p>
+        </div>
+        <div class="lab-modal-list">${itemsHtml}</div>
+      `,
+      footerHtml: `<button type="button" class="btn btn-ghost" data-close-modal>閉じる</button>`,
+    });
+
+    this.bodyEl.querySelectorAll('[data-lab-preset-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = presets[Number(btn.dataset.labPresetIdx)];
+        if (!preset || preset.locked || preset.disabled) return;
+        sound.playSwitch(true);
+        this.close();
+        onSelect?.(preset);
+      });
+    });
+    this.footerEl.querySelector('[data-close-modal]')?.addEventListener('click', () => this.close());
+  }
+
+  openLabSlotsModal({
+    mode = 'circuit',
+    slots = [],
+    currentName = '',
+    onSave = null,
+    onLoad = null,
+    onDuplicate = null,
+    onDelete = null,
+  } = {}) {
+    const modeLabel = (m) =>
+      ({
+        circuit: '回路',
+        ark4: 'ARK-4',
+        ark8: 'ARK-8',
+        arkos: 'OS・UNIX',
+      })[m] || String(m || '回路');
+
+    const formatTime = (ts) => {
+      if (!ts) return '';
+      const d = new Date(ts);
+      if (Number.isNaN(d.getTime())) return '';
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${mm}/${dd} ${hh}:${mi}`;
+    };
+
+    let localSlots = Array.isArray(slots) ? [...slots] : [];
+    let draftName = String(currentName || '');
+
+    const renderSlotsModal = () => {
+      const listHtml =
+        localSlots.length > 0
+          ? localSlots
+              .map((slot) => {
+                const when = formatTime(slot.updatedAt);
+                const metaLine = [slot.meta ? String(slot.meta) : '', when].filter(Boolean).join(' · ');
+                return `
+                  <div class="lab-modal-card">
+                    <div class="cdx-row-main">
+                      <div class="cdx-row-title">
+                        <span>${esc(slot.name || '無題の実験')}</span>
+                        <span class="cdx-metric-pill is-prov">${esc(modeLabel(slot.mode))}</span>
+                      </div>
+                      ${metaLine ? `<div class="cdx-row-sub">${esc(metaLine)}</div>` : ''}
+                    </div>
+                    <div class="lab-slot-actions" style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap;flex:0 0 auto;">
+                      <button type="button" class="btn btn-emerald" data-lab-slot-load="${esc(slot.id)}">${svgIcon('play', 'xs')} 読込</button>
+                      <button type="button" class="btn btn-ghost" data-lab-slot-dup="${esc(slot.id)}" aria-label="複製">${svgIcon('copy', 'xs')}</button>
+                      <button type="button" class="btn btn-danger-outline" data-lab-slot-del="${esc(slot.id)}" aria-label="削除">${svgIcon('trash', 'xs')}</button>
+                    </div>
+                  </div>
+                `;
+              })
+              .join('')
+          : `<div class="spec-hero-card"><p class="spec-hero-note">まだ保存された実験スロットはありません。上の欄に名前を付けて保存できます。</p></div>`;
+
+      this.open({
+        title: `実験スロット保存・管理（${localSlots.length}）`,
+        bodyHtml: `
+          <div class="spec-hero-card">
+            <div class="spec-hero-goal">${svgIcon('save', 'xs')} 現在の「${esc(modeLabel(mode))}」を名前付きで保存</div>
+            <div class="lab-slot-save-row" style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+              <input
+                type="text"
+                id="lab-slot-name-input"
+                class="cdx-search-input"
+                maxlength="40"
+                value="${esc(draftName)}"
+                placeholder="例：8bit加算器テスト"
+                autocomplete="off"
+              />
+              <button type="button" class="btn btn-amber" id="btn-lab-slot-save">${svgIcon('save', 'xs')} 保存</button>
+            </div>
+          </div>
+          <div class="lab-modal-list">${listHtml}</div>
+        `,
+        footerHtml: `<button type="button" class="btn btn-ghost" data-close-modal>閉じる</button>`,
+      });
+
+      const nameInput = this.bodyEl.querySelector('#lab-slot-name-input');
+      const doSave = () => {
+        const cleanName = String(nameInput?.value || '').trim() || `${modeLabel(mode)}の実験`;
+        draftName = cleanName;
+        sound.playSwitch(true);
+        const res = onSave?.(cleanName);
+        if (Array.isArray(res)) {
+          localSlots = [...res];
+          renderSlotsModal();
+        } else {
+          this.close();
+        }
+      };
+
+      nameInput?.addEventListener('input', () => {
+        draftName = nameInput.value;
+      });
+      nameInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          doSave();
+        }
+      });
+      this.bodyEl.querySelector('#btn-lab-slot-save')?.addEventListener('click', doSave);
+
+      this.bodyEl.querySelectorAll('[data-lab-slot-load]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slot = localSlots.find((s) => s.id === btn.dataset.labSlotLoad);
+          if (!slot) return;
+          sound.playSwitch(true);
+          this.close();
+          onLoad?.(slot);
+        });
+      });
+
+      this.bodyEl.querySelectorAll('[data-lab-slot-dup]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slot = localSlots.find((s) => s.id === btn.dataset.labSlotDup);
+          if (!slot) return;
+          sound.playSwitch(true);
+          const res = onDuplicate?.(slot);
+          if (Array.isArray(res)) {
+            localSlots = [...res];
+            renderSlotsModal();
+          } else {
+            this.close();
+          }
+        });
+      });
+
+      this.bodyEl.querySelectorAll('[data-lab-slot-del]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.labSlotDel;
+          if (!id) return;
+          sound.playSwitch(false);
+          const res = onDelete?.(id);
+          localSlots = Array.isArray(res) ? [...res] : localSlots.filter((s) => s.id !== id);
+          renderSlotsModal();
+        });
+      });
+
+      this.footerEl.querySelector('[data-close-modal]')?.addEventListener('click', () => this.close());
+    };
+
+    renderSlotsModal();
+  }
+
+  openLabPinConfigModal({
+    profileId = 'basic',
+    customInputs = ['IN0', 'IN1', 'IN2', 'IN3', 'A', 'B', 'CLK'],
+    customOutputs = ['OUT0', 'OUT1', 'OUT2', 'OUT3', 'Q'],
+    profiles = {},
+    onApply = null,
+  } = {}) {
+    const profileList = Array.isArray(profiles)
+      ? profiles
+      : Object.entries(profiles || {}).map(([id, def]) => ({ id, ...(def || {}) }));
+    if (profileList.length === 0) {
+      profileList.push(
+        { id: 'basic', label: '基本 1bit', inputs: ['IN0', 'IN1', 'IN2', 'IN3', 'A', 'B', 'CLK'], outputs: ['OUT0', 'OUT1', 'OUT2', 'OUT3', 'Q'] },
+        { id: 'bus4', label: '4bit バス', inputs: ['A[3:0]', 'B[3:0]', 'CIN', 'CLK'], outputs: ['S[3:0]', 'COUT'] },
+        { id: 'bus8', label: '8bit バス', inputs: ['A[7:0]', 'B[7:0]', 'CIN', 'CLK'], outputs: ['S[7:0]', 'COUT'] },
+        { id: 'custom', label: 'カスタム' }
+      );
+    }
+
+    const toEditablePin = (raw, fallback) => {
+      const spec = parsePinSpec(raw || fallback);
+      const width = spec.width === 8 ? 8 : spec.width === 4 ? 4 : 1;
+      return { name: spec.base || fallback, width };
+    };
+
+    const formatPin = (pin, idx, prefix) => {
+      const base =
+        String(pin.name || '')
+          .trim()
+          .replace(/[^A-Za-z0-9_]/g, '_')
+          .slice(0, 10) || `${prefix}${idx}`;
+      return pin.width > 1 ? `${base}[${pin.width - 1}:0]` : base;
+    };
+
+    const ensureUniquePins = (pins, prefix) => {
+      const used = new Set();
+      return pins.map((pin, idx) => {
+        const rawFormatted = formatPin(pin, idx, prefix);
+        const spec = parsePinSpec(rawFormatted);
+        let base = spec.base;
+        if (used.has(base)) {
+          let n = 2;
+          while (used.has(`${base}${n}`)) n++;
+          base = `${base}${n}`;
+        }
+        used.add(base);
+        return spec.width > 1 ? `${base}[${spec.width - 1}:0]` : base;
+      });
+    };
+
+    let selectedId = profileId || 'basic';
+    let editInputs = (Array.isArray(customInputs) && customInputs.length > 0 ? customInputs : ['IN0', 'IN1']).map(
+      (p, i) => toEditablePin(p, `IN${i}`)
+    );
+    let editOutputs = (Array.isArray(customOutputs) && customOutputs.length > 0 ? customOutputs : ['OUT0']).map(
+      (p, i) => toEditablePin(p, `OUT${i}`)
+    );
+
+    const renderPinModal = () => {
+      const activeProf = profileList.find((p) => p.id === selectedId) || profileList[0];
+      const segHtml = profileList
+        .map(
+          (prof) => `
+            <button
+              type="button"
+              class="cdx-seg-btn ${prof.id === selectedId ? 'active' : ''}"
+              data-lab-prof="${esc(prof.id)}"
+            >
+              ${esc(prof.label || prof.name || prof.id)}
+            </button>
+          `
+        )
+        .join('');
+
+      const renderPinRows = (list, side) =>
+        list
+          .map(
+            (pin, idx) => `
+              <div class="lab-pin-row">
+                <input
+                  type="text"
+                  class="cdx-search-input lab-pin-name-input"
+                  maxlength="10"
+                  value="${esc(pin.name)}"
+                  data-pin-side="${side}"
+                  data-pin-idx="${idx}"
+                  placeholder="${side === 'in' ? `IN${idx}` : `OUT${idx}`}"
+                />
+                <div class="lab-pin-widths" style="display:flex;gap:4px;align-items:center;flex:0 0 auto;">
+                  ${[1, 4, 8]
+                    .map(
+                      (w) => `
+                        <button
+                          type="button"
+                          class="btn ${pin.width === w ? 'btn-amber' : 'btn-ghost'}"
+                          data-pin-width="${w}"
+                          data-pin-side="${side}"
+                          data-pin-idx="${idx}"
+                        >${w}b</button>
+                      `
+                    )
+                    .join('')}
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-danger-outline"
+                  data-pin-remove="${idx}"
+                  data-pin-side="${side}"
+                  aria-label="ピンを削除"
+                  ${list.length <= 1 ? 'disabled' : ''}
+                >${svgIcon('trash', 'xs')}</button>
+              </div>
+            `
+          )
+          .join('');
+
+      const bodyDetailHtml =
+        selectedId === 'custom'
+          ? `
+            <div class="lab-modal-list">
+              <div class="spec-card">
+                <div class="spec-card-head">${svgIcon('sliders', 'xs')}<span>入力ピン（${editInputs.length} / 8）</span></div>
+                ${renderPinRows(editInputs, 'in')}
+                <button type="button" class="btn btn-ghost" id="btn-lab-add-in" ${editInputs.length >= 8 ? 'disabled' : ''}>${svgIcon('plus', 'xs')} 入力ピンを追加</button>
+              </div>
+              <div class="spec-card">
+                <div class="spec-card-head">${svgIcon('sliders', 'xs')}<span>出力ピン（${editOutputs.length} / 6）</span></div>
+                ${renderPinRows(editOutputs, 'out')}
+                <button type="button" class="btn btn-ghost" id="btn-lab-add-out" ${editOutputs.length >= 6 ? 'disabled' : ''}>${svgIcon('plus', 'xs')} 出力ピンを追加</button>
+              </div>
+            </div>
+          `
+          : `
+            <div class="spec-io-grid">
+              <div class="spec-io-col">
+                <div class="spec-io-head in">INPUT（左ピン）</div>
+                <div class="spec-pin-list">
+                  ${(activeProf?.inputs || [])
+                    .map((p) => `<div class="spec-pin-item"><span class="spec-pin-chip in">${esc(p)}</span></div>`)
+                    .join('')}
+                </div>
+              </div>
+              <div class="spec-io-col">
+                <div class="spec-io-head out">OUTPUT（右ピン）</div>
+                <div class="spec-pin-list">
+                  ${(activeProf?.outputs || [])
+                    .map((p) => `<div class="spec-pin-item"><span class="spec-pin-chip out">${esc(p)}</span></div>`)
+                    .join('')}
+                </div>
+              </div>
+            </div>
+          `;
+
+      this.open({
+        title: 'ピン構成（入出力・ビット幅）',
+        bodyHtml: `
+          <div class="spec-hero-card">
+            <div class="spec-hero-goal">${svgIcon('sliders', 'xs')} 回路実験室の入出力プロファイルを選択</div>
+            <p class="spec-hero-note">適用すると盤面ピンが切り替わります（4bit/8bitバスを含む場合は自動でバス配線モードになります）。</p>
+          </div>
+          <div class="cdx-seg spec-seg" style="grid-template-columns:repeat(${profileList.length}, 1fr);margin-bottom:10px;">${segHtml}</div>
+          ${bodyDetailHtml}
+        `,
+        footerHtml: `
+          <button type="button" class="btn btn-emerald" id="btn-lab-pin-apply">${svgIcon('check', 'xs')} この構成を適用</button>
+          <button type="button" class="btn btn-ghost" data-close-modal>キャンセル</button>
+        `,
+      });
+
+      this.bodyEl.querySelectorAll('[data-lab-prof]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = btn.dataset.labProf;
+          if (!next || next === selectedId) return;
+          sound.playSwitch(true);
+          selectedId = next;
+          renderPinModal();
+        });
+      });
+
+      this.bodyEl.querySelectorAll('.lab-pin-name-input').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          const side = inp.dataset.pinSide;
+          const idx = Number(inp.dataset.pinIdx);
+          const target = side === 'in' ? editInputs : editOutputs;
+          if (target[idx]) target[idx].name = inp.value;
+        });
+      });
+
+      this.bodyEl.querySelectorAll('[data-pin-width]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const side = btn.dataset.pinSide;
+          const idx = Number(btn.dataset.pinIdx);
+          const w = Number(btn.dataset.pinWidth);
+          const target = side === 'in' ? editInputs : editOutputs;
+          if (!target[idx]) return;
+          sound.playSwitch(true);
+          target[idx].width = w;
+          renderPinModal();
+        });
+      });
+
+      this.bodyEl.querySelectorAll('[data-pin-remove]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const side = btn.dataset.pinSide;
+          const idx = Number(btn.dataset.pinRemove);
+          const target = side === 'in' ? editInputs : editOutputs;
+          if (target.length <= 1) return;
+          sound.playSwitch(false);
+          target.splice(idx, 1);
+          renderPinModal();
+        });
+      });
+
+      this.bodyEl.querySelector('#btn-lab-add-in')?.addEventListener('click', () => {
+        if (editInputs.length >= 8) return;
+        sound.playSwitch(true);
+        editInputs.push({ name: `IN${editInputs.length}`, width: 1 });
+        renderPinModal();
+      });
+
+      this.bodyEl.querySelector('#btn-lab-add-out')?.addEventListener('click', () => {
+        if (editOutputs.length >= 6) return;
+        sound.playSwitch(true);
+        editOutputs.push({ name: `OUT${editOutputs.length}`, width: 1 });
+        renderPinModal();
+      });
+
+      this.footerEl.querySelector('#btn-lab-pin-apply')?.addEventListener('click', () => {
+        sound.playSwitch(true);
+        const formattedIns = ensureUniquePins(editInputs, 'IN');
+        const formattedOuts = ensureUniquePins(editOutputs, 'OUT');
+        this.close();
+        onApply?.({
+          profileId: selectedId,
+          customInputs: formattedIns,
+          customOutputs: formattedOuts,
+        });
+      });
+
+      this.footerEl.querySelector('[data-close-modal]')?.addEventListener('click', () => this.close());
+    };
+
+    renderPinModal();
+  }
+
+  openLabTruthTableModal({
+    title = '真理値表・状態スナップショット',
+    inputs = [],
+    outputs = [],
+    rows = [],
+    isSequential = false,
+    summary = '',
+  } = {}) {
+    const formatCell = (val) => {
+      if (val && typeof val === 'object') {
+        const main = val.bin ?? val.value ?? val.hex ?? '';
+        const extra = [val.hex && val.hex !== main ? val.hex : '', val.dec !== undefined ? `${val.dec}` : '']
+          .filter(Boolean)
+          .join(' / ');
+        return extra ? `${esc(main)}<br><small class="dim">${esc(extra)}</small>` : esc(main);
+      }
+      if (val === null || val === undefined) return '×';
+      return esc(String(val));
+    };
+
+    const headCols = [
+      '<th>#</th>',
+      ...inputs.map((name) => `<th>${esc(name)}</th>`),
+      ...outputs.map((name) => `<th>${esc(name)}</th>`),
+    ].join('');
+
+    const bodyRows =
+      rows.length > 0
+        ? rows
+            .map((row, idx) => {
+              const rIns = Array.isArray(row?.inputs) ? row.inputs : Array.isArray(row?.in) ? row.in : [];
+              const rOuts = Array.isArray(row?.outputs) ? row.outputs : Array.isArray(row?.out) ? row.out : [];
+              return `
+                <tr>
+                  <td class="mono dim">${row?.label ? esc(row.label) : idx + 1}</td>
+                  ${inputs.map((_, i) => `<td class="mono amber">${formatCell(rIns[i])}</td>`).join('')}
+                  ${outputs.map((_, i) => `<td class="mono emerald">${formatCell(rOuts[i])}</td>`).join('')}
+                </tr>
+              `;
+            })
+            .join('')
+        : `<tr><td colspan="${Math.max(1, 1 + inputs.length + outputs.length)}" class="dim">表示できる行がありません。</td></tr>`;
+
+    const defaultSummary = isSequential
+      ? '順序回路または多ビット構成のため、現在の入出力・状態スナップショットを表示しています。'
+      : '全入力パターンのシミュレーション結果です。';
+
+    this.open({
+      title: String(title || '真理値表・状態スナップショット'),
+      bodyHtml: `
+        <div class="spec-hero-card">
+          <div class="spec-hero-goal">${svgIcon('list', 'xs')} ${esc(summary || defaultSummary)}</div>
+          <p class="spec-hero-note">入力 ${inputs.length}本 · 出力 ${outputs.length}本 · ${rows.length}行</p>
+        </div>
+        <div class="table-wrap">
+          <table class="crt-table lab-tt-table">
+            <thead><tr>${headCols}</tr></thead>
+            <tbody>${bodyRows}</tbody>
+          </table>
+        </div>
+      `,
+      footerHtml: `<button type="button" class="btn btn-primary" data-close-modal>閉じる</button>`,
     });
 
     this.footerEl.querySelector('[data-close-modal]')?.addEventListener('click', () => this.close());

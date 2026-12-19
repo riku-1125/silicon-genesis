@@ -33,6 +33,14 @@ export function createDefaultSave() {
     bgmVolume: 0.55,
     droneEnabled: false,
     sceneCollapsed: false,
+    labSlots: [],             // array of { id, name, mode, meta, data, updatedAt }
+    labState: {
+      activeMode: 'circuit',
+      pinProfileId: 'basic',
+      customInputs: ['IN0', 'IN1', 'IN2', 'IN3', 'A', 'B', 'CLK'],
+      customOutputs: ['OUT0', 'OUT1', 'OUT2', 'OUT3', 'Q'],
+      arkshFs: null,
+    },
   };
 }
 
@@ -45,8 +53,27 @@ export function loadSaveData() {
     if (parsed.version !== undefined && parsed.version < 2) {
       return createDefaultSave();
     }
+    const defaults = createDefaultSave();
+    const rawLabState = parsed.labState && typeof parsed.labState === 'object' && !Array.isArray(parsed.labState)
+      ? parsed.labState
+      : {};
+    const mergedLabState = {
+      ...defaults.labState,
+      ...rawLabState,
+      activeMode: typeof rawLabState.activeMode === 'string' ? rawLabState.activeMode : defaults.labState.activeMode,
+      pinProfileId: typeof rawLabState.pinProfileId === 'string' ? rawLabState.pinProfileId : defaults.labState.pinProfileId,
+      customInputs: Array.isArray(rawLabState.customInputs) && rawLabState.customInputs.length > 0
+        ? rawLabState.customInputs.map((p) => String(p))
+        : defaults.labState.customInputs,
+      customOutputs: Array.isArray(rawLabState.customOutputs) && rawLabState.customOutputs.length > 0
+        ? rawLabState.customOutputs.map((p) => String(p))
+        : defaults.labState.customOutputs,
+      arkshFs: rawLabState.arkshFs && typeof rawLabState.arkshFs === 'object' && !Array.isArray(rawLabState.arkshFs)
+        ? rawLabState.arkshFs
+        : null,
+    };
     const merged = {
-      ...createDefaultSave(),
+      ...defaults,
       ...parsed,
       version: 2,
       customChips: parsed.customChips && typeof parsed.customChips === 'object' ? parsed.customChips : {},
@@ -58,6 +85,8 @@ export function loadSaveData() {
       discoveredTerms: Array.isArray(parsed.discoveredTerms) ? parsed.discoveredTerms : [],
       seenIntroStages: Array.isArray(parsed.seenIntroStages) ? parsed.seenIntroStages : [],
       seenTheaterStages: Array.isArray(parsed.seenTheaterStages) ? parsed.seenTheaterStages : [],
+      labSlots: Array.isArray(parsed.labSlots) ? parsed.labSlots : [],
+      labState: mergedLabState,
     };
     // Ensure currentStageId always points to an unlocked stage
     if (!isStageUnlocked(merged, merged.currentStageId)) {
@@ -198,4 +227,52 @@ export function isStageUnlocked(save, stageId) {
   if (idx <= 0) return true;
   const prevStage = STAGES[idx - 1];
   return cleared.includes(prevStage.id) || cleared.includes(stageId);
+}
+
+function clonePlain(value, fallback) {
+  if (value === undefined || value === null) return fallback;
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Inserts or updates a Free Lab experiment slot in `save.labSlots`.
+ * Returns the normalized stored slot entry.
+ */
+export function upsertLabSlot(save, slot) {
+  if (!save || typeof save !== 'object') return null;
+  if (!Array.isArray(save.labSlots)) save.labSlots = [];
+  if (!slot || typeof slot !== 'object') return null;
+
+  const id = String(slot.id || `lab_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+  const entry = {
+    id,
+    name: String(slot.name || '無題の実験').trim() || '無題の実験',
+    mode: typeof slot.mode === 'string' ? slot.mode : 'circuit',
+    meta: clonePlain(slot.meta, {}),
+    data: clonePlain(slot.data, null),
+    updatedAt: Number.isFinite(Number(slot.updatedAt)) ? Number(slot.updatedAt) : Date.now(),
+  };
+
+  const existingIdx = save.labSlots.findIndex((item) => item && item.id === id);
+  if (existingIdx >= 0) {
+    save.labSlots[existingIdx] = entry;
+  } else {
+    save.labSlots.push(entry);
+  }
+  return entry;
+}
+
+/**
+ * Removes a Free Lab experiment slot from `save.labSlots` by ID.
+ * Returns true if a slot was deleted.
+ */
+export function deleteLabSlot(save, slotId) {
+  if (!save || !Array.isArray(save.labSlots)) return false;
+  const before = save.labSlots.length;
+  save.labSlots = save.labSlots.filter((item) => item && item.id !== slotId);
+  return save.labSlots.length !== before;
 }

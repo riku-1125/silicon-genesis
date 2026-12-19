@@ -9,7 +9,7 @@
  * without advancing the story dialogue.
  */
 
-import { sound } from '../audio/sound.js?v=51';
+import { sound } from '../audio/sound.js?v=52';
 
 const W = 340;
 const H = 126;
@@ -40,6 +40,11 @@ function prefersReducedMotion() {
   }
 }
 
+const SD_PLAY_SVG =
+  '<svg class="sg-ico xs" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+const SD_PAUSE_SVG =
+  '<svg class="sg-ico xs" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
+
 function buildDiagramDeckDom(player, canvasEl) {
   const wrap = canvasEl.parentElement;
   if (!wrap) return null;
@@ -63,7 +68,7 @@ function buildDiagramDeckDom(player, canvasEl) {
       <button type="button" class="sd-btn" data-sd-act="prev" aria-label="前のステップ">‹ 前</button>
       <div class="sd-dots" aria-hidden="true"></div>
       <button type="button" class="sd-btn sd-mode-btn" data-sd-act="auto" aria-label="ページ自動送り切替">→ 自動</button>
-      <button type="button" class="sd-btn sd-play-btn" data-sd-act="toggle" aria-label="アニメーション一時停止">⏸</button>
+      <button type="button" class="sd-btn sd-play-btn" data-sd-act="toggle" aria-label="アニメーション一時停止">${SD_PAUSE_SVG}</button>
       <button type="button" class="sd-btn" data-sd-act="next" aria-label="次のステップ">次 ›</button>
     </div>
   `;
@@ -816,7 +821,7 @@ export class StoryDiagramPlayer {
     if (!d) return;
     if (d.lastPaused !== this.paused) {
       d.lastPaused = this.paused;
-      d.toggleBtn.textContent = this.paused ? '▶' : '⏸';
+      d.toggleBtn.innerHTML = this.paused ? SD_PLAY_SVG : SD_PAUSE_SVG;
       const label = this.paused
         ? this.autoAdvance
           ? '自動再生を再開'
@@ -1477,9 +1482,9 @@ export class StoryDiagramPlayer {
     // Central Black-Box Module with arrival pulse
     this._chip(ctx, boxX, boxY, boxW, boxH, spec.boxTitle, spec.boxSub, spec.accent, true);
     if (phaseT >= 0.36 && phaseT <= 0.62) {
-      this._badge(ctx, boxX + 17, boxY - 12, 56, 17, '処理中…', spec.accent, '#0c1824');
+      this._badge(ctx, boxX + 17, boxY - 22, 56, 17, '処理中…', spec.accent, '#0c1824');
     } else if (phaseT > 0.62) {
-      this._badge(ctx, boxX + 17, boxY - 12, 56, 17, '出力完了', '#52e3b6', '#0c241d');
+      this._badge(ctx, boxX + 17, boxY - 22, 56, 17, '出力完了', '#52e3b6', '#0c241d');
     }
     this._flashRect(ctx, boxX, boxY, boxW, boxH, 6, boxFlash, spec.accent);
 
@@ -1598,7 +1603,7 @@ export class StoryDiagramPlayer {
       // Blocked electron packet bouncing cleanly against the left edge of the wall
       const bounceT = phaseT < 0.5 ? this._easeMove(phaseT, 0.08, 0.34) : 1 - this._easeMove(phaseT, 0.42, 0.32);
       this._packet(ctx, [[122, 95], [132, 95]], bounceT, 'e-', '#ff8a7a', '#3a1a22');
-      this._badge(ctx, 148, 86, 76, 22, '✖ 壁で遮断', '#ff8c94', '#2e141c');
+      this._badge(ctx, 148, 86, 76, 22, '× 壁で遮断', '#ff8c94', '#2e141c');
     }
 
     this._caption(
@@ -1617,7 +1622,7 @@ export class StoryDiagramPlayer {
     const flowT = this._easeMove(phaseT, 0.1, 0.65);
 
     // Top power rail: Battery 5V -> Resistor -> Junction
-    this._pill(ctx, 14, 22, 92, 32, '🔋 でんち 5V', true, '#ffd166');
+    this._pill(ctx, 14, 22, 92, 32, '[5V] でんち', true, '#ffd166');
     this._wire(ctx, [[106, 38], [132, 38]], true, '#ffd166');
     this._chip(ctx, 132, 18, 96, 40, 'ていこう', '電流を細く制限', '#7cd4f5', true);
 
@@ -1638,7 +1643,7 @@ export class StoryDiagramPlayer {
     this._wire(ctx, [[246, 74], [246, 94]], drain, '#ffd166');
     this._chip(ctx, 184, 94, 124, 38, drain ? 'じゃぐちTR (開)' : 'じゃぐちTR (閉)', '00-Aの部品 (ぬけ)', '#ffbe6b', drain);
     this._wire(ctx, [[246, 132], [246, 148]], drain, '#ffd166');
-    this._badge(ctx, 200, 144, 92, 18, '⏚ 地面 (0V)', drain ? '#ffd166' : '#7b93ab', '#0f1822');
+    this._badge(ctx, 200, 144, 92, 18, 'GND 地面 (0V)', drain ? '#ffd166' : '#7b93ab', '#0f1822');
 
     // Moving voltage packet illustrating where the 5V goes!
     if (drain) {
@@ -1674,7 +1679,7 @@ export class StoryDiagramPlayer {
     const moveT = this._easeMove(phaseT, 0.08, 0.56);
 
     // Battery source
-    this._pill(ctx, 8, 66, 46, 32, '🔋\n5V', true, '#ffd166');
+    this._pill(ctx, 8, 66, 46, 32, '電源\n5V', true, '#ffd166');
     this._wire(ctx, [[54, 82], [68, 82]], true, '#ffd166');
 
     // Switch A
@@ -1694,7 +1699,7 @@ export class StoryDiagramPlayer {
     this._wire(ctx, [[267, 34], [267, 58]], true, passB ? '#ffd166' : '#52e3b6');
     this._chip(ctx, 232, 58, 70, 48, 'はいすい', passB ? 'TR開→0V' : '内蔵5V→1', '#7cd4f5', out === 1);
     this._wire(ctx, [[267, 106], [267, 134]], passB, '#ff7b6b');
-    this._badge(ctx, 226, 134, 82, 20, '⏚ 地面(0V)', passB ? '#ff8c94' : '#7b93ab', '#1a1620');
+    this._badge(ctx, 226, 134, 82, 20, 'GND (0V)', passB ? '#ff8c94' : '#7b93ab', '#1a1620');
 
     // Output pill
     this._wire(ctx, [[302, 82], [312, 82]], out === 1, '#52e3b6');
@@ -2174,7 +2179,7 @@ export class StoryDiagramPlayer {
       const active = i === num;
       const pts = [[194, 52 + i * 21], [220, y + 14], [244, y + 14]];
       this._wire(ctx, pts, active && phaseT >= 0.38, '#52e3b6');
-      this._pill(ctx, 244, y, 106, 28, `Y${i} (${i}号室) ${active ? '💧' : '·'}`, active && phaseT >= 0.72, '#52e3b6');
+      this._pill(ctx, 244, y, 106, 28, `Y${i} (${i}号室) ${active ? 'ON' : '·'}`, active && phaseT >= 0.72, '#52e3b6');
       if (active) activePts = pts;
     }
 
@@ -2267,7 +2272,7 @@ export class StoryDiagramPlayer {
       92,
       58,
       '前室 D_LAT',
-      frontOpen ? `🚪開 (中:${p.m})` : `🔒閉 (中:${p.m})`,
+      frontOpen ? `OPEN (中:${p.m})` : `LOCK (中:${p.m})`,
       frontOpen ? '#52e3b6' : '#7c8fa3',
       frontOpen
     );
@@ -2280,7 +2285,7 @@ export class StoryDiagramPlayer {
       92,
       58,
       '後室 D_LAT',
-      backOpen ? `🚪開 (Q:${p.q})` : `🔒閉 (Q:${p.q})`,
+      backOpen ? `OPEN (Q:${p.q})` : `LOCK (Q:${p.q})`,
       backOpen ? '#c89bff' : '#7c8fa3',
       backOpen
     );
@@ -2302,7 +2307,7 @@ export class StoryDiagramPlayer {
       this._flashRect(ctx, 202, 26, 92, 58, 6, this._pulseFlash(phaseT, 0.52, 0.32), '#c89bff');
     } else {
       const bt = phaseT < 0.45 ? this._easeMove(phaseT, 0.08, 0.34) : 1 - this._easeMove(phaseT, 0.45, 0.32);
-      this._packet(ctx, [[56, 53], [84, 53]], bt, '✕', '#ff8c94', '#3a1a22');
+      this._packet(ctx, [[56, 53], [84, 53]], bt, '×', '#ff8c94', '#3a1a22');
       this._flashRect(ctx, 86, 26, 92, 58, 6, this._pulseFlash(phaseT, 0.38, 0.25), '#ff8c94');
     }
 
@@ -2421,7 +2426,7 @@ export class StoryDiagramPlayer {
     const safe = this.stepIdx % 2 === 1;
     const phaseT = this._phaseT(0.65);
 
-    this._pill(ctx, 12, 62, 80, 38, '🔋 でんち\n5V', true, '#ffd166');
+    this._pill(ctx, 12, 62, 80, 38, '[5V]\nでんち', true, '#ffd166');
     this._wire(ctx, [[92, 81], [128, 81]], true, safe ? '#ffd166' : '#ff5c5c');
     this._chip(
       ctx,
@@ -2430,12 +2435,12 @@ export class StoryDiagramPlayer {
       104,
       54,
       safe ? 'ていこう（細道）' : 'ただの太い導線',
-      safe ? '電流を安全に制限 ✔' : 'ブレーキ無し・危険!',
+      safe ? '電流を安全に制限 ✓' : 'ブレーキ無し・危険!',
       safe ? '#7cd4f5' : '#ff5c5c',
       true
     );
     this._wire(ctx, [[232, 81], [270, 81]], true, safe ? '#7cd4f5' : '#ff5c5c');
-    this._pill(ctx, 270, 62, 78, 38, '⏚ 地面\n0V', true, safe ? '#52e3b6' : '#ff5c5c');
+    this._pill(ctx, 270, 62, 78, 38, 'GND\n0V', true, safe ? '#52e3b6' : '#ff5c5c');
 
     if (!safe) {
       const cx = 180;
@@ -2454,17 +2459,17 @@ export class StoryDiagramPlayer {
       }
       ctx.restore();
       this._packet(ctx, [[92, 81], [270, 81]], (this.time * 1.15) % 1, '暴走!', '#ff5c5c', '#3a1414');
-      this._badge(ctx, 118, 134, 124, 20, '💥 過電流ショート焼損!', '#ff8c94', '#31141a');
+      this._badge(ctx, 118, 134, 124, 20, '! 過電流ショート焼損', '#ff8c94', '#31141a');
     } else {
       this._packet(ctx, [[92, 81], [270, 81]], this._easeMove(phaseT, 0.08, 0.78), '適量電流', '#7cd4f5', '#102836');
-      this._badge(ctx, 122, 134, 116, 20, '✔ 火花ゼロ・安全!', '#52e3b6', '#0e2820');
+      this._badge(ctx, 122, 134, 116, 20, '✓ 火花ゼロ・安全', '#52e3b6', '#0e2820');
     }
 
     this._caption(
       ctx,
       safe
-        ? '⭕ 抵抗を挟む ▶ 電流が適度に絞られ、火花が出ず安全！'
-        : '💥 電池と地面を直結 ▶ 大電流が暴走してショート焼損！',
+        ? '✓ 抵抗を挟む ▸ 電流が適度に絞られ、火花が出ず安全！'
+        : '× 電池と地面を直結 ▸ 大電流が暴走してショート焼損！',
       this.stepIdx,
       2,
       safe ? '#52e3b6' : '#ff6b6b'
@@ -2629,7 +2634,7 @@ export class StoryDiagramPlayer {
     ctx.fillText(String(qShown), vaultX + vaultW / 2, 65);
     ctx.fillStyle = p.we ? '#8fffdc' : '#d5b3ff';
     ctx.font = 'bold 9px -apple-system, sans-serif';
-    ctx.fillText(p.we ? '書込モード' : '🔒 保持中', vaultX + vaultW / 2, 85);
+    ctx.fillText(p.we ? '書込モード' : 'LOCK 保持', vaultX + vaultW / 2, 85);
     ctx.restore();
 
     // Smooth curved self-hold feedback arc under vault when WE=0 (proving memory recirculates!)
@@ -2679,7 +2684,7 @@ export class StoryDiagramPlayer {
         const by = 55 - Math.sin(bounceT * Math.PI) * 18;
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - bounceT * 0.9);
-        this._packet(ctx, [[bx, by], [bx, by]], 1, '✕ 遮断', '#ff8c94', '#3a1a22', true);
+        this._packet(ctx, [[bx, by], [bx, by]], 1, '× 遮断', '#ff8c94', '#3a1a22', true);
         ctx.restore();
       }
       if (hitT > 0.85 && arriveT < 0.3) {
@@ -2888,7 +2893,7 @@ export class StoryDiagramPlayer {
       const on = p.k === idx;
       const y = 16 + idx * 36;
       if (on) activeY = y + 14;
-      this._pill(ctx, 12, y, 66, 28, on ? `▶ ${lbl}` : lbl, on, '#ffd166');
+      this._pill(ctx, 12, y, 66, 28, on ? `▸ ${lbl}` : lbl, on, '#ffd166');
       this._wire(ctx, [[78, y + 14], [128, y + 14]], on, '#ffd166');
     });
 
@@ -2958,7 +2963,7 @@ export class StoryDiagramPlayer {
     rows.forEach((txt, i) => {
       const active = p.row === i;
       const y = 16 + i * 36;
-      this._pill(ctx, 10, y, 102, 28, `${active ? '▶ ' : '  '}${txt}`, active, '#6fcf97');
+      this._pill(ctx, 10, y, 102, 28, `${active ? '▸ ' : '  '}${txt}`, active, '#6fcf97');
       if (active) this._wire(ctx, [[112, y + 14], [140, 84]], true, '#ffd166');
     });
 
@@ -3248,7 +3253,7 @@ export class StoryDiagramPlayer {
     }
     ctx.fillStyle = p.bufOk ? '#8fffdc' : '#718da6';
     ctx.font = 'bold 9px -apple-system, sans-serif';
-    ctx.fillText(p.bufOk ? '✔ 無傷!' : '待機中', bx + bw / 2, 131);
+    ctx.fillText(p.bufOk ? '✓ 無傷!' : '待機中', bx + bw / 2, 131);
     ctx.restore();
 
     // Animated Data Packets traveling between R1, Stack 0xEE, and Buffer!
@@ -3297,7 +3302,7 @@ export class StoryDiagramPlayer {
     ctx.fillText('"OK\\0"', 53, 86);
     ctx.fillStyle = '#7effcf';
     ctx.font = 'bold 9.5px -apple-system, sans-serif';
-    ctx.fillText('✔ 常に無傷!', 53, 118);
+    ctx.fillText('✓ 常に無傷!', 53, 118);
     ctx.restore();
 
     this._wire(ctx, [[96, 84], [118, 52]], p.stage === 0 || p.stage === 1, p.accent);
@@ -3351,7 +3356,7 @@ export class StoryDiagramPlayer {
     } else if (p.stage === 2) {
       const bt = phaseT < 0.45 ? this._easeMove(phaseT, 0.08, 0.34) : 1 - this._easeMove(phaseT, 0.45, 0.32);
       this._packet(ctx, [[96, 84], [116, 120]], bt, '満杯!', '#ff7b82', '#3a1a22');
-      this._badge(ctx, 142, 76, 98, 16, '✕ OOM拒否 (0)', '#ff7b82', '#31141a');
+      this._badge(ctx, 142, 76, 98, 16, '× OOM拒否 (0)', '#ff7b82', '#31141a');
     } else {
       this._packet(ctx, [[280, 50], [150, 48]], moveT, 'free→再利用', '#52e3b6', '#103429');
       this._flashRect(ctx, 118, 18, 146, 58, 9, this._pulseFlash(phaseT, 0.58, 0.32), '#52e3b6');
@@ -3474,7 +3479,7 @@ export class StoryDiagramPlayer {
       ctx.strokeRect(brkX, barY + 2, reqEnd - brkX, barH - 4);
       ctx.setLineDash([]);
       if (moveT > 0.5) {
-        this._badge(ctx, barX + barW - 110, 18, 108, 22, '💥 SPと衝突!', '#ff7b82', '#31141a');
+        this._badge(ctx, barX + barW - 110, 18, 108, 22, '× SPと衝突!', '#ff7b82', '#31141a');
       }
     }
 
@@ -3494,7 +3499,7 @@ export class StoryDiagramPlayer {
       118,
       198,
       30,
-      p.status === 'oom' ? '🛡 OOM拒否 (BRK+14 > SP!)' : p.status === 'safe' ? '✔ スタック無傷 "H!S"' : `空き領域: ${Math.max(0, Math.round(p.sp - curBrk))}B`,
+      p.status === 'oom' ? 'SHIELD OOM拒否 (BRK+14>SP)' : p.status === 'safe' ? '✓ スタック無傷 "H!S"' : `空き領域: ${Math.max(0, Math.round(p.sp - curBrk))}B`,
       true,
       p.status === 'oom' ? '#ff6b72' : '#52e3b6'
     );
@@ -3588,7 +3593,7 @@ export class StoryDiagramPlayer {
     const phaseT = this._phaseT(0.68);
     const moveT = this._easeMove(phaseT, 0.08, 0.56);
 
-    this._chip(ctx, 10, 34, 84, 84, 'TMR_IRQ', p.irq ? '⚡ IRQ=1!' : 'CNT 減算中', '#52e3b6', p.irq);
+    this._chip(ctx, 10, 34, 84, 84, 'TMR_IRQ', p.irq ? 'IRQ=1!' : 'CNT 減算中', '#52e3b6', p.irq);
     // Live shrinking timer bar underneath TMR_IRQ!
     const frac = p.irq ? 0.05 : Math.max(0.08, 1 - phaseT * 0.85);
     this._box(ctx, 14, 126, 76, 12, 6, '#13212f', '#385168', 1);
@@ -3604,12 +3609,12 @@ export class StoryDiagramPlayer {
     this._wire(ctx, [[214, 58], [238, 46]], p.pid === 0, '#7ee8ff');
     this._wire(ctx, [[214, 94], [238, 106]], p.pid === 1, '#ffd166');
 
-    this._pill(ctx, 238, 24, 114, 44, `P0: 気象 "W"${p.pid === 0 ? '\n◀ RUN' : ''}`, p.pid === 0, '#7ee8ff');
-    this._pill(ctx, 238, 84, 114, 44, `P1: 電力 "P"${p.pid === 1 ? '\n◀ RUN' : ''}`, p.pid === 1, '#ffd166');
+    this._pill(ctx, 238, 24, 114, 44, `P0: 気象 "W"${p.pid === 0 ? '\n◂ RUN' : ''}`, p.pid === 0, '#7ee8ff');
+    this._pill(ctx, 238, 84, 114, 44, `P1: 電力 "P"${p.pid === 1 ? '\n◂ RUN' : ''}`, p.pid === 1, '#ffd166');
     this._badge(ctx, 126, 136, 184, 20, `CRT 履歴: "${p.crt}"`, '#52e3b6', '#0e2820');
 
     if (p.irq) {
-      this._packet(ctx, [[94, 76], [167, 76]], moveT, '⚡IRQ', '#52e3b6', '#103429');
+      this._packet(ctx, [[94, 76], [167, 76]], moveT, 'IRQ', '#52e3b6', '#103429');
       this._flashRect(ctx, 120, 36, 94, 80, 6, this._pulseFlash(phaseT, 0.52, 0.3), '#52e3b6');
     } else {
       const targetY = p.pid === 0 ? 46 : 106;
@@ -3645,14 +3650,14 @@ export class StoryDiagramPlayer {
       if (bT === 0) {
         this._packet(ctx, [[108, 118], [138, 98]], easeOutCubic(hitT), '"X"', '#ff7b82', '#3a1a22');
       } else {
-        this._packet(ctx, [[138, 98], [96, 146]], easeOutCubic(bT), '✕ 遮断!', '#ff7b82', '#3a1a22');
+        this._packet(ctx, [[138, 98], [96, 146]], easeOutCubic(bT), '× 遮断!', '#ff7b82', '#3a1a22');
       }
       this._flashRect(ctx, 138, 34, 100, 100, 6, this._pulseFlash(phaseT, 0.36, 0.28), '#ff7b82');
     } else if (this.stepIdx % 3 === 1) {
       this._packet(ctx, [[238, 84], [306, 84]], moveT, '"!"', '#ffd166', '#332814');
       this._flashRect(ctx, 10, 94, 98, 48, 6, this._pulseFlash(phaseT, 0.5, 0.35), '#ff7b82');
     } else {
-      this._packet(ctx, [[108, 50], [188, 84], [306, 84]], moveT, '"K"✔', '#52e3b6', '#103429');
+      this._packet(ctx, [[108, 50], [188, 84], [306, 84]], moveT, '"K" ✓', '#52e3b6', '#103429');
     }
     this._caption(ctx, p.msg, this.stepIdx, 3, p.fault ? '#ff7b82' : '#52e3b6');
   }
@@ -3682,7 +3687,7 @@ export class StoryDiagramPlayer {
       const pts = i < 2 ? [[104, pl.y + 24], [132, 84]] : [[228, 84], [256, pl.y + 24]];
       this._wire(ctx, pts, on, pl.c);
       if (on) {
-        const tok = i === 0 ? 'OS' : i === 1 ? 'MEM' : i === 2 ? 'IRQ' : '🛡';
+        const tok = i === 0 ? 'OS' : i === 1 ? 'MEM' : i === 2 ? 'IRQ' : 'SHLD';
         this._packet(ctx, pts, (moveT + i * 0.12) % 1, tok, pl.c, '#152436');
       }
     });
@@ -3730,7 +3735,7 @@ export class StoryDiagramPlayer {
           ? 'fork() 返り値\n\n親: R0 = 1\n子: R0 = 0'
           : p.stage === 2
             ? "子 VA37='X'\nB1[0xA5]←'X'\n親0x65は無傷!"
-            : '✔ 物理分離!\n\n子 "XRK7"\n親 ":ARK7"',
+            : '✓ 物理分離!\n\n子 "XRK7"\n親 ":ARK7"',
       p.stage >= 2,
       p.stage === 3 ? '#52e3b6' : '#ffd166'
     );
@@ -3763,7 +3768,7 @@ export class StoryDiagramPlayer {
     const moveT = this._easeMove(phaseT, 0.1, 0.56);
 
     this._chip(ctx, 10, 24, 98, 52, 'Proc A (0x40)', p.aState, stIdx <= 1 ? '#c89bff' : '#52e3b6', stIdx === 0 || stIdx >= 2);
-    this._chip(ctx, 10, 92, 98, 52, 'Proc B (0x80)', p.bRun ? '▶ RUN 演算中' : '待機 (READY)', '#7ee8ff', p.bRun);
+    this._chip(ctx, 10, 92, 98, 52, 'Proc B (0x80)', p.bRun ? '▸ RUN 演算中' : '待機 (READY)', '#7ee8ff', p.bRun);
 
     this._wire(ctx, [[108, 50], [134, 70]], stIdx !== 1, stIdx >= 2 ? '#52e3b6' : '#c89bff');
     this._wire(ctx, [[108, 118], [134, 98]], p.bRun, '#7ee8ff');
@@ -3781,14 +3786,14 @@ export class StoryDiagramPlayer {
         : stIdx === 1
           ? 'A睡眠中にB稼働\n\nCRT: "B1"'
           : stIdx === 2
-            ? "⚡IRQ起床!\nPCB0.r1←'K'\nstate←1"
-            : '✔ 高速復帰!\n\nCRT:\n"B1A:K!2"',
+            ? "IRQ起床!\nPCB0.r1←'K'\nstate←1"
+            : '✓ 高速復帰!\n\nCRT:\n"B1A:K!2"',
       stIdx >= 2,
       stIdx === 3 ? '#52e3b6' : stIdx === 2 ? '#ffd166' : '#7ee8ff'
     );
 
     if (stIdx === 0) {
-      this._badge(ctx, 20, 8, 78, 16, '💤 睡眠へ…', '#c89bff', '#26183a');
+      this._badge(ctx, 20, 8, 78, 16, 'ZZZ 睡眠へ…', '#c89bff', '#26183a');
     } else if (stIdx === 1) {
       this._packet(ctx, [[108, 118], [280, 84]], moveT, '"B1"', '#7ee8ff', '#102836');
     } else if (stIdx === 2) {
@@ -3832,7 +3837,7 @@ export class StoryDiagramPlayer {
           ? 'RAM_BANK=1\nDisk→0x80\n置換コピー!'
           : p.stage === 2
             ? '新アプリ稼働\n\nCRT: "PEX!"'
-            : '✔ 親回収!\n\nCRT:\n"PEX!>OK"',
+            : '✓ 親回収!\n\nCRT:\n"PEX!>OK"',
       p.stage >= 2,
       p.stage === 3 ? '#52e3b6' : '#ffd166'
     );
@@ -3993,7 +3998,7 @@ export class StoryDiagramPlayer {
       { stage: 0, msg: '① read(fd)連続実行 ▶ block+offset を読込み offset: 0→1→2 進行（"AB"）！' },
       { stage: 1, msg: '② close(fd) ▶ fd.used←0 で解放！直後の read() は 255 エラー("!")で拒否！' },
       { stage: 2, msg: '③ write(fd,"OK") ▶ 不揮発 DISK[0x50] へ直接書戻し＆offset進行（"AB!W"）！' },
-      { stage: 3, msg: '④ 🔌 電源断(RAM全消去)→再起動 ▶ DISK[0x50] から "OK" が蘇る永続化実証！' },
+      { stage: 3, msg: '④ [PWR] 電源断(RAM全消去)→再起動 ▸ DISK[0x50] から "OK" が蘇る永続化実証！' },
     ];
     const p = phases[this.stepIdx % 4];
     const phaseT = this._phaseT(0.7);
@@ -4017,7 +4022,7 @@ export class StoryDiagramPlayer {
           ? 'close後read\n\n→ 255 "!"'
           : p.stage === 2
             ? 'Pass 1完了\n\n"AB!W"'
-            : '🔌 再起動!\nDisk復元:\n"OK" ✔',
+            : 'PWR 再起動!\nDisk復元:\n"OK" ✓',
       p.stage >= 2,
       p.stage === 3 ? '#52e3b6' : p.stage === 1 ? '#ff7b82' : '#ffd166'
     );
@@ -4089,7 +4094,7 @@ export class StoryDiagramPlayer {
       ctx.fillText(`$ ${curOn ? '▌' : ' '}`, 258, 108);
       ctx.font = 'bold 9.5px -apple-system, sans-serif';
       ctx.fillStyle = '#ffd166';
-      ctx.fillText('🏆 UNIX完成!', 258, 130);
+      ctx.fillText('WIN UNIX完成!', 258, 130);
     }
     ctx.restore();
 
