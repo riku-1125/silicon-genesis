@@ -5,21 +5,22 @@
  * Attached onto ModalManager.prototype via Object.assign.
  */
 
-import { ACTS, STAGES } from '../data/stages.js?v=63';
-import { CODEX_ENTRIES } from '../data/codex.js?v=63';
+import { ACTS, STAGES } from '../data/stages.js?v=64';
+import { CODEX_ENTRIES } from '../data/codex.js?v=64';
+import { HISTORY_ERAS, CODEX_HISTORY_META } from '../data/codexHistoryMeta.js?v=64';
 import {
   MODULE_ENCYCLOPEDIA_IDS,
   getGlossaryTerm,
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=63';
+} from '../data/glossary.js?v=64';
 import { computeCircuitMetrics } from '../engine/circuit.js';
-import { isChapter1Cleared, isChapter4Cleared } from '../state/storage.js?v=63';
-import { sound } from '../audio/sound.js?v=63';
-import { glossaryPopover } from './glossaryPopover.js?v=63';
-import { buildSemanticZoomChain } from './semanticZoom.js?v=63';
-import { svgIcon } from './icons.js?v=63';
+import { isChapter1Cleared, isChapter4Cleared } from '../state/storage.js?v=64';
+import { sound } from '../audio/sound.js?v=64';
+import { glossaryPopover } from './glossaryPopover.js?v=64';
+import { buildSemanticZoomChain } from './semanticZoom.js?v=64';
+import { svgIcon } from './icons.js?v=64';
 
 function esc(str) {
   return String(str ?? '')
@@ -162,6 +163,7 @@ export const codexModalMethods = {
     let selectedChapter = 'all';
     let searchQuery = '';
     let unlockedOnly = false;
+    let historySort = 'timeline'; // 'timeline' | 'chapter'
     let savedListScrollTop = 0;
 
     if (initialModuleId) {
@@ -488,82 +490,138 @@ export const codexModalMethods = {
             </div>
           `;
       } else {
-        // CS History Directory grouped by Chapter
+        // CS History Directory: Chronological Timeline (`年表順`) OR Chapter (`章順`)
         let shownUnlocked = 0;
         let shownLocked = 0;
-        const visibleChapters =
-          selectedChapter === 'all' ? ARCHIVE_CHAPTERS : ARCHIVE_CHAPTERS.filter((c) => c.id === selectedChapter);
+        const sortBarHtml = `
+          <div class="cdx-hist-sortbar" role="group" aria-label="CS歴史の並び順">
+            <button type="button" class="cdx-hist-sort-btn ${historySort === 'timeline' ? 'active' : ''}" data-hist-sort="timeline">${svgIcon('clock', 'xs')} <span>時代年表順</span></button>
+            <button type="button" class="cdx-hist-sort-btn ${historySort === 'chapter' ? 'active' : ''}" data-hist-sort="chapter">${svgIcon('book', 'xs')} <span>ゲームの章順</span></button>
+          </div>
+        `;
 
-        const sectionsHtml = visibleChapters
-          .map((ch) => {
-            const entriesInCh = allHistoryEntries.filter((e) => ch.actLabels.includes(e.act));
-            const unlockedInCh = entriesInCh.filter((e) => unlockedSet.has(e.id));
-            const lockedInCh = entriesInCh.filter((e) => !unlockedSet.has(e.id));
+        const renderHistRow = (entry, accentColor, isTimeline = false) => {
+          const isNew = highlightSet.has(entry.id);
+          const meta = CODEX_HISTORY_META[entry.id];
+          const peopleLine = meta?.people?.length
+            ? meta.people.map((p) => p.name).join('・')
+            : '';
+          const subLine = isTimeline
+            ? [peopleLine, entry.subtitle].filter(Boolean).join(' · ')
+            : `${entry.act} · ${entry.subtitle}`;
+          return `
+            <button
+              type="button"
+              class="cdx-row ${isTimeline ? 'is-timeline' : ''} ${isNew ? 'is-new' : ''}"
+              data-open-codex="${esc(entry.id)}"
+              data-codex-id="${esc(entry.id)}"
+              style="--row-accent:${esc(accentColor)}"
+            >
+              ${
+                isTimeline
+                  ? `<span class="cdx-tl-rail" aria-hidden="true"><span class="cdx-tl-year">${meta?.sortYear ?? ''}</span><span class="cdx-tl-dot"></span></span>`
+                  : `<span class="cdx-row-bar"></span>`
+              }
+              <span class="cdx-row-main">
+                <span class="cdx-row-title">${esc(entry.term)}${isNew ? ' <span class="codex-new-badge">NEW!</span>' : ''}</span>
+                <span class="cdx-row-sub">${esc(subLine)}</span>
+              </span>
+              <span class="cdx-row-right">
+                ${isTimeline ? '' : `<span class="cdx-metric-pill is-year">${esc(entry.year)}</span>`}
+                <span class="cdx-chevron">›</span>
+              </span>
+            </button>
+          `;
+        };
 
-            const matchedUnlocked = unlockedInCh.filter((e) => matchesHistory(e, q));
-            const includeLocked = !unlockedOnly && !q && lockedInCh.length > 0;
-
+        let sectionsHtml = '';
+        if (historySort === 'timeline') {
+          const chFilter =
+            selectedChapter === 'all' ? null : ARCHIVE_CHAPTERS.find((c) => c.id === selectedChapter);
+          sectionsHtml = HISTORY_ERAS.map((era) => {
+            const inEra = allHistoryEntries
+              .filter((e) => (CODEX_HISTORY_META[e.id]?.era || 'modern') === era.id)
+              .filter((e) => !chFilter || chFilter.actLabels.includes(e.act))
+              .sort((a, b) => (CODEX_HISTORY_META[a.id]?.sortYear ?? 9999) - (CODEX_HISTORY_META[b.id]?.sortYear ?? 9999));
+            const unlockedInEra = inEra.filter((e) => unlockedSet.has(e.id));
+            const lockedInEra = inEra.filter((e) => !unlockedSet.has(e.id));
+            const matchedUnlocked = unlockedInEra.filter((e) => matchesHistory(e, q));
+            const includeLocked = !unlockedOnly && !q && lockedInEra.length > 0;
             if (matchedUnlocked.length === 0 && !includeLocked) return '';
-
             shownUnlocked += matchedUnlocked.length;
-            if (includeLocked) shownLocked += lockedInCh.length;
+            if (includeLocked) shownLocked += lockedInEra.length;
 
-            const rowsHtml = matchedUnlocked
-              .map((entry) => {
-                const isNew = highlightSet.has(entry.id);
-                return `
-                  <button
-                    type="button"
-                    class="cdx-row ${isNew ? 'is-new' : ''}"
-                    data-open-codex="${esc(entry.id)}"
-                    data-codex-id="${esc(entry.id)}"
-                    style="--row-accent:${esc(ch.color)}"
-                  >
-                    <span class="cdx-row-bar"></span>
-                    <span class="cdx-row-main">
-                      <span class="cdx-row-title">${esc(entry.term)}${isNew ? ' <span class="codex-new-badge">NEW!</span>' : ''}</span>
-                      <span class="cdx-row-sub">${esc(entry.act)} · ${esc(entry.subtitle)}</span>
-                    </span>
-                    <span class="cdx-row-right">
-                      <span class="cdx-metric-pill is-year">${esc(entry.year)}</span>
-                      <span class="cdx-chevron">›</span>
-                    </span>
-                  </button>
-                `;
-              })
-              .join('');
-
+            const rowsHtml = matchedUnlocked.map((e) => renderHistRow(e, era.color, true)).join('');
             const lockedSummaryHtml = includeLocked
-              ? `
-                <div class="cdx-locked-summary">
-                  <span class="cdx-locked-ico">${svgIcon('lock', 'xs')}</span>
-                  <span class="cdx-locked-msg">
-                    ${
-                      unlockedInCh.length === 0
-                        ? `未解読アーカイブ ${lockedInCh.length}件（対応回路のクリアで解放）`
-                        : `未解読アーカイブ あと${lockedInCh.length}件（対応回路のクリアで解放）`
-                    }
-                  </span>
-                </div>
-              `
+              ? `<div class="cdx-locked-summary"><span class="cdx-locked-ico">${svgIcon('lock', 'xs')}</span><span class="cdx-locked-msg">未解読アーカイブ あと${lockedInEra.length}件（対応回路のクリアで解放）</span></div>`
               : '';
-
             return `
-              <section class="cdx-group" data-ch-group="${ch.id}">
+              <section class="cdx-group cdx-tl-era" data-era-group="${era.id}">
                 <div class="cdx-group-head">
-                  <span class="cdx-group-roman" style="color:${esc(ch.color)}">${esc(ch.short)}</span>
-                  <span class="cdx-group-title">${esc(ch.title.replace(/^第.+章：/, ''))}</span>
-                  <span class="cdx-group-cnt ${unlockedInCh.length > 0 ? 'has-unlocked' : ''}">${unlockedInCh.length}/${entriesInCh.length}</span>
+                  <span class="cdx-group-roman" style="color:${esc(era.color)}">${esc(era.label)}</span>
+                  <span class="cdx-group-title">${esc(era.title)}</span>
+                  <span class="cdx-group-cnt ${unlockedInEra.length > 0 ? 'has-unlocked' : ''}">${unlockedInEra.length}/${inEra.length}</span>
                 </div>
-                <div class="cdx-group-rows">
+                <div class="cdx-group-rows cdx-tl-rows">
                   ${rowsHtml}
                   ${lockedSummaryHtml}
                 </div>
               </section>
             `;
           })
-          .filter(Boolean)
-          .join('');
+            .filter(Boolean)
+            .join('');
+        } else {
+          const visibleChapters =
+            selectedChapter === 'all' ? ARCHIVE_CHAPTERS : ARCHIVE_CHAPTERS.filter((c) => c.id === selectedChapter);
+
+          sectionsHtml = visibleChapters
+            .map((ch) => {
+              const entriesInCh = allHistoryEntries.filter((e) => ch.actLabels.includes(e.act));
+              const unlockedInCh = entriesInCh.filter((e) => unlockedSet.has(e.id));
+              const lockedInCh = entriesInCh.filter((e) => !unlockedSet.has(e.id));
+
+              const matchedUnlocked = unlockedInCh.filter((e) => matchesHistory(e, q));
+              const includeLocked = !unlockedOnly && !q && lockedInCh.length > 0;
+
+              if (matchedUnlocked.length === 0 && !includeLocked) return '';
+
+              shownUnlocked += matchedUnlocked.length;
+              if (includeLocked) shownLocked += lockedInCh.length;
+
+              const rowsHtml = matchedUnlocked.map((e) => renderHistRow(e, ch.color, false)).join('');
+              const lockedSummaryHtml = includeLocked
+                ? `
+                  <div class="cdx-locked-summary">
+                    <span class="cdx-locked-ico">${svgIcon('lock', 'xs')}</span>
+                    <span class="cdx-locked-msg">
+                      ${
+                        unlockedInCh.length === 0
+                          ? `未解読アーカイブ ${lockedInCh.length}件（対応回路のクリアで解放）`
+                          : `未解読アーカイブ あと${lockedInCh.length}件（対応回路のクリアで解放）`
+                      }
+                    </span>
+                  </div>
+                `
+                : '';
+
+              return `
+                <section class="cdx-group" data-ch-group="${ch.id}">
+                  <div class="cdx-group-head">
+                    <span class="cdx-group-roman" style="color:${esc(ch.color)}">${esc(ch.short)}</span>
+                    <span class="cdx-group-title">${esc(ch.title.replace(/^第.+章：/, ''))}</span>
+                    <span class="cdx-group-cnt ${unlockedInCh.length > 0 ? 'has-unlocked' : ''}">${unlockedInCh.length}/${entriesInCh.length}</span>
+                  </div>
+                  <div class="cdx-group-rows">
+                    ${rowsHtml}
+                    ${lockedSummaryHtml}
+                  </div>
+                </section>
+              `;
+            })
+            .filter(Boolean)
+            .join('');
+        }
 
         metaCountEl.textContent = q
           ? `「${searchQuery.trim()}」の検索結果：${shownUnlocked}件`
@@ -572,13 +630,24 @@ export const codexModalMethods = {
             : `${ARCHIVE_CHAPTERS.find((c) => c.id === selectedChapter)?.short || ''} · ${shownUnlocked}件解読済${shownLocked > 0 ? ` / 未解読${shownLocked}件` : ''}`;
 
         listHostEl.innerHTML =
-          sectionsHtml ||
-          `
-            <div class="cdx-empty">
-              <div class="cdx-empty-title">${q ? `「${esc(searchQuery.trim())}」に一致するアーカイブがありません` : '該当する解読済アーカイブがありません'}</div>
-              <button type="button" class="cdx-empty-reset" id="btn-cdx-reset-filter">フィルタをリセット</button>
-            </div>
-          `;
+          sortBarHtml +
+          (sectionsHtml ||
+            `
+              <div class="cdx-empty">
+                <div class="cdx-empty-title">${q ? `「${esc(searchQuery.trim())}」に一致するアーカイブがありません` : '該当する解読済アーカイブがありません'}</div>
+                <button type="button" class="cdx-empty-reset" id="btn-cdx-reset-filter">フィルタをリセット</button>
+              </div>
+            `);
+
+        listHostEl.querySelectorAll('[data-hist-sort]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const nextSort = btn.dataset.histSort;
+            if (!nextSort || nextSort === historySort) return;
+            sound.playSwitch(true);
+            historySort = nextSort;
+            renderListHost();
+          });
+        });
       }
 
       // Bind row clicks inside list host
@@ -881,6 +950,63 @@ export const codexModalMethods = {
         const ch = getChapterForHistoryAct(entry.act);
         const isNew = highlightSet.has(entry.id);
         const linkedModules = getModulesForCodexId(entry.id);
+        const hMeta = CODEX_HISTORY_META[entry.id] || null;
+        const hEra = HISTORY_ERAS.find((er) => er.id === hMeta?.era);
+
+        // Reuse the linked unlocked module's live animated diagram inside the history reader!
+        const firstAnimMod = linkedModules.find((m) => isModuleUnlocked(m) && m.anim);
+        const histDiagramHtml = firstAnimMod
+          ? `
+            <div class="vc-live-wrap codex-diagram-wrap cdx-hist-diagram">
+              <canvas class="vc-live-canvas codex-live-canvas" data-anim="${esc(firstAnimMod.anim)}" aria-label="${esc(firstAnimMod.title)} 動く図解"></canvas>
+            </div>
+          `
+          : '';
+
+        const histCardsHtml = hMeta
+          ? `
+            <div class="cdx-hist-cards">
+              ${
+                hMeta.wall
+                  ? `<div class="cdx-hist-card is-wall">
+                      <div class="cdx-hist-card-lbl">当時の壁（なぜ必要だったか）</div>
+                      <p>${esc(hMeta.wall)}</p>
+                    </div>`
+                  : ''
+              }
+              ${
+                hMeta.modern
+                  ? `<div class="cdx-hist-card is-modern">
+                      <div class="cdx-hist-card-lbl">現代のどこで生きているか</div>
+                      <p>${esc(hMeta.modern)}</p>
+                    </div>`
+                  : ''
+              }
+            </div>
+          `
+          : '';
+
+        const wikiChips = [];
+        if (hMeta?.people?.length) {
+          for (const p of hMeta.people) {
+            wikiChips.push(
+              `<a class="cdx-wiki-chip" href="${esc(p.wiki)}" target="_blank" rel="noopener noreferrer">${svgIcon('externalLink', 'xs')}<span>${esc(p.name)}（${esc(p.role)}）</span></a>`
+            );
+          }
+        }
+        if (hMeta?.wiki?.url) {
+          wikiChips.push(
+            `<a class="cdx-wiki-chip is-topic" href="${esc(hMeta.wiki.url)}" target="_blank" rel="noopener noreferrer">${svgIcon('bookOpen', 'xs')}<span>Wikipedia: ${esc(hMeta.wiki.label)}</span></a>`
+          );
+        }
+        const wikiBoxHtml = wikiChips.length
+          ? `
+            <div class="cdx-wiki-box">
+              <div class="cdx-wiki-lbl">人物・参考文献（Wikipedia）</div>
+              <div class="cdx-wiki-list">${wikiChips.join('')}</div>
+            </div>
+          `
+          : '';
 
         const moduleCrossLinkHtml =
           linkedModules.length > 0
@@ -912,10 +1038,10 @@ export const codexModalMethods = {
             : '';
 
         detailHostEl.innerHTML = `
-          <article class="cdx-article is-history" data-codex-id="${esc(entry.id)}" style="--art-accent:${esc(ch.color)}">
+          <article class="cdx-article is-history" data-codex-id="${esc(entry.id)}" style="--art-accent:${esc(hEra?.color || ch.color)}">
             <header class="cdx-art-head">
               <div class="cdx-art-kicker">
-                <span class="cdx-art-act" style="color:${esc(ch.color)}">${esc(entry.act)}</span>
+                <span class="cdx-art-act" style="color:${esc(hEra?.color || ch.color)}">${esc(hEra ? hEra.title : entry.act)}</span>
                 <span class="cdx-metric-pill is-year">${esc(entry.year)}</span>
                 ${isNew ? '<span class="codex-new-badge">NEW!</span>' : ''}
               </div>
@@ -923,14 +1049,22 @@ export const codexModalMethods = {
               ${entry.subtitle ? `<div class="cdx-art-subtitle">${esc(entry.subtitle)}</div>` : ''}
             </header>
 
+            ${histCardsHtml}
+            ${histDiagramHtml}
+
             <div class="cdx-art-prose">
               ${entry.body.map((p) => `<p>${esc(p)}</p>`).join('')}
             </div>
 
+            ${wikiBoxHtml}
             ${moduleCrossLinkHtml}
             ${pagerHtml}
           </article>
         `;
+
+        if (firstAnimMod) {
+          this.diagramGroup.mountAll(detailHostEl);
+        }
       }
 
       // Bind Reader Nav buttons
