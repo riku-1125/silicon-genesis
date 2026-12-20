@@ -4,8 +4,8 @@
  * Campaign Map, CS History Codex, and Custom Chip Internal Schematic Inspector.
  */
 
-import { ACTS, STAGES, SUB_STAGES, SANDBOX_STAGE } from '../data/stages.js?v=70';
-import { CODEX_ENTRIES } from '../data/codex.js?v=70';
+import { ACTS, STAGES, SUB_STAGES, SANDBOX_STAGE } from '../data/stages.js?v=71';
+import { CODEX_ENTRIES } from '../data/codex.js?v=71';
 import {
   ARK4_ISA_TABLE,
   ARK8_ISA_TABLE,
@@ -14,7 +14,7 @@ import {
   stageUsesIsaTable,
   stageUsesArk8IsaTable,
   stageUsesArk8OsIsaTable,
-} from '../data/symbolReference.js?v=70';
+} from '../data/symbolReference.js?v=71';
 import {
   GLOSSARY_TERMS,
   MODULE_ENCYCLOPEDIA_IDS,
@@ -23,11 +23,11 @@ import {
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=70';
+} from '../data/glossary.js?v=71';
 import { PRIMITIVE_CHIPS, getChipDef, computeCircuitMetrics, parsePinSpec } from '../engine/circuit.js';
-import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=70';
-import { hasPinGuide } from '../engine/pinGuide.js?v=70';
-import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=70';
+import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=71';
+import { hasPinGuide } from '../engine/pinGuide.js?v=71';
+import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=71';
 import {
   isStageUnlocked,
   countClearedMainStages,
@@ -45,14 +45,14 @@ import {
   isChapter6Cleared,
   isChapter7Unlocked,
   isChapter7Cleared,
-} from '../state/storage.js?v=70';
-import { sound } from '../audio/sound.js?v=70';
-import { StoryDiagramGroup } from './storyDiagram.js?v=70';
-import { SemanticZoomModal, buildSemanticZoomChain } from './semanticZoom.js?v=70';
-import { glossaryPopover } from './glossaryPopover.js?v=70';
-import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=70';
-import { svgIcon } from './icons.js?v=70';
-import { codexModalMethods } from './codexModalMethods.js?v=70';
+} from '../state/storage.js?v=71';
+import { sound } from '../audio/sound.js?v=71';
+import { StoryDiagramGroup } from './storyDiagram.js?v=71';
+import { SemanticZoomModal, buildSemanticZoomChain } from './semanticZoom.js?v=71';
+import { glossaryPopover } from './glossaryPopover.js?v=71';
+import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=71';
+import { svgIcon } from './icons.js?v=71';
+import { codexModalMethods } from './codexModalMethods.js?v=71';
 
 function resolveSiliconStats(defOrMetrics, circuit = null, customChips = {}) {
   const calc = circuit ? computeCircuitMetrics(circuit, customChips) : null;
@@ -734,7 +734,7 @@ export class ModalManager {
   // ===========================================================================
   // 3. TEST FAILURE / DIAGNOSTIC DEBUGGER MODAL
   // ===========================================================================
-  openTestDiagnostics(stage, evalResult, onLoadCase) {
+  openTestDiagnostics(stage, evalResult, onLoadCase, { onJumpStage = null } = {}) {
     const outNames = stage?.outputs || [];
     const inNames = stage?.inputs || [];
     const rowsHtml = evalResult.results
@@ -791,9 +791,30 @@ export class ModalManager {
             ? `不合格の行にある <b>「${svgIcon('search', 'xs')} この入力を盤面で調べる」</b> を押すと、その条件のスイッチ状態が実験台に再現されます。枠をタップして材料を入れ替えてみよう！`
             : `不合格の行にある <b>「${svgIcon('search', 'xs')} この入力を盤面で調べる」</b> を押すと、そのステップの入力と記憶状態がそのまま作業台に再現されます（赤枠の数字が期待値と異なる出力ビットです）。盤面上のチップを選んで <b>「${svgIcon('bookOpen', 'xs')} 解説・内部」</b> を開けば、内部配線もそのまま調べられます！`;
 
+    const faultySubChips = Array.isArray(evalResult.faultySubChips) ? evalResult.faultySubChips : [];
+    const faultyBannerHtml =
+      faultySubChips.length > 0
+        ? (() => {
+            const root = faultySubChips[0];
+            const others = faultySubChips.slice(1).map((f) => esc(f.chipName)).join('・');
+            const detailNote = root.failedLabel ? `（不合格例：${esc(root.failedLabel)}）` : '';
+            const othersNote = others ? `<div style="margin-top:4px;font-size:11.5px;opacity:0.88;">連鎖影響：${others}</div>` : '';
+            const jumpBtn = onJumpStage
+              ? `<div style="margin-top:8px;"><button type="button" class="mini-inspect-btn" data-jump-stage="${esc(root.stageId)}">${svgIcon('wrench', 'xs')} Stage ${esc(root.stageCode)}（${esc(root.chipName)}）を開いて修正する ▸</button></div>`
+              : '';
+            return `<div class="callout callout-crimson">
+              <div><strong>${svgIcon('alert', 'xs')} 内部の自作チップ「${esc(root.chipName)}」に不具合が見つかりました！</strong></div>
+              <div style="margin-top:4px;">このステージの配線ではなく、過去に作成した <b>${esc(root.chipName)}（Stage ${esc(root.stageCode)}）</b> が自身のテストに不合格になっています${detailNote}。修正して再登録すると、このステージにも自動反映されます！</div>
+              ${othersNote}
+              ${jumpBtn}
+            </div>`;
+          })()
+        : '';
+
     this.open({
       title: `ハコ診断レポート：${evalResult.passedCount} / ${evalResult.totalCount} 合格`,
       bodyHtml: `
+        ${faultyBannerHtml}
         ${
           evalResult.error
             ? `<div class="callout callout-crimson">${svgIcon('alert', 'xs')} ${esc(evalResult.error)}</div>`
@@ -828,6 +849,15 @@ export class ModalManager {
         this.close();
       });
     });
+    if (onJumpStage) {
+      this.bodyEl.querySelectorAll('[data-jump-stage]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sid = btn.dataset.jumpStage;
+          this.close();
+          onJumpStage(sid);
+        });
+      });
+    }
     this.footerEl.querySelector('[data-close-modal]')?.addEventListener('click', () => this.close());
   }
 

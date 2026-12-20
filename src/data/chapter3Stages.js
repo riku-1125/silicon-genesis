@@ -860,6 +860,8 @@ export const CHAPTER3_STAGES = [
       regFileCycle('④ R2 ← 242 書込 (RA=2, RB=3 → 242, 0)', 2, 242, 1, 2, 3, 0, 242, 0),
       regFileCycle('⑤ R3 ← 1 書込 (RA=2, RB=3 → 242, 1)', 3, 1, 1, 2, 3, 0, 242, 1),
       regFileCycle('⑥ WE=0 保持確認 (RA=0, RB=2 → 22, 242 無事!)', 0, 99, 0, 0, 2, 0, 22, 242),
+      regFileCycle('⑦ 奇数RA読出確認 (RA=1, RB=3 → 11, 1)', 0, 0, 0, 1, 3, 0, 11, 1),
+      regFileCycle('⑧ 非ゼロからRST一括初期化 (RST=1 → QA=0, QB=0)', 0, 99, 1, 0, 2, 1, 0, 0),
     ],
     rewardChip: {
       id: 'REGFILE_4',
@@ -936,7 +938,8 @@ export const CHAPTER3_STAGES = [
       ram4Cycle('② 1番地に 115 書込', 1, 115, 1, 115),
       ram4Cycle('③ 3番地に 242 書込', 3, 242, 1, 242),
       ram4Cycle('④ 0番地を読出 (WE=0 → 180保持!)', 0, 0, 0, 180),
-      ram4Cycle('⑤ 3番地を読出 (WE=0 → 242保持!)', 3, 0, 0, 242),
+      ram4Cycle('⑤ 1番地を読出 (WE=0 → 115無事!)', 1, 0, 0, 115),
+      ram4Cycle('⑥ 3番地を読出 (WE=0 → 242保持!)', 3, 0, 0, 242),
     ],
     rewardChip: {
       id: 'RAM4_8B',
@@ -1398,8 +1401,9 @@ export const CHAPTER3_STAGES = [
       ark8Cycle('④ LDI R1, 115 (R1←115, PC=3)', 0, 1, 0, 115, 0, 115, 0, 3, 0, 0),
       ark8Cycle('⑤ LOAD R2, [2] (R2←SRAM[2]=180, PC=4)', 4, 2, 0, 2, 0, 180, 180, 4, 0, 0),
       ark8Cycle('⑥ SUB R2, R1 (R2←180−115=65, PC=5)', 2, 2, 1, 0, 0, 65, 0, 5, 0, 0),
-      ark8Cycle('⑦ JNZ R2, 10 (R2=65≠0 → PC=10へ飛躍!)', 3, 2, 0, 10, 0, 65, 0, 10, 0, 0),
-      ark8Cycle('⑧ HALT (R0=180保持・PC=10のまま停止, HALT=1!)', 7, 0, 0, 0, 0, 180, 0, 10, 0, 1),
+      ark8Cycle('⑦ ADD R1, R2 (RS=2読出確認: R1←115+65=180, PC=6)', 1, 1, 2, 0, 0, 180, 0, 6, 0, 0),
+      ark8Cycle('⑧ JNZ R2, 10 (R2=65≠0 → PC=10へ飛躍!)', 3, 2, 0, 10, 0, 65, 0, 10, 0, 0),
+      ark8Cycle('⑨ HALT (R0=180保持・PC=10のまま停止, HALT=1!)', 7, 0, 0, 0, 0, 180, 0, 10, 0, 1),
     ],
     rewardChip: {
       id: 'ARK8_SYS',

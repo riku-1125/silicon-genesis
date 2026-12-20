@@ -309,3 +309,56 @@ export function outputsMatch(actual, expected) {
   }
   return true;
 }
+
+/**
+ * Recursively audits every custom chip used in `circuit` (post-order DFS: deepest
+ * dependency first) against its own defining stage's test suite.
+ * Surfaces lower-level custom chip bugs when a higher stage fails despite clean wiring.
+ */
+export function diagnoseFaultySubChips(circuit, customChips = {}, allStages = []) {
+  if (!circuit?.nodes?.length || !Array.isArray(allStages) || allStages.length === 0) return [];
+  const stageByChipId = new Map();
+  for (const st of allStages) {
+    if (st?.rewardChip?.id && Array.isArray(st.tests) && st.tests.length > 0) {
+      stageByChipId.set(st.rewardChip.id, st);
+    }
+  }
+
+  const visited = new Set();
+  const postOrder = [];
+  const visitCircuit = (circ) => {
+    if (!circ?.nodes) return;
+    for (const node of circ.nodes) {
+      const chipId = node?.type;
+      if (!chipId || visited.has(chipId)) continue;
+      const def = customChips[chipId];
+      if (!def?.circuit) continue;
+      visited.add(chipId);
+      visitCircuit(def.circuit);
+      postOrder.push(chipId);
+    }
+  };
+  visitCircuit(circuit);
+
+  const faulty = [];
+  for (const chipId of postOrder) {
+    const st = stageByChipId.get(chipId);
+    const def = customChips[chipId];
+    if (!st || !def?.circuit) continue;
+    const res = evaluateStage(st, def.circuit, customChips);
+    if (!res.passed) {
+      const firstFail = res.results.find((r) => !r.passed);
+      faulty.push({
+        chipId,
+        chipName: def.name || st.rewardChip?.name || chipId,
+        stageId: st.id,
+        stageCode: st.code,
+        stageTitle: st.revealedTitle || st.title,
+        failedLabel: firstFail?.label || res.error || '',
+        passedCount: res.passedCount,
+        totalCount: res.totalCount,
+      });
+    }
+  }
+  return faulty;
+}

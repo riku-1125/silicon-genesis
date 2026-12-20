@@ -2,7 +2,7 @@
  * SILICON GENESIS — Main Application Orchestrator
  */
 
-import { STAGES, SUB_STAGES, ACTS, getStageById } from './data/stages.js?v=70';
+import { STAGES, SUB_STAGES, ACTS, getStageById } from './data/stages.js?v=71';
 import {
   buildChapter1EndingSteps,
   buildChapter2EndingSteps,
@@ -11,7 +11,7 @@ import {
   buildChapter5EndingSteps,
   buildChapter6EndingSteps,
   buildChapter7EndingSteps,
-} from './data/endings.js?v=70';
+} from './data/endings.js?v=71';
 import {
   PRIMITIVE_CHIPS,
   getChipDef,
@@ -27,13 +27,13 @@ import {
   computeCircuitMetrics,
 } from './engine/circuit.js';
 import { compileCircuit } from './engine/simulator.js';
-import { evaluateStage, reproduceDiagnosticState } from './engine/evaluator.js';
+import { evaluateStage, reproduceDiagnosticState, diagnoseFaultySubChips } from './engine/evaluator.js';
 import {
   provisionStandardChips,
   hasStarterBoard,
   buildStarterCircuit,
-} from './engine/blueprints.js?v=70';
-import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=70';
+} from './engine/blueprints.js?v=71';
+import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=71';
 import {
   loadSaveData,
   persistSaveData,
@@ -49,7 +49,7 @@ import {
   isChapter7Unlocked,
   upsertLabSlot,
   deleteLabSlot,
-} from './state/storage.js?v=70';
+} from './state/storage.js?v=71';
 import {
   SANDBOX_PIN_PROFILES,
   CIRCUIT_LAB_PRESETS,
@@ -57,24 +57,24 @@ import {
   ARK8_LAB_PRESETS,
   ARKOS_LAB_PRESETS,
   buildSandboxStageConfig,
-} from './data/sandboxPresets.js?v=70';
-import { runArk8OsProgram, makeArk8OsInstruction } from './engine/osHwRunner.js?v=70';
-import { sound } from './audio/sound.js?v=70';
-import { SceneCanvas } from './ui/sceneCanvas.js?v=70';
-import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=70';
-import { PhysicsLabCanvas } from './ui/physicsLab.js?v=70';
-import { AssemblyIdePanel } from './ui/assemblyIde.js?v=70';
-import { Ark8IdePanel } from './ui/ark8Ide.js?v=70';
-import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=70';
-import { LabToolbar } from './ui/labBar.js?v=70';
-import { ArkshTerminal } from './ui/arkshTerminal.js?v=70';
-import { DialogueController } from './ui/dialogue.js?v=70';
-import { ModalManager } from './ui/modals.js?v=70';
-import { PrologueOverlay } from './ui/prologue.js?v=70';
-import { glossaryPopover } from './ui/glossaryPopover.js?v=70';
-import { LiquidGlassMenu } from './ui/glassMenu.js?v=70';
-import { svgIcon } from './ui/icons.js?v=70';
-import { freeLabMethods } from './lab/freeLabMethods.js?v=70';
+} from './data/sandboxPresets.js?v=71';
+import { runArk8OsProgram, makeArk8OsInstruction } from './engine/osHwRunner.js?v=71';
+import { sound } from './audio/sound.js?v=71';
+import { SceneCanvas } from './ui/sceneCanvas.js?v=71';
+import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=71';
+import { PhysicsLabCanvas } from './ui/physicsLab.js?v=71';
+import { AssemblyIdePanel } from './ui/assemblyIde.js?v=71';
+import { Ark8IdePanel } from './ui/ark8Ide.js?v=71';
+import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=71';
+import { LabToolbar } from './ui/labBar.js?v=71';
+import { ArkshTerminal } from './ui/arkshTerminal.js?v=71';
+import { DialogueController } from './ui/dialogue.js?v=71';
+import { ModalManager } from './ui/modals.js?v=71';
+import { PrologueOverlay } from './ui/prologue.js?v=71';
+import { glossaryPopover } from './ui/glossaryPopover.js?v=71';
+import { LiquidGlassMenu } from './ui/glassMenu.js?v=71';
+import { svgIcon } from './ui/icons.js?v=71';
+import { freeLabMethods } from './lab/freeLabMethods.js?v=71';
 
 class SiliconGenesisApp {
   constructor() {
@@ -1828,8 +1828,16 @@ class SiliconGenesisApp {
             : `${svgIcon('compass', 'xs')} <span>${done}/${total}</span>`;
       }
       if (this.dom.pinGuideText) {
-        this.dom.pinGuideText.textContent = step.messageJa || '';
-        this.dom.pinGuideText.title = step.detailJa || step.messageJa || '';
+        let guideMsg = step.messageJa || '';
+        if (step.kind === 'complete' && this.circuit?.nodes?.length) {
+          const faulty = diagnoseFaultySubChips(this.circuit, this.save.customChips, [...STAGES, ...SUB_STAGES]);
+          if (faulty.length > 0) {
+            const root = faulty[0];
+            guideMsg = `盤面配線は完了していますが、自作チップ ${root.chipName}（Stage ${root.stageCode}）の内部に不具合があります！「▶ テスト実行」で確認しよう`;
+          }
+        }
+        this.dom.pinGuideText.textContent = guideMsg;
+        this.dom.pinGuideText.title = step.detailJa || guideMsg;
       }
     }
 
@@ -1992,9 +2000,19 @@ class SiliconGenesisApp {
     if (evalResult.passed) {
       this._handleStageClear(evalResult.metrics);
     } else {
-      this.modals.openTestDiagnostics(this.stage, evalResult, (caseIdx) => {
-        this._loadDiagnosticCase(caseIdx);
-      });
+      evalResult.faultySubChips = diagnoseFaultySubChips(this.circuit, this.save.customChips, [...STAGES, ...SUB_STAGES]);
+      this.modals.openTestDiagnostics(
+        this.stage,
+        evalResult,
+        (caseIdx) => {
+          this._loadDiagnosticCase(caseIdx);
+        },
+        {
+          onJumpStage: (stageId) => {
+            this.loadStage(stageId, { autoIntro: false });
+          },
+        }
+      );
     }
   }
 
@@ -2945,7 +2963,7 @@ class SiliconGenesisApp {
         }
       });
       navigator.serviceWorker
-        .register('./sw.js?v=70', { updateViaCache: 'none' })
+        .register('./sw.js?v=71', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     }

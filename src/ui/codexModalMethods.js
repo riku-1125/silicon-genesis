@@ -5,23 +5,23 @@
  * Attached onto ModalManager.prototype via Object.assign.
  */
 
-import { ACTS, STAGES } from '../data/stages.js?v=70';
-import { CODEX_ENTRIES } from '../data/codex.js?v=70';
-import { HISTORY_ERAS, CODEX_HISTORY_META } from '../data/codexHistoryMeta.js?v=70';
-import { MODULE_DOMAINS, MODULE_DOMAIN_MAP, MODULE_FUNCTION_SPECS } from '../data/moduleSpecs.js?v=70';
+import { ACTS, STAGES } from '../data/stages.js?v=71';
+import { CODEX_ENTRIES } from '../data/codex.js?v=71';
+import { HISTORY_ERAS, CODEX_HISTORY_META } from '../data/codexHistoryMeta.js?v=71';
+import { MODULE_DOMAINS, MODULE_DOMAIN_MAP, MODULE_FUNCTION_SPECS } from '../data/moduleSpecs.js?v=71';
 import {
   MODULE_ENCYCLOPEDIA_IDS,
   getGlossaryTerm,
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=70';
+} from '../data/glossary.js?v=71';
 import { computeCircuitMetrics } from '../engine/circuit.js';
-import { isChapter1Cleared, isChapter4Cleared } from '../state/storage.js?v=70';
-import { sound } from '../audio/sound.js?v=70';
-import { glossaryPopover } from './glossaryPopover.js?v=70';
-import { buildSemanticZoomChain } from './semanticZoom.js?v=70';
-import { svgIcon } from './icons.js?v=70';
+import { isChapter1Cleared, isChapter4Cleared } from '../state/storage.js?v=71';
+import { sound } from '../audio/sound.js?v=71';
+import { glossaryPopover } from './glossaryPopover.js?v=71';
+import { buildSemanticZoomChain } from './semanticZoom.js?v=71';
+import { svgIcon } from './icons.js?v=71';
 
 function esc(str) {
   return String(str ?? '')
