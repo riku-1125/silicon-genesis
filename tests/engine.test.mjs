@@ -1998,7 +1998,7 @@ test('v39 Chapter 3 6-Chapter Continuity: zero stale 16-bit CPU/RAM rebuild text
   for (const relPath of ['index.html', 'sw.js', 'src/main.js', 'src/ui/modals.js', 'src/ui/ark8Ide.js']) {
     const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
     assert.equal(/\?v=38|silicon-genesis-v38/.test(src), false, `Leftover v38 cache string in ${relPath}`);
-    assert.equal(/\?v=(?:39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)|silicon-genesis-v(?:39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/.test(src), true, `Missing v39+ cache string in ${relPath}`);
+    assert.equal(/\?v=(?:39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)|silicon-genesis-v(?:39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/.test(src), true, `Missing v39+ cache string in ${relPath}`);
   }
 });
 
@@ -2303,8 +2303,8 @@ test('v40 Chapter 4: OS-Ready PC Hardware (ARK8_OS_HW 12,588 MOSFETs), ARK5_CRT,
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.match(swSrc, /portrait_ren\.jpg/);
   assert.match(swSrc, /scene_ark5_station\.jpg/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
   for (const relPath of [
     'index.html',
     'sw.js',
@@ -2318,7 +2318,7 @@ test('v40 Chapter 4: OS-Ready PC Hardware (ARK8_OS_HW 12,588 MOSFETs), ARK5_CRT,
   ]) {
     const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
     assert.equal(/\?v=39|silicon-genesis-v39/.test(src), false, `Leftover v39 cache string in ${relPath}`);
-    assert.equal(/\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)|silicon-genesis-v(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/.test(src), true, `Missing v40+ cache string in ${relPath}`);
+    assert.equal(/\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)|silicon-genesis-v(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/.test(src), true, `Missing v40+ cache string in ${relPath}`);
   }
 });
 
@@ -2626,17 +2626,17 @@ test('v41 Chapter 5: OS Kernel Core (Stages 55–62) — Live 18,880-MOSFET Exec
 
   // 6. index.html, sw.js (silicon-genesis-v41/42, scene_storm_core.jpg, chapter5Stages.js) & ZERO leftover v=40 across codebase
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
   assert.match(indexHtml, /id="btn-title-chapter5"/);
   assert.match(indexHtml, /id="btn-title-end5"/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
+  assert.match(swSrc, /silicon-genesis-v(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
   assert.match(swSrc, /scene_storm_core\.jpg/);
   assert.match(swSrc, /chapter5Stages\.js/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -2844,13 +2844,13 @@ test('v42 Chapter 5 Complete: STACK_ABI, MALLOC_STRDUP & RAM Write-Blame Observa
   assert.match(ideSrc, /os-dual-gutter/);
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
+  assert.match(swSrc, /silicon-genesis-v(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -3348,18 +3348,18 @@ test('v44 Chapter 6 Grand Finale: UNIX Environment ARK-OS — RAM_BANK, fork, wa
   assert.match(bpCh6.verilog, /19,446 MOSFET/);
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
   assert.match(indexHtml, /id="btn-title-chapter6"/);
   assert.match(indexHtml, /id="btn-title-end6"/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
+  assert.match(swSrc, /silicon-genesis-v(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
   assert.match(swSrc, /chapter6Stages\.js/);
   assert.match(swSrc, /scene_ark_network\.jpg/);
   assert.match(swSrc, /scene_ending_arkos\.jpg/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70|71|72)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -3620,19 +3620,19 @@ test('v45 Universal Pin Navigation (48 Circuit Stages) & Stage 50-52 Starter Boa
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(indexHtml, /id="pin-guide-bar"/);
-  assert.match(indexHtml, /styles\/main\.css\?v=71/);
-  assert.match(indexHtml, /src\/main\.js\?v=71/);
+  assert.match(indexHtml, /styles\/main\.css\?v=72/);
+  assert.match(indexHtml, /src\/main\.js\?v=72/);
 
   const canvasSrc = readFileSync(new URL('../src/ui/workbenchCanvas.js', import.meta.url), 'utf8');
   assert.match(canvasSrc, /\bsetPinGuide\s*\(/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v71/);
+  assert.match(swSrc, /silicon-genesis-v72/);
   assert.match(swSrc, /pinGuide\.js/);
-  assert.match(swSrc, /pinGuide\.js\?v=71/);
-  assert.match(swSrc, /blueprints\.js\?v=71/);
-  assert.match(swSrc, /glassMenu\.js\?v=71/);
-  assert.match(swSrc, /icons\.js\?v=71/);
+  assert.match(swSrc, /pinGuide\.js\?v=72/);
+  assert.match(swSrc, /blueprints\.js\?v=72/);
+  assert.match(swSrc, /glassMenu\.js\?v=72/);
+  assert.match(swSrc, /icons\.js\?v=72/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -3777,8 +3777,8 @@ test('v52 Anti-Cheapness UI Polish, 4-Mode Free Lab & Pure Real-HW arksh Termina
   const labBarSrc = readFileSync(new URL('../src/ui/labBar.js', import.meta.url), 'utf8');
   const presetsSrc = readFileSync(new URL('../src/data/sandboxPresets.js', import.meta.url), 'utf8');
 
-  assert.match(swSrc, /silicon-genesis-v71/);
-  for (const asset of ['sandboxPresets.js?v=71', 'labBar.js?v=71', 'arkshTerminal.js?v=71']) {
+  assert.match(swSrc, /silicon-genesis-v72/);
+  for (const asset of ['sandboxPresets.js?v=72', 'labBar.js?v=72', 'arkshTerminal.js?v=72']) {
     assert.ok(swSrc.includes(asset), `sw.js missing ${asset}`);
   }
   for (const token of ['labSlots', 'labState', 'upsertLabSlot', 'deleteLabSlot']) {
@@ -4076,4 +4076,126 @@ test('v71 Zero Undetected Input/Output Pin Disconnects Across All 48 Circuit Sta
   assert.equal(faulty.length, 1);
   assert.equal(faulty[0].chipId, 'ALU_4BIT');
   assert.equal(faulty[0].stageId, 'stage_15');
+});
+
+test('v72 Semantic Zoom Draggable Modules, Live Wire Re-routing & Layout Reset', async () => {
+  const { buildSemanticZoomChain, recomputeLayerWires, SemanticZoomModal } = await import('../src/ui/semanticZoom.js');
+  const chips = provisionStandardChips({}, { includeChapter4Hardware: true });
+
+  // 1. Build chain for PC_4BIT (multi-layer down to silicon_leaf NAND)
+  const levels = buildSemanticZoomChain('PC_4BIT', chips);
+  assert.ok(levels.length >= 3, 'PC_4BIT semantic zoom chain must span multiple abstraction layers');
+  const top = levels[0];
+  const leaf = levels[levels.length - 1];
+  assert.equal(leaf.kind, 'silicon_leaf', 'Deepest layer must be physical silicon_leaf');
+
+  for (const lv of levels) {
+    assert.ok(lv.layout?.nodes?.length > 0);
+    for (const nd of lv.layout.nodes) {
+      assert.equal(nd.nx, nd.origNx, 'Initial nx must equal origNx');
+      assert.equal(nd.ny, nd.origNy, 'Initial ny must equal origNy');
+      assert.ok(nd.baseW > 0 && nd.baseH > 0 && nd.focusW > 0 && nd.focusH > 0);
+    }
+  }
+
+  // 2. Moving a non-focus node with both incoming & outgoing wires & calling recomputeLayerWires shifts ONLY its attached wire endpoints
+  const targetNd = top.layout.nodes.find(
+    (n) =>
+      n.id !== top.focusNodeId &&
+      top.layout.wirePaths.some((w) => w.to?.kind === 'node' && w.to.nodeId === n.id) &&
+      top.layout.wirePaths.some((w) => w.from?.kind === 'node' && w.from.nodeId === n.id)
+  ) || top.layout.nodes[0];
+  const origWires = top.layout.wirePaths.map((wp) => ({
+    idx: wp.idx,
+    from: wp.from,
+    to: wp.to,
+    ax: wp.a.x,
+    ay: wp.a.y,
+    bx: wp.b.x,
+    by: wp.b.y,
+  }));
+
+  const dx = 0.08;
+  const dy = -0.07;
+  targetNd.nx += dx;
+  targetNd.ny += dy;
+  recomputeLayerWires(top.layout);
+
+  let checkedIn = 0;
+  let checkedOut = 0;
+  for (let i = 0; i < top.layout.wirePaths.length; i += 1) {
+    const wp = top.layout.wirePaths[i];
+    const prev = origWires[i];
+    const isFromTarget = wp.from?.kind === 'node' && wp.from.nodeId === targetNd.id;
+    const isToTarget = wp.to?.kind === 'node' && wp.to.nodeId === targetNd.id;
+    if (isFromTarget) {
+      assert.ok(Math.abs(wp.a.x - (prev.ax + dx)) < 1e-6, 'Outgoing wire start X must follow dragged module');
+      assert.ok(Math.abs(wp.a.y - (prev.ay + dy)) < 1e-6, 'Outgoing wire start Y must follow dragged module');
+      checkedOut += 1;
+    } else {
+      assert.ok(Math.abs(wp.a.x - prev.ax) < 1e-6 && Math.abs(wp.a.y - prev.ay) < 1e-6, 'Unrelated wire start must stay fixed');
+    }
+    if (isToTarget) {
+      assert.ok(Math.abs(wp.b.x - (prev.bx + dx)) < 1e-6, 'Incoming wire end X must follow dragged module');
+      assert.ok(Math.abs(wp.b.y - (prev.by + dy)) < 1e-6, 'Incoming wire end Y must follow dragged module');
+      checkedIn += 1;
+    } else {
+      assert.ok(Math.abs(wp.b.x - prev.bx) < 1e-6 && Math.abs(wp.b.y - prev.by) < 1e-6, 'Unrelated wire end must stay fixed');
+    }
+  }
+  assert.ok(checkedIn > 0 && checkedOut > 0, 'Target module should have both incoming and outgoing wires tested');
+
+  // 3. SemanticZoomModal._moveNodeByScreenDelta & _resetViewAndLayout (both circuit & silicon_leaf)
+  const modal = new SemanticZoomModal();
+  modal.customChips = chips;
+  modal.levels = buildSemanticZoomChain('PC_4BIT', chips);
+  modal.depth = 0.25; // partway zoomed in to exercise camera compensation on focus node drag
+  modal.panX = 0;
+  modal.panY = 0;
+  modal.canvas = { getBoundingClientRect: () => ({ width: 600, height: 400, left: 0, top: 0 }) };
+  modal._render = () => {};
+  modal._syncControls = () => {};
+
+  const lv0 = modal.levels[0];
+  const focusNd = lv0.layout.nodeMap.get(lv0.focusNodeId);
+  const siblingNd = lv0.layout.nodes.find((n) => n.id !== lv0.focusNodeId);
+  const leafIdx = modal.levels.length - 1;
+  const leafNd = modal.levels[leafIdx].layout.nodes[0];
+  assert.ok(focusNd && siblingNd && leafNd);
+
+  const sibOrigX = siblingNd.nx;
+  modal._moveNodeByScreenDelta(0, siblingNd, 45, -30);
+  assert.notEqual(siblingNd.nx, sibOrigX, 'Sibling node must move in normalized coordinates');
+  assert.equal(modal.panX, 0, 'Dragging a non-focus node must NOT shift camera panX');
+  assert.ok(modal._customNodePos.get(lv0.id)?.has(siblingNd.id), 'Custom dragged position must be persisted');
+
+  const focusOrigX = focusNd.nx;
+  modal._moveNodeByScreenDelta(0, focusNd, 40, 20);
+  assert.notEqual(focusNd.nx, focusOrigX, 'Focus portal node must also be draggable');
+  assert.equal(lv0.focusBox.nx, focusNd.nx, 'focusBox.nx must track dragged focus node');
+  assert.notEqual(modal.panX, 0, 'Dragging focus portal at depth>0 must compensate camera pan so siblings stay still');
+
+  const leafOrigX = leafNd.nx;
+  modal._moveNodeByScreenDelta(leafIdx, leafNd, 30, 15);
+  assert.notEqual(leafNd.nx, leafOrigX, 'Physical silicon_leaf MOSFET/PULL nodes must also be draggable');
+
+  // Reset restores every layer (including silicon_leaf) back to origNx/origNy & clears custom positions
+  modal.draggingNodeId = focusNd.id;
+  modal.selectedWireNodeId = siblingNd.id;
+  modal._resetViewAndLayout({ resetDepthToZero: false });
+  assert.equal(siblingNd.nx, siblingNd.origNx);
+  assert.equal(focusNd.nx, focusNd.origNx);
+  assert.equal(lv0.focusBox.nx, focusNd.origNx);
+  assert.equal(leafNd.nx, leafNd.origNx);
+  assert.equal(modal._customNodePos.size, 0);
+  assert.equal(modal.draggingNodeId, null);
+  assert.equal(modal.selectedWireNodeId, null);
+  assert.equal(modal.panX, 0);
+  assert.equal(modal.panY, 0);
+
+  // 4. UI controls & wire spotlight hooks present in source
+  const szSrc = readFileSync(new URL('../src/ui/semanticZoom.js', import.meta.url), 'utf8');
+  for (const token of ['sz-btn-reset', 'sz-inline-reset', 'drawWirePass', 'draggingNodeId', 'selectedWireNodeId', 'ドラッグ移動中']) {
+    assert.ok(szSrc.includes(token), `semanticZoom.js missing v72 feature token: ${token}`);
+  }
 });

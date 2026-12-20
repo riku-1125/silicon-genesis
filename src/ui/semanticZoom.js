@@ -12,8 +12,8 @@
  */
 
 import { getChipDef, computeCircuitMetrics } from '../engine/circuit.js';
-import { sound } from '../audio/sound.js?v=71';
-import { svgIcon } from './icons.js?v=71';
+import { sound } from '../audio/sound.js?v=72';
+import { svgIcon } from './icons.js?v=72';
 
 const PREFERRED_DESCEND_ORDER = [
   'ARK8_OS_HW',
@@ -150,10 +150,16 @@ function computeLayerLayout(circuit, customChips, focusNodeId = null) {
       accent: def?.accent || '#7ee8ff',
       nx,
       ny,
+      origNx: nx,
+      origNy: ny,
       w,
       h,
-      inCount: Math.max(1, def?.inputs?.length || 1),
-      outCount: Math.max(1, def?.outputs?.length || 1),
+      baseW: isBus ? 0.052 : isPhys ? 0.135 : rawNodes.length > 14 ? 0.088 : 0.115,
+      baseH: isBus ? 0.064 : isPhys ? 0.115 : rawNodes.length > 14 ? 0.084 : 0.105,
+      focusW: rawNodes.length > 14 ? 0.115 : 0.142,
+      focusH: rawNodes.length > 14 ? 0.108 : 0.134,
+      inCount: Array.isArray(def?.inputs) ? def.inputs.length : 1,
+      outCount: Array.isArray(def?.outputs) ? def.outputs.length : 1,
       busInWidths: [],
       busOutWidths: [],
       idx: i,
@@ -252,6 +258,11 @@ function computeLayerLayout(circuit, customChips, focusNodeId = null) {
     if (!moved) break;
   }
 
+  for (const nd of nodes) {
+    nd.origNx = nd.nx;
+    nd.origNy = nd.ny;
+  }
+
   const inputPins = inputs.map((name, idx) => ({
     name: String(name),
     nx: 0.088,
@@ -264,6 +275,19 @@ function computeLayerLayout(circuit, customChips, focusNodeId = null) {
     ny: outputs.length === 1 ? 0.48 : 0.12 + ((idx + 0.5) / outputs.length) * 0.68,
   }));
 
+  const wirePaths = wires.map((w, i) => ({ a: { x: 0, y: 0 }, b: { x: 0, y: 0 }, idx: i, from: w.from, to: w.to }));
+  const layout = { nodes, nodeMap, inputPins, outputPins, wirePaths };
+  recomputeLayerWires(layout);
+  return layout;
+}
+
+/**
+ * Recomputes normalized wire endpoints (a -> b) from current node positions so
+ * dragging any module in Semantic Zoom immediately updates all attached wires!
+ */
+export function recomputeLayerWires(layout) {
+  if (!layout) return;
+  const { nodeMap, inputPins, outputPins, wirePaths } = layout;
   const resolveEndpoint = (ep, isOut) => {
     if (!ep) return null;
     if (ep.kind === 'input') {
@@ -289,16 +313,17 @@ function computeLayerLayout(circuit, customChips, focusNodeId = null) {
     return null;
   };
 
-  const wirePaths = [];
-  for (let i = 0; i < wires.length; i += 1) {
-    const w = wires[i];
-    const a = resolveEndpoint(w.from, true);
-    const b = resolveEndpoint(w.to, false);
-    if (!a || !b) continue;
-    wirePaths.push({ a, b, idx: i, from: w.from, to: w.to });
+  for (let i = wirePaths.length - 1; i >= 0; i -= 1) {
+    const wp = wirePaths[i];
+    const a = resolveEndpoint(wp.from, true);
+    const b = resolveEndpoint(wp.to, false);
+    if (!a || !b) {
+      wirePaths.splice(i, 1);
+      continue;
+    }
+    wp.a = a;
+    wp.b = b;
   }
-
-  return { nodes, nodeMap, inputPins, outputPins, wirePaths };
 }
 
 /**
@@ -385,6 +410,9 @@ export class SemanticZoomModal {
     this.direction = 1; // 1 = Dive-In (Macro -> MOSFET), -1 = Zoom-Out (MOSFET -> Macro)
     this.targetDepth = null;
     this.hoverNodeId = null;
+    this.draggingNodeId = null;
+    this.selectedWireNodeId = null;
+    this._customNodePos = new Map();
     this.panX = 0;
     this.panY = 0;
     this._childPreviewCache = new Map();
@@ -508,29 +536,106 @@ export class SemanticZoomModal {
       this._wasPinching = false;
     });
 
-    // Interactive 1-finger drag/pan + tap/click on ANY drillable chip to dive straight into it!
+    // Interactive 1-finger module drag (untangle wires!), background pan, and tap to dive!
+    let dragMode = 'none'; // 'none' | 'pending_node' | 'node' | 'pan'
+    let activePointerId = null;
     let dragStartX = 0;
     let dragStartY = 0;
+    let lastClientX = 0;
+    let lastClientY = 0;
     let dragOrigPanX = 0;
     let dragOrigPanY = 0;
-    let isDragging = false;
+    let dragHit = null;
     let didDrag = false;
+
+    const cancelActiveDrag = () => {
+      if (activePointerId !== null) {
+        try {
+          this.canvas?.releasePointerCapture?.(activePointerId);
+        } catch {
+          // ignore if pointer already released
+        }
+      }
+      activePointerId = null;
+      dragMode = 'none';
+      dragHit = null;
+      this.draggingNodeId = null;
+      if (this.canvas) this.canvas.style.cursor = this.hoverNodeId ? 'grab' : 'default';
+    };
+
+    // Cancel any 1-finger module drag cleanly when a 2nd finger starts pinch-zooming
+    this.canvas.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length >= 2 && dragMode !== 'none') {
+          cancelActiveDrag();
+        }
+      },
+      { passive: true }
+    );
 
     this.canvas.addEventListener('pointerdown', (e) => {
       if (this._wasPinching) return;
       if (e.button !== undefined && e.button !== 0) return;
-      isDragging = true;
+      if (activePointerId !== null) return;
+      activePointerId = e.pointerId;
       didDrag = false;
       dragStartX = e.clientX;
       dragStartY = e.clientY;
+      lastClientX = e.clientX;
+      lastClientY = e.clientY;
       dragOrigPanX = this.panX;
       dragOrigPanY = this.panY;
+
+      const curFrac = this.depth - Math.floor(this.depth);
+      const hit = this._hitTestNode(e.clientX, e.clientY, {
+        drillableOnly: false,
+        includeFocus: curFrac < 0.48,
+      });
+      if (hit) {
+        dragMode = 'pending_node';
+        dragHit = hit;
+        try {
+          this.canvas.setPointerCapture?.(e.pointerId);
+        } catch {
+          // ignore
+        }
+      } else {
+        dragMode = 'pan';
+        dragHit = null;
+      }
     });
+
     this.canvas.addEventListener('pointermove', (e) => {
-      if (isDragging && !this._wasPinching) {
-        const dx = e.clientX - dragStartX;
-        const dy = e.clientY - dragStartY;
-        if (Math.hypot(dx, dy) > 5) {
+      if (this._wasPinching) return;
+      if (dragMode !== 'none' && e.pointerId === activePointerId) {
+        const totalDx = e.clientX - dragStartX;
+        const totalDy = e.clientY - dragStartY;
+        const stepDx = e.clientX - lastClientX;
+        const stepDy = e.clientY - lastClientY;
+        lastClientX = e.clientX;
+        lastClientY = e.clientY;
+
+        if (dragMode === 'pending_node' && Math.hypot(totalDx, totalDy) > 5) {
+          dragMode = 'node';
+          didDrag = true;
+          this.playing = false;
+          this.targetDepth = null;
+          this.draggingNodeId = dragHit.node.id;
+          this.selectedWireNodeId = dragHit.node.id;
+          if (this.canvas) this.canvas.style.cursor = 'grabbing';
+          // Apply initial accumulated movement so module tracks pointer 1:1 with zero lag
+          this._moveNodeByScreenDelta(dragHit.layerIdx, dragHit.node, totalDx, totalDy);
+          this._syncControls();
+          this._render();
+          return;
+        }
+        if (dragMode === 'node') {
+          this._moveNodeByScreenDelta(dragHit.layerIdx, dragHit.node, stepDx, stepDy);
+          this._render();
+          return;
+        }
+        if (dragMode === 'pan' && Math.hypot(totalDx, totalDy) > 5) {
           didDrag = true;
           this.playing = false;
           this.targetDepth = null;
@@ -538,50 +643,81 @@ export class SemanticZoomModal {
           const curScale = this._getCurrentScale();
           const maxPanX = Math.max(220, Math.max(300, rect.width) * curScale * 0.58);
           const maxPanY = Math.max(160, Math.max(220, rect.height) * curScale * 0.58);
-          this.panX = clamp(dragOrigPanX + dx, -maxPanX, maxPanX);
-          this.panY = clamp(dragOrigPanY + dy, -maxPanY, maxPanY);
+          this.panX = clamp(dragOrigPanX + totalDx, -maxPanX, maxPanX);
+          this.panY = clamp(dragOrigPanY + totalDy, -maxPanY, maxPanY);
           if (this.canvas) this.canvas.style.cursor = 'grabbing';
           this._render();
           return;
         }
+        return;
       }
-      const hit = this._hitTestDrillableNode(e.clientX, e.clientY);
-      const nextHover = hit?.node?.id || null;
+
+      // Passive hover: trace connected wires of ANY hovered node + seamless portal retarget on drillable chips
+      const curFrac = this.depth - Math.floor(this.depth);
+      const anyHit = this._hitTestNode(e.clientX, e.clientY, {
+        drillableOnly: false,
+        includeFocus: curFrac < 0.48,
+      });
+      const nextHover = anyHit?.node?.id || null;
       if (nextHover !== this.hoverNodeId) {
         this.hoverNodeId = nextHover;
-        if (this.canvas) this.canvas.style.cursor = nextHover ? 'pointer' : 'grab';
+        if (this.canvas) this.canvas.style.cursor = nextHover ? 'grab' : 'default';
+        this._render();
       }
-      // When zoomed in and moving onto another module (e.g. MX8), seamlessly switch the active
-      // portal to THAT module so zooming never fades it out into the wrong child!
-      if (hit && this.depth - Math.floor(this.depth) < 0.82 && !this.playing) {
-        const curLv = this.levels[hit.layerIdx];
-        if (curLv && curLv.focusNodeId !== hit.node.id) {
-          this._retargetPortal(hit.layerIdx, hit.node);
+      if (anyHit && this._isNodeDrillable(anyHit.node) && curFrac < 0.82 && !this.playing) {
+        const curLv = this.levels[anyHit.layerIdx];
+        if (curLv && curLv.focusNodeId !== anyHit.node.id) {
+          this._retargetPortal(anyHit.layerIdx, anyHit.node);
           this._syncControls();
           this._render();
         }
       }
     });
-    const endDrag = () => {
-      if (!isDragging) return;
-      isDragging = false;
-      if (this.canvas) this.canvas.style.cursor = this.hoverNodeId ? 'pointer' : 'grab';
+
+    const endDrag = (e) => {
+      if (activePointerId === null) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+      cancelActiveDrag();
+      this._render();
     };
     this.canvas.addEventListener('pointerup', endDrag);
     this.canvas.addEventListener('pointercancel', endDrag);
-    this.canvas.addEventListener('pointerleave', endDrag);
+    this.canvas.addEventListener('pointerleave', (e) => {
+      if (dragMode === 'none') {
+        if (this.hoverNodeId) {
+          this.hoverNodeId = null;
+          this._render();
+        }
+        return;
+      }
+      if (dragMode === 'pan') endDrag(e);
+    });
     this.canvas.addEventListener('click', (e) => {
       if (this._wasPinching || didDrag) {
         didDrag = false;
         return;
       }
-      const hit = this._hitTestDrillableNode(e.clientX, e.clientY);
-      if (!hit) return;
-      this._retargetAndDive(hit.layerIdx, hit.node);
+      const drillHit = this._hitTestDrillableNode(e.clientX, e.clientY);
+      if (drillHit) {
+        this.selectedWireNodeId = null;
+        this._retargetAndDive(drillHit.layerIdx, drillHit.node);
+        return;
+      }
+      const anyHit = this._hitTestNode(e.clientX, e.clientY, { drillableOnly: false, includeFocus: false });
+      if (anyHit) {
+        this.selectedWireNodeId = this.selectedWireNodeId === anyHit.node.id ? null : anyHit.node.id;
+        sound.playSwitch(Boolean(this.selectedWireNodeId));
+        this._render();
+        return;
+      }
+      if (this.selectedWireNodeId) {
+        this.selectedWireNodeId = null;
+        this._render();
+      }
     });
     // Double-click empty space to smoothly recenter pan
     this.canvas.addEventListener('dblclick', (e) => {
-      if (this._hitTestDrillableNode(e.clientX, e.clientY)) return;
+      if (this._hitTestNode(e.clientX, e.clientY, { drillableOnly: false, includeFocus: true })) return;
       this.panX = 0;
       this.panY = 0;
       this._render();
@@ -619,6 +755,9 @@ export class SemanticZoomModal {
     this.playing = false; // Default paused!
     this.targetDepth = null;
     this.hoverNodeId = null;
+    this.draggingNodeId = null;
+    this.selectedWireNodeId = null;
+    this._customNodePos = new Map();
     this.panX = 0;
     this.panY = 0;
     this._childPreviewCache = new Map();
@@ -643,7 +782,7 @@ export class SemanticZoomModal {
             <span class="sz-inline-stats" id="sz-hud-stats"></span>
           </div>
           <div class="sz-inline-actions">
-            ${hasDepth ? `<button type="button" class="sz-inline-act" id="sz-inline-reset" title="表示を中央へ戻す">${svgIcon('crosshair', 'xs')}<span>戻す</span></button>` : ''}
+            <button type="button" class="sz-inline-act" id="sz-inline-reset" title="チップ配置と視点を初期位置に戻す">${svgIcon('crosshair', 'xs')}<span>戻す</span></button>
             ${onInspect ? `<button type="button" class="sz-inline-act" id="sz-inline-inspect" title="ピン配置・回路詳細">${svgIcon('sliders', 'xs')}<span>詳細</span></button>` : ''}
             ${onExpand ? `<button type="button" class="sz-inline-act" id="sz-inline-expand" title="全画面で開く">${svgIcon('search', 'xs')}<span>全画面</span></button>` : ''}
           </div>
@@ -701,10 +840,7 @@ export class SemanticZoomModal {
       this._syncControls();
     });
     containerEl.querySelector('#sz-inline-reset')?.addEventListener('click', () => {
-      sound.playSwitch(false);
-      this.playing = false;
-      this.targetDepth = 0;
-      this._syncControls();
+      this._resetViewAndLayout({ resetDepthToZero: true });
     });
     containerEl.querySelector('#sz-inline-expand')?.addEventListener('click', () => {
       sound.playSwitch(true);
@@ -751,6 +887,9 @@ export class SemanticZoomModal {
     this.playing = false;
     this.targetDepth = null;
     this.hoverNodeId = null;
+    this.draggingNodeId = null;
+    this.selectedWireNodeId = null;
+    this._customNodePos = new Map();
     this.panX = 0;
     this.panY = 0;
     this._childPreviewCache = new Map();
@@ -790,6 +929,7 @@ export class SemanticZoomModal {
         <footer class="sz-controls">
           <button type="button" class="sz-ctrl-btn primary" id="sz-btn-play" aria-label="再生切替">▶ 再生</button>
           <button type="button" class="sz-ctrl-btn" id="sz-btn-dir" title="潜入(マクロ→MOSFET) / 引上(MOSFET→マクロ)">⇄ ${this.direction === 1 ? '潜入中' : '引上中'}</button>
+          <button type="button" class="sz-ctrl-btn" id="sz-btn-reset" title="チップ配置と視点を初期位置に戻す">${svgIcon('crosshair', 'xs')} 戻す</button>
           <label class="sz-slider-wrap">
             <span class="sz-slider-lbl">深度</span>
             <input type="range" class="sz-slider" id="sz-slider" min="0" max="${maxDepth * 100}" value="${Math.round(this.depth * 100)}" step="1" />
@@ -827,6 +967,9 @@ export class SemanticZoomModal {
       if (this.direction === 1 && this.depth >= this.levels.length - 1.02) this.depth = 0;
       if (this.direction === -1 && this.depth <= 0.02) this.depth = this.levels.length - 1;
       this._syncControls();
+    });
+    el.querySelector('#sz-btn-reset')?.addEventListener('click', () => {
+      this._resetViewAndLayout({ resetDepthToZero: false });
     });
     this._sliderEl?.addEventListener('input', () => {
       this.playing = false;
@@ -904,7 +1047,7 @@ export class SemanticZoomModal {
     return Boolean(def?.circuit?.nodes?.length);
   }
 
-  _hitTestDrillableNode(clientX, clientY) {
+  _hitTestNode(clientX, clientY, { drillableOnly = false, includeFocus = true } = {}) {
     if (!this.canvas || !this.levels.length) return null;
     const rect = this.canvas.getBoundingClientRect();
     const w = Math.max(300, rect.width);
@@ -917,7 +1060,7 @@ export class SemanticZoomModal {
     const frac = idx < maxIdx ? this.depth - idx : 0;
     const cur = this.levels[idx];
     const next = idx < maxIdx ? this.levels[idx + 1] : null;
-    if (!cur || cur.kind !== 'circuit' || !cur.layout?.nodes) return null;
+    if (!cur || cur.kind === 'macro_crt' || !cur.layout?.nodes) return null;
 
     // Invert optical camera transform (including user pan) to map screen (sx, sy) -> cur canvas (lx, ly)
     const fb = cur.focusBox || { nx: 0.5, ny: 0.5, w: 0.21, h: 0.21 };
@@ -930,24 +1073,116 @@ export class SemanticZoomModal {
     const lx = (sx - this.panX - w * 0.5) / scaleCur + camX;
     const ly = (sy - this.panY - h * 0.5) / scaleCur + camY;
 
-    // Check nodes in reverse draw order (focus node first, then others)
-    for (const nd of cur.layout.nodes) {
-      if (!this._isNodeDrillable(nd)) continue;
+    const testOne = (nd, isFocusPortal) => {
+      if (drillableOnly && !this._isNodeDrillable(nd)) return null;
       const cx = nd.nx * w;
       const cy = nd.ny * h;
-      const nw = Math.max(42, nd.w * w);
-      const nh = Math.max(28, nd.h * h);
+      const nw = isFocusPortal ? nd.w * w : Math.max(38, nd.w * w);
+      const nh = isFocusPortal ? nd.h * h : Math.max(24, nd.h * h);
       if (lx >= cx - nw * 0.5 && lx <= cx + nw * 0.5 && ly >= cy - nh * 0.5 && ly <= cy + nh * 0.5) {
         return { layerIdx: idx, node: nd };
       }
+      return null;
+    };
+
+    // Check topmost focus portal node first (when allowed), then remaining nodes in reverse draw order
+    if (includeFocus && cur.focusNodeId) {
+      const fnd = cur.layout.nodeMap?.get(cur.focusNodeId);
+      if (fnd) {
+        const hit = testOne(fnd, Boolean(next));
+        if (hit) return hit;
+      }
+    }
+    for (let i = cur.layout.nodes.length - 1; i >= 0; i -= 1) {
+      const nd = cur.layout.nodes[i];
+      if (nd.id === cur.focusNodeId) continue;
+      const hit = testOne(nd, false);
+      if (hit) return hit;
     }
     return null;
+  }
+
+  _hitTestDrillableNode(clientX, clientY) {
+    return this._hitTestNode(clientX, clientY, { drillableOnly: true, includeFocus: true });
+  }
+
+  _moveNodeByScreenDelta(layerIdx, node, dxPx, dyPx) {
+    const cur = this.levels[layerIdx];
+    if (!cur || !node || !cur.layout || !this.canvas) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const w = Math.max(300, Math.round(rect.width));
+    const h = Math.max(220, Math.round(rect.height));
+    const maxIdx = this.levels.length - 1;
+    const frac = layerIdx < maxIdx ? clamp(this.depth - layerIdx, 0, 0.999) : 0;
+    const next = layerIdx < maxIdx ? this.levels[layerIdx + 1] : null;
+    const fb = cur.focusBox || { nx: 0.5, ny: 0.5, w: 0.21, h: 0.21 };
+    const S = next ? 1 / Math.max(fb.w, fb.h, 0.12) : 1;
+    const scaleCur = Math.pow(S, frac);
+    const rayT = S > 1.001 ? (1 - 1 / scaleCur) / (1 - 1 / S) : 0;
+
+    const oldNx = node.nx;
+    const oldNy = node.ny;
+    const halfW = node.w * 0.5;
+    const halfH = node.h * 0.5;
+    const nextNx = clamp(oldNx + dxPx / (scaleCur * w), 0.14 + halfW, 0.86 - halfW);
+    const nextNy = clamp(oldNy + dyPx / (scaleCur * h), 0.06 + halfH, 0.87 - halfH);
+    node.nx = nextNx;
+    node.ny = nextNy;
+
+    // Persist moved position across portal retargets within this viewer session
+    if (!this._customNodePos) this._customNodePos = new Map();
+    let layerPos = this._customNodePos.get(cur.id);
+    if (!layerPos) {
+      layerPos = new Map();
+      this._customNodePos.set(cur.id, layerPos);
+    }
+    layerPos.set(node.id, { nx: nextNx, ny: nextNy });
+
+    recomputeLayerWires(cur.layout);
+
+    // If dragging the currently focused portal node, keep all sibling nodes visually locked on screen!
+    if (cur.focusNodeId === node.id && cur.focusBox) {
+      cur.focusBox.nx = nextNx;
+      cur.focusBox.ny = nextNy;
+      this.panX += (nextNx - oldNx) * w * rayT * scaleCur;
+      this.panY += (nextNy - oldNy) * h * rayT * scaleCur;
+    }
+  }
+
+  _resetViewAndLayout({ resetDepthToZero = false } = {}) {
+    sound.playSwitch(false);
+    this.playing = false;
+    this.draggingNodeId = null;
+    this.selectedWireNodeId = null;
+    this._customNodePos?.clear();
+
+    for (const lv of this.levels) {
+      if (lv.kind === 'macro_crt' || !lv.layout?.nodes) continue;
+      for (const nd of lv.layout.nodes) {
+        if (Number.isFinite(nd.origNx)) nd.nx = nd.origNx;
+        if (Number.isFinite(nd.origNy)) nd.ny = nd.origNy;
+      }
+      recomputeLayerWires(lv.layout);
+      if (lv.focusNodeId && lv.layout.nodeMap?.get(lv.focusNodeId)) {
+        const fnd = lv.layout.nodeMap.get(lv.focusNodeId);
+        lv.focusBox = { nx: fnd.nx, ny: fnd.ny, w: fnd.w, h: fnd.h };
+      }
+    }
+
+    if (resetDepthToZero) {
+      this.targetDepth = 0;
+    } else {
+      this.targetDepth = null;
+      this.panX = 0;
+      this.panY = 0;
+    }
+    this._syncControls();
+    this._render();
   }
 
   _retargetPortal(layerIdx, node) {
     const cur = this.levels[layerIdx];
     if (!cur || !node || cur.focusNodeId === node.id) return false;
-    const def = this.customChips?.[cur.id]?.circuit ? this.customChips[cur.id] : getChipDef(cur.id, this.customChips);
 
     // Measure old camera transform so we can compensate panX/panY for ZERO pixel teleport!
     const rect = this.canvas?.getBoundingClientRect();
@@ -961,16 +1196,43 @@ export class SemanticZoomModal {
     const oldCamX = w * 0.5 + (oldFb.nx * w - w * 0.5) * oldRayT;
     const oldCamY = h * 0.5 + (oldFb.ny * h - h * 0.5) * oldRayT;
 
-    if (def?.circuit) {
-      const newLayout = computeLayerLayout(def.circuit, this.customChips, node.id);
-      const newFocus = newLayout.nodeMap.get(node.id);
-      cur.layout = newLayout;
+    // Preserve any user-moved node positions in-place while resizing old/new focus portal chip!
+    if (cur.layout?.nodeMap) {
+      const prevFocus = cur.focusNodeId ? cur.layout.nodeMap.get(cur.focusNodeId) : null;
+      if (prevFocus && Number.isFinite(prevFocus.baseW)) {
+        prevFocus.w = prevFocus.baseW;
+        prevFocus.h = prevFocus.baseH;
+      }
+      const nextFocus = cur.layout.nodeMap.get(node.id);
+      if (nextFocus && Number.isFinite(nextFocus.focusW)) {
+        nextFocus.w = nextFocus.focusW;
+        nextFocus.h = nextFocus.focusH;
+      }
+      recomputeLayerWires(cur.layout);
       cur.focusNodeId = node.id;
-      if (newFocus) {
-        cur.focusBox = { nx: newFocus.nx, ny: newFocus.ny, w: newFocus.w, h: newFocus.h };
+      if (nextFocus) {
+        cur.focusBox = { nx: nextFocus.nx, ny: nextFocus.ny, w: nextFocus.w, h: nextFocus.h };
       }
     }
+
     const tail = buildSemanticZoomChain(node.type, this.customChips);
+    // Re-apply any previously dragged positions on rebuilt child layers too!
+    if (this._customNodePos?.size) {
+      for (const lv of tail) {
+        const saved = this._customNodePos.get(lv.id);
+        if (!saved || !lv.layout?.nodeMap) continue;
+        for (const [nid, pos] of saved.entries()) {
+          const nd = lv.layout.nodeMap.get(nid);
+          if (nd) {
+            nd.nx = pos.nx;
+            nd.ny = pos.ny;
+          }
+        }
+        recomputeLayerWires(lv.layout);
+        const fnd = lv.focusNodeId ? lv.layout.nodeMap.get(lv.focusNodeId) : null;
+        if (fnd) lv.focusBox = { nx: fnd.nx, ny: fnd.ny, w: fnd.w, h: fnd.h };
+      }
+    }
     this.levels = [...this.levels.slice(0, layerIdx + 1), ...tail];
 
     // Compensate panX/panY so every visible chip stays locked to its exact screen pixel!
@@ -1175,6 +1437,64 @@ export class SemanticZoomModal {
     });
     ctx.restore();
 
+    // Screen-space wire-spotlight legend pill (appears only while tracing/dragging a module)
+    const activeTraceId = this.draggingNodeId || this.hoverNodeId || this.selectedWireNodeId;
+    if (activeTraceId && cur.kind !== 'macro_crt' && cur.layout?.nodeMap?.has(activeTraceId)) {
+      const tracedNd = cur.layout.nodeMap.get(activeTraceId);
+      const pillW = Math.min(w - 20, 268);
+      const pillH = 22;
+      const px = (w - pillW) * 0.5;
+      const py = 8;
+      ctx.save();
+      this._roundRect(ctx, px, py, pillW, pillH, 11);
+      ctx.fillStyle = 'rgba(6, 14, 22, 0.86)';
+      ctx.fill();
+      ctx.strokeStyle = this.draggingNodeId ? 'rgba(126, 232, 255, 0.55)' : 'rgba(255, 209, 102, 0.42)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      const cy = py + pillH * 0.5;
+      let cursorX = px + 10;
+
+      // Module badge
+      const modTag = (tracedNd?.label || '').slice(0, 7);
+      ctx.fillStyle = '#eef6ff';
+      ctx.fillText(modTag, cursorX, cy);
+      cursorX += ctx.measureText(modTag).width + 8;
+
+      // Cyan IN dot + label
+      ctx.fillStyle = '#7ee8ff';
+      ctx.beginPath();
+      ctx.arc(cursorX + 3, cy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      cursorX += 9;
+      ctx.fillStyle = '#bfefff';
+      ctx.fillText('入力', cursorX, cy);
+      cursorX += ctx.measureText('入力').width + 9;
+
+      // Gold OUT dot + label
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.arc(cursorX + 3, cy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      cursorX += 9;
+      ctx.fillStyle = '#ffe9ad';
+      ctx.fillText('出力', cursorX, cy);
+      cursorX += ctx.measureText('出力').width + 9;
+
+      // Action cue
+      ctx.fillStyle = '#8ea9c4';
+      ctx.font = '9.5px -apple-system, BlinkMacSystemFont, sans-serif';
+      const cue = this.draggingNodeId ? 'ドラッグ移動中' : 'ドラッグで移動';
+      if (cursorX + ctx.measureText(cue).width < px + pillW - 6) {
+        ctx.fillText(`· ${cue}`, cursorX, cy);
+      }
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -1221,63 +1541,123 @@ export class SemanticZoomModal {
     ctx.save();
     ctx.globalAlpha *= outerAlpha;
 
-    // Determine live active state per input/output pin from connected wires
+    // Determine live active state per input/output pin from connected wires up front
+    // so both pin strips and focus portal bond-wires read complete state regardless of wire pass order
     const activeInputPins = new Set();
     const activeOutputPins = new Set();
     const activeNodeInPins = new Set();
     const activeNodeOutPins = new Set();
+    for (const wp of wirePaths) {
+      const active = (Math.floor(this.time * 2.2) + wp.idx) % 3 !== 0;
+      if (!active) continue;
+      if (wp.from?.kind === 'input') activeInputPins.add(wp.from.pin);
+      if (wp.to?.kind === 'output') activeOutputPins.add(wp.to.pin);
+      if (wp.from?.kind === 'node') activeNodeOutPins.add(`${wp.from.nodeId}:${wp.from.pin}`);
+      if (wp.to?.kind === 'node') activeNodeInPins.add(`${wp.to.nodeId}:${wp.to.pin}`);
+    }
 
     // 1. Wires + live animated signal packets
-    // Snap top-level input/output wire endpoints to the exact drawn pin contact edge!
+    // When dragging / hovering / selecting a module, spotlight ONLY its connected wires
+    // (cyan = inputs into the module, gold = outputs leaving the module) and dim unrelated wires!
+    const traceNodeId = !isNested ? (this.draggingNodeId || this.hoverNodeId || this.selectedWireNodeId) : null;
+    const hasTrace = Boolean(traceNodeId && lv.layout.nodeMap?.has(traceNodeId));
     const pinHalfWForWire = isNested ? 12 : w < 440 ? 19 : 22;
-    for (const wp of wirePaths) {
-      let ax = wp.a.x * w;
-      const ay = wp.a.y * h;
-      let bx = wp.b.x * w;
-      const by = wp.b.y * h;
-      if (wp.from?.kind === 'input' && inputPins[wp.from.pin]) {
-        ax = inputPins[wp.from.pin].nx * w + pinHalfWForWire;
+
+    const resolveDrawnPt = (ep, fallback, isOut) => {
+      if (ep?.kind === 'input' && inputPins[ep.pin]) {
+        return { x: inputPins[ep.pin].nx * w + pinHalfWForWire, y: inputPins[ep.pin].ny * h };
       }
-      if (wp.to?.kind === 'output' && outputPins[wp.to.pin]) {
-        bx = outputPins[wp.to.pin].nx * w - pinHalfWForWire;
+      if (ep?.kind === 'output' && outputPins[ep.pin]) {
+        return { x: outputPins[ep.pin].nx * w - pinHalfWForWire, y: outputPins[ep.pin].ny * h };
       }
-      const mx = (ax + bx) * 0.5;
-      const active = (Math.floor(this.time * 2.2) + wp.idx) % 3 !== 0;
-
-      if (active) {
-        if (wp.from?.kind === 'input') activeInputPins.add(wp.from.pin);
-        if (wp.to?.kind === 'output') activeOutputPins.add(wp.to.pin);
-        if (wp.from?.kind === 'node') activeNodeOutPins.add(`${wp.from.nodeId}:${wp.from.pin}`);
-        if (wp.to?.kind === 'node') activeNodeInPins.add(`${wp.to.nodeId}:${wp.to.pin}`);
+      if (ep?.kind === 'node') {
+        const nd = lv.layout.nodeMap?.get(ep.nodeId);
+        if (nd) {
+          const isFocusPortal = Boolean(portalChild && nd.id === lv.focusNodeId);
+          const nw = isFocusPortal ? nd.w * w : Math.max(38, nd.w * w);
+          const nh = isFocusPortal ? nd.h * h : Math.max(24, nd.h * h);
+          const count = isOut ? nd.outCount : nd.inCount;
+          const fracY = count <= 1 ? 0.48 : 0.12 + ((ep.pin + 0.5) / count) * 0.68;
+          return {
+            x: nd.nx * w + (isOut ? nw * 0.5 : -nw * 0.5),
+            y: nd.ny * h - nh * 0.5 + fracY * nh,
+          };
+        }
       }
+      return { x: fallback.x * w, y: fallback.y * h };
+    };
 
-      const isBackward = bx < ax - 4;
-      const stub = isBackward ? Math.max(24, Math.min(64, Math.abs(ax - bx) * 0.25 + 22)) : 0;
-      const cp1x = isBackward ? ax + stub : mx;
-      const cp2x = isBackward ? bx - stub : mx;
-      const cp1y = isBackward ? ay + (by >= ay ? 18 : -18) : ay;
-      const cp2y = isBackward ? by + (by >= ay ? -18 : 18) : by;
+    const drawWirePass = (wantTraced) => {
+      for (const wp of wirePaths) {
+        const isInToTrace = hasTrace && wp.to?.kind === 'node' && wp.to.nodeId === traceNodeId;
+        const isOutFromTrace = hasTrace && wp.from?.kind === 'node' && wp.from.nodeId === traceNodeId;
+        const isTraced = isInToTrace || isOutFromTrace;
+        if (hasTrace && isTraced !== wantTraced) continue;
 
-      ctx.strokeStyle = active
-        ? isLeaf ? 'rgba(255, 209, 102, 0.92)' : 'rgba(82, 227, 182, 0.86)'
-        : isNested ? 'rgba(110, 170, 198, 0.52)' : 'rgba(110, 170, 198, 0.42)';
-      ctx.lineWidth = isLeaf ? 2.4 : active ? 1.85 : isNested ? 1.55 : 1.4;
-      ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, bx, by);
-      ctx.stroke();
+        const ptA = resolveDrawnPt(wp.from, wp.a, true);
+        const ptB = resolveDrawnPt(wp.to, wp.b, false);
+        const ax = ptA.x;
+        const ay = ptA.y;
+        const bx = ptB.x;
+        const by = ptB.y;
+        const mx = (ax + bx) * 0.5;
+        const active = (Math.floor(this.time * 2.2) + wp.idx) % 3 !== 0;
 
-      if (active && !isNested) {
-        const pt = (this.time * 0.55 + wp.idx * 0.17) % 1;
-        const u = 1 - pt;
-        const px = u * u * u * ax + 3 * u * u * pt * cp1x + 3 * u * pt * pt * cp2x + pt * pt * pt * bx;
-        const py = u * u * u * ay + 3 * u * u * pt * cp1y + 3 * u * pt * pt * cp2y + pt * pt * pt * by;
-        ctx.fillStyle = isLeaf ? '#ffe399' : '#b4ffe8';
+        const isBackward = bx < ax - 4;
+        const stub = isBackward ? Math.max(24, Math.min(64, Math.abs(ax - bx) * 0.25 + 22)) : 0;
+        const cp1x = isBackward ? ax + stub : mx;
+        const cp2x = isBackward ? bx - stub : mx;
+        const cp1y = isBackward ? ay + (by >= ay ? 18 : -18) : ay;
+        const cp2y = isBackward ? by + (by >= ay ? -18 : 18) : by;
+
+        ctx.save();
+        if (hasTrace && !isTraced) {
+          ctx.strokeStyle = 'rgba(95, 145, 175, 0.20)';
+          ctx.lineWidth = 1.05;
+        } else if (hasTrace && isTraced) {
+          const traceCol = isInToTrace && isOutFromTrace ? '#c89bff' : isInToTrace ? '#7ee8ff' : '#ffd166';
+          ctx.strokeStyle = traceCol;
+          ctx.lineWidth = 2.6;
+          ctx.shadowColor = traceCol;
+          ctx.shadowBlur = 9;
+        } else {
+          ctx.strokeStyle = active
+            ? isLeaf ? 'rgba(255, 209, 102, 0.92)' : 'rgba(82, 227, 182, 0.86)'
+            : isNested ? 'rgba(110, 170, 198, 0.52)' : 'rgba(110, 170, 198, 0.42)';
+          ctx.lineWidth = isLeaf ? 2.4 : active ? 1.85 : isNested ? 1.55 : 1.4;
+        }
         ctx.beginPath();
-        ctx.arc(px, py, isLeaf ? 3.2 : 2.3, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(ax, ay);
+        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, bx, by);
+        ctx.stroke();
+
+        // Crisp endpoint contact dots on traced wires so pin entry is 100% unmistakable!
+        if (hasTrace && isTraced) {
+          ctx.shadowBlur = 0;
+          const dotCol = isInToTrace ? '#a8f0ff' : '#ffe399';
+          ctx.fillStyle = dotCol;
+          ctx.beginPath();
+          ctx.arc(ax, ay, 3.0, 0, Math.PI * 2);
+          ctx.arc(bx, by, 3.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        if (!isNested && ((hasTrace && isTraced) || (!hasTrace && active))) {
+          const pt = (this.time * 0.55 + wp.idx * 0.17) % 1;
+          const u = 1 - pt;
+          const px = u * u * u * ax + 3 * u * u * pt * cp1x + 3 * u * pt * pt * cp2x + pt * pt * pt * bx;
+          const py = u * u * u * ay + 3 * u * u * pt * cp1y + 3 * u * pt * pt * cp2y + pt * pt * pt * by;
+          ctx.fillStyle = hasTrace && isTraced ? (isInToTrace ? '#e6fbff' : '#fff2c2') : isLeaf ? '#ffe399' : '#b4ffe8';
+          ctx.beginPath();
+          ctx.arc(px, py, hasTrace && isTraced ? 3.0 : isLeaf ? 3.2 : 2.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
-    }
+    };
+
+    // Pass 1: draw all wires (or dimmed unrelated wires when spotlighting a node)
+    drawWirePass(false);
 
     // 2. Input & output pin strips (live glowing bezel + terminal contact dot)
     const pinPulse = 0.5 + 0.5 * Math.sin(this.time * 4.2);
@@ -1344,14 +1724,23 @@ export class SemanticZoomModal {
       ctx.restore();
     }
 
-    // 3. Draw non-focus nodes first
+    // 3. Draw non-focus nodes first (defer traced non-focus node so it & its traced wires float cleanly above unrelated chips!)
     let focusNodeObj = null;
+    let tracedNonFocusNode = null;
     for (const nd of nodes) {
       if (nd.id === lv.focusNodeId && portalChild) {
         focusNodeObj = nd;
         continue;
       }
-      this._drawNodeBox(ctx, nd, w, h, false);
+      if (hasTrace && nd.id === traceNodeId) {
+        tracedNonFocusNode = nd;
+        continue;
+      }
+      this._drawNodeBox(ctx, nd, w, h, false, isNested);
+    }
+    // If spotlighting the focus portal chip itself, draw its traced wires cleanly above all sibling chips
+    if (hasTrace && !tracedNonFocusNode) {
+      drawWirePass(true);
     }
     ctx.restore();
 
@@ -1493,34 +1882,35 @@ export class SemanticZoomModal {
       ctx.restore();
 
       // Dissolving chip title overlay (fades away smoothly as you dive into the glass lid!)
+      const isDraggingFocus = !isNested && focusNodeObj.id === this.draggingNodeId;
       const lidAlpha = isNested ? 0.78 : 1 - smoothstep(0.08, 0.46, portalFrac);
       if (lidAlpha > 0.02) {
         ctx.save();
         ctx.globalAlpha *= lidAlpha;
         this._roundRect(ctx, rx, ry, nw, nh, radius);
-        ctx.fillStyle = 'rgba(12, 24, 38, 0.62)';
+        ctx.fillStyle = isDraggingFocus ? 'rgba(10, 32, 48, 0.72)' : 'rgba(12, 24, 38, 0.62)';
         ctx.fill();
 
-        ctx.fillStyle = '#fff3c4';
+        ctx.fillStyle = isDraggingFocus ? '#e8fbff' : '#fff3c4';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.font = `bold ${Math.max(10, Math.min(14, nw * 0.13))}px ui-monospace, Menlo, monospace`;
         ctx.fillText(focusNodeObj.fullName, cx, cy - 7);
-        ctx.fillStyle = '#ffd166';
+        ctx.fillStyle = isDraggingFocus ? '#7ee8ff' : '#ffd166';
         ctx.font = `bold ${Math.max(8, Math.min(10, nw * 0.09))}px -apple-system, sans-serif`;
-        ctx.fillText('▼ 内部シリコンへ', cx, cy + 9);
+        ctx.fillText(isDraggingFocus ? '移動中' : '▼ 内部シリコンへ', cx, cy + 9);
         ctx.restore();
       }
 
-      // Glowing golden portal frame + outer leadframe solder pads (exact wire attachment points!)
+      // Glowing golden (or cyan while dragging) portal frame + outer leadframe solder pads (exact wire attachment points!)
       const frameAlpha = 1 - smoothstep(0.84, 0.99, portalFrac);
       if (frameAlpha > 0.01) {
         ctx.save();
         ctx.globalAlpha *= frameAlpha;
-        ctx.strokeStyle = '#ffd166';
-        ctx.lineWidth = Math.max(0.8, 2.2 * (1 - portalFrac * 0.6));
-        ctx.shadowColor = '#ffd166';
-        ctx.shadowBlur = 12 * (1 - portalFrac);
+        ctx.strokeStyle = isDraggingFocus ? '#7ee8ff' : '#ffd166';
+        ctx.lineWidth = Math.max(0.8, (isDraggingFocus ? 2.8 : 2.2) * (1 - portalFrac * 0.6));
+        ctx.shadowColor = isDraggingFocus ? '#7ee8ff' : '#ffd166';
+        ctx.shadowBlur = (isDraggingFocus ? 18 : 12) * (1 - portalFrac);
         this._roundRect(ctx, rx, ry, nw, nh, radius);
         ctx.stroke();
 
@@ -1550,6 +1940,15 @@ export class SemanticZoomModal {
         ctx.restore();
       }
     }
+
+    // 5. Spotlight pass for a dragged / hovered / selected non-focus chip so its connected wires & body stay 100% unobstructed!
+    if (hasTrace && tracedNonFocusNode) {
+      ctx.save();
+      ctx.globalAlpha *= outerAlpha;
+      drawWirePass(true);
+      this._drawNodeBox(ctx, tracedNonFocusNode, w, h, false, false);
+      ctx.restore();
+    }
   }
 
   _getChildPreviewLayout(chipType) {
@@ -1564,7 +1963,7 @@ export class SemanticZoomModal {
     return layout;
   }
 
-  _drawNodeBox(ctx, nd, w, h, isFocus) {
+  _drawNodeBox(ctx, nd, w, h, isFocus, isNested = false) {
     const cx = nd.nx * w;
     const cy = nd.ny * h;
     const nw = Math.max(38, nd.w * w);
@@ -1574,26 +1973,61 @@ export class SemanticZoomModal {
     const isSplit = nd.type === 'SPLIT4' || nd.type === 'SPLIT8';
     const isJoin = nd.type === 'JOIN4' || nd.type === 'JOIN8';
     const isBusConn = isSplit || isJoin;
-    const isHover = nd.id === this.hoverNodeId;
+    const isHover = !isNested && nd.id === this.hoverNodeId;
+    const isDraggingThis = !isNested && nd.id === this.draggingNodeId;
+    const isSelectedWire = !isNested && nd.id === this.selectedWireNodeId;
+    const isEmphasized = isHover || isDraggingThis || isSelectedWire;
     const drillable = this._isNodeDrillable(nd);
 
     ctx.save();
-    if (isHover) {
+    if (isDraggingThis) {
+      ctx.shadowColor = '#7ee8ff';
+      ctx.shadowBlur = 18;
+    } else if (isEmphasized) {
       ctx.shadowColor = '#ffd166';
       ctx.shadowBlur = 14;
     } else if (isSw || isPull) {
       ctx.shadowColor = isSw ? '#52e3b6' : '#ffd166';
       ctx.shadowBlur = 14;
     }
-    ctx.fillStyle = isHover ? '#1a2f44' : isSw ? '#103a2e' : isPull ? '#3b2810' : isBusConn ? '#09151d' : '#0b1622';
-    ctx.strokeStyle = isHover || isFocus ? '#ffd166' : isSw ? '#52e3b6' : isPull ? '#ffd166' : isBusConn ? 'rgba(82, 227, 182, 0.55)' : nd.accent;
-    ctx.lineWidth = isHover || isSw || isPull ? 2.2 : isBusConn ? 1.1 : 1.3;
+    ctx.fillStyle = isEmphasized ? '#1a2f44' : isSw ? '#103a2e' : isPull ? '#3b2810' : isBusConn ? '#09151d' : '#0b1622';
+    ctx.strokeStyle = isDraggingThis
+      ? '#7ee8ff'
+      : isEmphasized || isFocus
+        ? '#ffd166'
+        : isSw
+          ? '#52e3b6'
+          : isPull
+            ? '#ffd166'
+            : isBusConn
+              ? 'rgba(82, 227, 182, 0.55)'
+              : nd.accent;
+    ctx.lineWidth = isEmphasized || isSw || isPull ? 2.2 : isBusConn ? 1.1 : 1.3;
     if (isBusConn) ctx.setLineDash([3, 2]);
     this._roundRect(ctx, cx - nw * 0.5, cy - nh * 0.5, nw, nh, 7);
     ctx.fill();
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.shadowBlur = 0;
+
+    // Terminal contact dots along left (IN) & right (OUT) borders so pin connections stay unmistakable
+    const inCnt = nd.inCount ?? 0;
+    const outCnt = nd.outCount ?? 0;
+    const dotR = isEmphasized ? 2.3 : 1.5;
+    ctx.fillStyle = isEmphasized ? '#7ee8ff' : 'rgba(126, 232, 255, 0.45)';
+    for (let i = 0; i < inCnt; i += 1) {
+      const fy = inCnt <= 1 ? 0.48 : 0.12 + ((i + 0.5) / inCnt) * 0.68;
+      ctx.beginPath();
+      ctx.arc(cx - nw * 0.5, cy - nh * 0.5 + fy * nh, dotR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = isEmphasized ? '#ffd166' : 'rgba(82, 227, 182, 0.45)';
+    for (let i = 0; i < outCnt; i += 1) {
+      const fy = outCnt <= 1 ? 0.48 : 0.12 + ((i + 0.5) / outCnt) * 0.68;
+      ctx.beginPath();
+      ctx.arc(cx + nw * 0.5, cy - nh * 0.5 + fy * nh, dotR, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Physical ribbon-cable split/merge glyph for 0-MOSFET bus connectors (SPL4/JON4/SPL8/JON8)
     if (isBusConn && nw >= 30 && nh >= 22) {
@@ -1629,10 +2063,10 @@ export class SemanticZoomModal {
         ctx.save();
         this._roundRect(ctx, px, py, pw, ph, 5);
         ctx.clip();
-        ctx.globalAlpha = isHover ? 0.88 : 0.45;
+        ctx.globalAlpha = isEmphasized ? 0.88 : 0.45;
 
         // Mini internal wires
-        ctx.strokeStyle = isHover ? 'rgba(126, 232, 255, 0.9)' : 'rgba(82, 227, 182, 0.65)';
+        ctx.strokeStyle = isEmphasized ? 'rgba(126, 232, 255, 0.9)' : 'rgba(82, 227, 182, 0.65)';
         ctx.lineWidth = 0.7;
         for (const wp of preview.wirePaths.slice(0, 24)) {
           ctx.beginPath();
@@ -1657,29 +2091,38 @@ export class SemanticZoomModal {
     }
 
     // Subtle dark backing scrim behind label so x-ray schematic stays legible
+    const hasSubLabel = isSw || isPull || isDraggingThis || isSelectedWire || (isHover && drillable);
     if (drillable && !isSw && !isPull) {
-      ctx.fillStyle = 'rgba(6, 12, 19, 0.6)';
+      ctx.fillStyle = 'rgba(6, 12, 19, 0.66)';
       const badgeW = Math.min(nw - 6, Math.max(28, nd.label.length * 7.2 + 10));
-      const badgeH = isHover ? 24 : 15;
+      const badgeH = hasSubLabel ? 24 : 15;
       this._roundRect(ctx, cx - badgeW * 0.5, cy - badgeH * 0.5, badgeW, badgeH, 4);
       ctx.fill();
     }
 
-    ctx.fillStyle = isHover ? '#fff3c4' : '#eef6ff';
+    ctx.fillStyle = isDraggingThis ? '#e8fbff' : isEmphasized ? '#fff3c4' : '#eef6ff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `bold ${nw < 56 ? 9 : 11}px ui-monospace, Menlo, monospace`;
     const mainLbl = isSw ? 'MOSFET' : isPull ? 'PULL-UP' : nd.label;
-    ctx.fillText(mainLbl, cx, isSw || isPull || isHover ? cy - 6 : cy);
+    ctx.fillText(mainLbl, cx, hasSubLabel ? cy - 6 : cy);
 
     if (isSw || isPull) {
       ctx.font = '8.5px -apple-system, sans-serif';
-      ctx.fillStyle = isSw ? '#8fffe0' : '#ffe399';
-      ctx.fillText(isSw ? '砂のじゃぐち' : 'プルアップ抵抗', cx, cy + 9);
+      ctx.fillStyle = isDraggingThis ? '#7ee8ff' : isSw ? '#8fffe0' : '#ffe399';
+      ctx.fillText(isDraggingThis ? '移動中' : isSw ? '砂のじゃぐち' : 'プルアップ抵抗', cx, cy + 9);
+    } else if (isDraggingThis) {
+      ctx.font = `bold ${Math.max(6.5, Math.min(8.5, nw * 0.13))}px -apple-system, sans-serif`;
+      ctx.fillStyle = '#7ee8ff';
+      ctx.fillText('移動中', cx, cy + Math.min(10, nh * 0.25));
     } else if (isHover && drillable) {
       ctx.font = `bold ${Math.max(6.5, Math.min(8.5, nw * 0.13))}px -apple-system, sans-serif`;
       ctx.fillStyle = '#ffd166';
-      ctx.fillText(nw < 58 ? '潜入 ▸' : 'タップで潜入 ▸', cx, cy + Math.min(10, nh * 0.25));
+      ctx.fillText(nw < 58 ? '潜入/移動' : 'タップ潜入・ドラッグ移動', cx, cy + Math.min(10, nh * 0.25));
+    } else if (isSelectedWire) {
+      ctx.font = `bold ${Math.max(6.5, Math.min(8.5, nw * 0.13))}px -apple-system, sans-serif`;
+      ctx.fillStyle = '#7ee8ff';
+      ctx.fillText(nw < 58 ? '配線表示' : 'ドラッグで移動', cx, cy + Math.min(10, nh * 0.25));
     } else if (drillable) {
       // Subtle corner dot indicating this chip is also tappable!
       ctx.fillStyle = 'rgba(255, 209, 102, 0.55)';

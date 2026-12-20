@@ -5,23 +5,23 @@
  * Attached onto ModalManager.prototype via Object.assign.
  */
 
-import { ACTS, STAGES } from '../data/stages.js?v=71';
-import { CODEX_ENTRIES } from '../data/codex.js?v=71';
-import { HISTORY_ERAS, CODEX_HISTORY_META } from '../data/codexHistoryMeta.js?v=71';
-import { MODULE_DOMAINS, MODULE_DOMAIN_MAP, MODULE_FUNCTION_SPECS } from '../data/moduleSpecs.js?v=71';
+import { ACTS, STAGES } from '../data/stages.js?v=72';
+import { CODEX_ENTRIES } from '../data/codex.js?v=72';
+import { HISTORY_ERAS, CODEX_HISTORY_META } from '../data/codexHistoryMeta.js?v=72';
+import { MODULE_DOMAINS, MODULE_DOMAIN_MAP, MODULE_FUNCTION_SPECS } from '../data/moduleSpecs.js?v=72';
 import {
   MODULE_ENCYCLOPEDIA_IDS,
   getGlossaryTerm,
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=71';
+} from '../data/glossary.js?v=72';
 import { computeCircuitMetrics } from '../engine/circuit.js';
-import { isChapter1Cleared, isChapter4Cleared } from '../state/storage.js?v=71';
-import { sound } from '../audio/sound.js?v=71';
-import { glossaryPopover } from './glossaryPopover.js?v=71';
-import { buildSemanticZoomChain } from './semanticZoom.js?v=71';
-import { svgIcon } from './icons.js?v=71';
+import { isChapter1Cleared, isChapter4Cleared } from '../state/storage.js?v=72';
+import { sound } from '../audio/sound.js?v=72';
+import { glossaryPopover } from './glossaryPopover.js?v=72';
+import { buildSemanticZoomChain } from './semanticZoom.js?v=72';
+import { svgIcon } from './icons.js?v=72';
 
 function esc(str) {
   return String(str ?? '')
@@ -958,13 +958,13 @@ export const codexModalMethods = {
           szSectionLabel = isProvisionedOnly
             ? `標準支給回路（${forged?.name || term.chipId}）`
             : `あなたが作った回路（${forged?.name || term.chipId}）`;
-          szHint = chipChain.length >= 2 ? 'ピンチ・タップで深層へ' : '';
+          szHint = chipChain.length >= 2 ? 'ドラッグで移動・タップで深層へ' : 'ドラッグでチップ移動・配線確認';
         } else if ((term.act ?? 0) >= 12 && customChips?.ARK8_OS_HW?.circuit) {
           szTargetChip = 'ARK8_OS_HW';
           const modStage = STAGES.find((s) => s.id === term.stageId);
           szCrtText = modStage?.asmProgramSpec?.targetCrt || term.title.split('（')[0];
           szSectionLabel = 'このソフトが動く実機（ARK8_OS_HW）';
-          szHint = 'ピンチ・タップで深層へ';
+          szHint = 'ドラッグで移動・タップで深層へ';
         }
 
         const szSectionHtml = szTargetChip
