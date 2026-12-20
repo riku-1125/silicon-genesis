@@ -1998,7 +1998,7 @@ test('v39 Chapter 3 6-Chapter Continuity: zero stale 16-bit CPU/RAM rebuild text
   for (const relPath of ['index.html', 'sw.js', 'src/main.js', 'src/ui/modals.js', 'src/ui/ark8Ide.js']) {
     const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
     assert.equal(/\?v=38|silicon-genesis-v38/.test(src), false, `Leftover v38 cache string in ${relPath}`);
-    assert.equal(/\?v=(?:39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)|silicon-genesis-v(?:39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/.test(src), true, `Missing v39+ cache string in ${relPath}`);
+    assert.equal(/\?v=(?:39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)|silicon-genesis-v(?:39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/.test(src), true, `Missing v39+ cache string in ${relPath}`);
   }
 });
 
@@ -2303,8 +2303,8 @@ test('v40 Chapter 4: OS-Ready PC Hardware (ARK8_OS_HW 12,588 MOSFETs), ARK5_CRT,
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.match(swSrc, /portrait_ren\.jpg/);
   assert.match(swSrc, /scene_ark5_station\.jpg/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
   for (const relPath of [
     'index.html',
     'sw.js',
@@ -2318,7 +2318,7 @@ test('v40 Chapter 4: OS-Ready PC Hardware (ARK8_OS_HW 12,588 MOSFETs), ARK5_CRT,
   ]) {
     const src = readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
     assert.equal(/\?v=39|silicon-genesis-v39/.test(src), false, `Leftover v39 cache string in ${relPath}`);
-    assert.equal(/\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)|silicon-genesis-v(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/.test(src), true, `Missing v40+ cache string in ${relPath}`);
+    assert.equal(/\?v=(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)|silicon-genesis-v(?:40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/.test(src), true, `Missing v40+ cache string in ${relPath}`);
   }
 });
 
@@ -2626,17 +2626,17 @@ test('v41 Chapter 5: OS Kernel Core (Stages 55–62) — Live 18,880-MOSFET Exec
 
   // 6. index.html, sw.js (silicon-genesis-v41/42, scene_storm_core.jpg, chapter5Stages.js) & ZERO leftover v=40 across codebase
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
   assert.match(indexHtml, /id="btn-title-chapter5"/);
   assert.match(indexHtml, /id="btn-title-end5"/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
+  assert.match(swSrc, /silicon-genesis-v(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
   assert.match(swSrc, /scene_storm_core\.jpg/);
   assert.match(swSrc, /chapter5Stages\.js/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -2844,13 +2844,13 @@ test('v42 Chapter 5 Complete: STACK_ABI, MALLOC_STRDUP & RAM Write-Blame Observa
   assert.match(ideSrc, /os-dual-gutter/);
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
+  assert.match(swSrc, /silicon-genesis-v(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -3348,18 +3348,18 @@ test('v44 Chapter 6 Grand Finale: UNIX Environment ARK-OS — RAM_BANK, fork, wa
   assert.match(bpCh6.verilog, /19,446 MOSFET/);
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /styles\/main\.css\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
-  assert.match(indexHtml, /src\/main\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
+  assert.match(indexHtml, /styles\/main\.css\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
+  assert.match(indexHtml, /src\/main\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
   assert.match(indexHtml, /id="btn-title-chapter6"/);
   assert.match(indexHtml, /id="btn-title-end6"/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
+  assert.match(swSrc, /silicon-genesis-v(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
   assert.match(swSrc, /chapter6Stages\.js/);
   assert.match(swSrc, /scene_ark_network\.jpg/);
   assert.match(swSrc, /scene_ending_arkos\.jpg/);
-  assert.match(swSrc, /osHwRunner\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
-  assert.match(swSrc, /ark8OsIde\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69)/);
+  assert.match(swSrc, /osHwRunner\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
+  assert.match(swSrc, /ark8OsIde\.js\?v=(?:44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60|61|62|63|64|65|66|67|68|69|70)/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -3620,19 +3620,19 @@ test('v45 Universal Pin Navigation (48 Circuit Stages) & Stage 50-52 Starter Boa
 
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(indexHtml, /id="pin-guide-bar"/);
-  assert.match(indexHtml, /styles\/main\.css\?v=69/);
-  assert.match(indexHtml, /src\/main\.js\?v=69/);
+  assert.match(indexHtml, /styles\/main\.css\?v=70/);
+  assert.match(indexHtml, /src\/main\.js\?v=70/);
 
   const canvasSrc = readFileSync(new URL('../src/ui/workbenchCanvas.js', import.meta.url), 'utf8');
   assert.match(canvasSrc, /\bsetPinGuide\s*\(/);
 
   const swSrc = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swSrc, /silicon-genesis-v69/);
+  assert.match(swSrc, /silicon-genesis-v70/);
   assert.match(swSrc, /pinGuide\.js/);
-  assert.match(swSrc, /pinGuide\.js\?v=69/);
-  assert.match(swSrc, /blueprints\.js\?v=69/);
-  assert.match(swSrc, /glassMenu\.js\?v=69/);
-  assert.match(swSrc, /icons\.js\?v=69/);
+  assert.match(swSrc, /pinGuide\.js\?v=70/);
+  assert.match(swSrc, /blueprints\.js\?v=70/);
+  assert.match(swSrc, /glassMenu\.js\?v=70/);
+  assert.match(swSrc, /icons\.js\?v=70/);
 
   const collectFiles = (dirUrl, prefix) => {
     const out = [];
@@ -3777,8 +3777,8 @@ test('v52 Anti-Cheapness UI Polish, 4-Mode Free Lab & Pure Real-HW arksh Termina
   const labBarSrc = readFileSync(new URL('../src/ui/labBar.js', import.meta.url), 'utf8');
   const presetsSrc = readFileSync(new URL('../src/data/sandboxPresets.js', import.meta.url), 'utf8');
 
-  assert.match(swSrc, /silicon-genesis-v69/);
-  for (const asset of ['sandboxPresets.js?v=69', 'labBar.js?v=69', 'arkshTerminal.js?v=69']) {
+  assert.match(swSrc, /silicon-genesis-v70/);
+  for (const asset of ['sandboxPresets.js?v=70', 'labBar.js?v=70', 'arkshTerminal.js?v=70']) {
     assert.ok(swSrc.includes(asset), `sw.js missing ${asset}`);
   }
   for (const token of ['labSlots', 'labState', 'upsertLabSlot', 'deleteLabSlot']) {
@@ -3972,4 +3972,56 @@ test('v69 Stage 14 (REG_4B) rejects MUX_4B->Q bypass (must go through edge-trigg
   }
   const badRes = evaluateStage(st14, buggy, chips);
   assert.equal(badRes.passed, false, 'Bypassed MUX_4B->Q REG_4BIT must NOT pass Stage 14');
+});
+
+test('v70 Unified Behavioral Module Diagrams (IN -> Behavior/State/CLK -> OUT)', async () => {
+  const { GOAL_SPECS } = await import('../src/ui/storyDiagramGoalSpecs.js');
+  const diagramSrc = readFileSync(new URL('../src/ui/storyDiagram.js', import.meta.url), 'utf8');
+
+  // 1. Renderer exposes unmistakable IN / OUT headers & dedicated output pill styling
+  for (const token of ['_colHeader', '_outPill', 'IN 入力', 'OUT 出力', '⚡ CLK 0→1 で更新', '内部状態']) {
+    assert.ok(diagramSrc.includes(token), `storyDiagram.js missing v70 behavioral renderer feature: ${token}`);
+  }
+
+  // 2. Every anim key referenced by STAGES, SUB_STAGES, and GLOSSARY_TERMS resolves cleanly
+  const referencedAnims = new Set();
+  for (const st of [...STAGES, ...SUB_STAGES]) {
+    for (const d of [...(st.introDialogue || []), ...(st.outroDialogue || [])]) {
+      if (d?.visualCard?.anim) referencedAnims.add(d.visualCard.anim);
+    }
+  }
+  for (const term of Object.values(GLOSSARY_TERMS)) {
+    if (term?.anim) referencedAnims.add(term.anim);
+  }
+  for (const anim of referencedAnims) {
+    const inSwitch = diagramSrc.includes(`case '${anim}':`);
+    const inSpecs = Boolean(GOAL_SPECS[anim]);
+    assert.ok(inSwitch || inSpecs, `Unresolved diagram anim '${anim}' (neither in switch nor GOAL_SPECS)`);
+  }
+
+  // 3. Every spec in GOAL_SPECS has >= 2 steps, explicit IN & OUT, rule, summary, and zero raw backticks
+  for (const [key, spec] of Object.entries(GOAL_SPECS)) {
+    assert.ok(Array.isArray(spec.steps) && spec.steps.length >= 2, `GOAL_SPECS.${key} must have >= 2 behavioral steps`);
+    assert.ok(spec.summary && spec.summary.length > 0, `GOAL_SPECS.${key} missing summary takeaway`);
+    assert.equal(JSON.stringify(spec).includes('`'), false, `GOAL_SPECS.${key} must not contain raw backticks`);
+    for (let i = 0; i < spec.steps.length; i += 1) {
+      const s = spec.steps[i];
+      assert.ok(Array.isArray(s.ins) && s.ins.length >= 1 && s.ins.length <= 4, `GOAL_SPECS.${key}.steps[${i}] invalid ins`);
+      assert.ok(Array.isArray(s.outs) && s.outs.length >= 1 && s.outs.length <= 4, `GOAL_SPECS.${key}.steps[${i}] invalid outs`);
+      assert.ok(s.rule && s.rule.length > 0, `GOAL_SPECS.${key}.steps[${i}] missing behavioral rule`);
+    }
+  }
+
+  // 4. Core sequential modules explicitly show CLK rising edge & internal state transitions
+  for (const seqKey of ['pc_loop', 'reg_4bit', 'ark4_cpu', 'cond_branch_pc', 'ram_4w', 'reg_8b', 'pc_8b', 'tmr_irq', 'stack_ptr', 'priv_ctrl', 'irq_vec']) {
+    const spec = GOAL_SPECS[seqKey];
+    assert.ok(spec, `Missing sequential module spec GOAL_SPECS.${seqKey}`);
+    assert.ok(spec.steps.some((s) => s.clk === 'rise'), `GOAL_SPECS.${seqKey} must show CLK 0->1 rising edge`);
+    assert.ok(spec.steps.some((s) => Boolean(s.state)), `GOAL_SPECS.${seqKey} must show internal state`);
+  }
+  // PC_4B specifically covers +1, CLK=0 hold, and JMP=1 return/jump!
+  const pcSpec = GOAL_SPECS.pc_loop;
+  assert.ok(pcSpec.steps.length >= 4);
+  assert.ok(pcSpec.steps.some((s) => s.clk === 'hold'), 'pc_loop must demonstrate CLK=0 hold');
+  assert.ok(pcSpec.steps.some((s) => s.msg.includes('J=0')), 'pc_loop must demonstrate JMP=1 returning to J=0');
 });

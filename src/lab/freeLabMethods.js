@@ -6,7 +6,7 @@
  * All state, DOM handles, and callbacks remain on `this` (zero behavior change).
  */
 
-import { STAGES } from '../data/stages.js?v=69';
+import { STAGES } from '../data/stages.js?v=70';
 import {
   getPinWidth,
   getTotalPinBits,
@@ -24,7 +24,7 @@ import {
   isChapter6Unlocked,
   upsertLabSlot,
   deleteLabSlot,
-} from '../state/storage.js?v=69';
+} from '../state/storage.js?v=70';
 import {
   SANDBOX_PIN_PROFILES,
   CIRCUIT_LAB_PRESETS,
@@ -32,9 +32,9 @@ import {
   ARK8_LAB_PRESETS,
   ARKOS_LAB_PRESETS,
   buildSandboxStageConfig,
-} from '../data/sandboxPresets.js?v=69';
-import { makeArk8OsInstruction, runArk8OsProgram } from '../engine/osHwRunner.js?v=69';
-import { sound } from '../audio/sound.js?v=69';
+} from '../data/sandboxPresets.js?v=70';
+import { makeArk8OsInstruction, runArk8OsProgram } from '../engine/osHwRunner.js?v=70';
+import { sound } from '../audio/sound.js?v=70';
 
 export const freeLabMethods = {
   _initLabHosts() {

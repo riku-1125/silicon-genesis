@@ -1,4 +1,4 @@
-import { GOAL_SPECS } from './storyDiagramGoalSpecs.js?v=69';
+import { GOAL_SPECS } from './storyDiagramGoalSpecs.js?v=70';
 
 /**
  * SILICON GENESIS — Live Animated Logic & Physics Diagram Engine for Story Theater
@@ -11,7 +11,7 @@ import { GOAL_SPECS } from './storyDiagramGoalSpecs.js?v=69';
  * without advancing the story dialogue.
  */
 
-import { sound } from '../audio/sound.js?v=69';
+import { sound } from '../audio/sound.js?v=70';
 
 const W = 340;
 const H = 126;
@@ -365,36 +365,6 @@ export class StoryDiagramPlayer {
       case 'nand_series':
         this._drawNandSeries(ctx);
         break;
-      case 'not_branch':
-        this._drawNotBranch(ctx);
-        break;
-      case 'and_invert':
-        this._drawAndInvert(ctx);
-        break;
-      case 'or_demorgan':
-        this._drawOrDemorgan(ctx);
-        break;
-      case 'xor_diff':
-        this._drawXorDiff(ctx);
-        break;
-      case 'half_adder':
-        this._drawHalfAdder(ctx);
-        break;
-      case 'full_adder':
-        this._drawFullAdder(ctx);
-        break;
-      case 'ripple_4bit':
-        this._drawRipple4Bit(ctx);
-        break;
-      case 'mux_rail':
-        this._drawMuxRail(ctx);
-        break;
-      case 'data_bus_4bit':
-        this._drawDataBus4Bit(ctx);
-        break;
-      case 'decoder_2to4':
-        this._drawDecoder(ctx);
-        break;
       case 'sr_latch_loop':
         this._drawSrLatch(ctx);
         break;
@@ -403,39 +373,6 @@ export class StoryDiagramPlayer {
         break;
       case 'dff_airlock':
         this._drawDffAirlock(ctx);
-        break;
-      case 'reg_4bit':
-        this._drawReg4Bit(ctx);
-        break;
-      case 'alu_twos_comp':
-        this._drawAluTwosComp(ctx);
-        break;
-      case 'pc_loop':
-        this._drawPcLoop(ctx);
-        break;
-      case 'ark4_cpu':
-        this._drawArk4Cpu(ctx);
-        break;
-      case 'zero_flag_4b':
-        this._drawZeroFlag4B(ctx);
-        break;
-      case 'cond_branch_pc':
-        this._drawCondBranchPc(ctx);
-        break;
-      case 'inst_decoder':
-        this._drawInstDecoder(ctx);
-        break;
-      case 'ark4_von_neumann':
-        this._drawArk4VonNeumann(ctx);
-        break;
-      case 'asm_enc':
-        this._drawAsmEnc(ctx);
-        break;
-      case 'rom_4w':
-        this._drawRom4W(ctx);
-        break;
-      case 'asm_program_flow':
-        this._drawAsmProgramFlow(ctx);
         break;
       case 'ch5_boot_loader':
         this._drawCh5BootLoader(ctx);
@@ -628,6 +565,63 @@ export class StoryDiagramPlayer {
     ctx.restore();
   }
 
+  _colHeader(ctx, x, y, w, text, color = '#ffd166', bg = 'rgba(255, 209, 102, 0.11)') {
+    ctx.save();
+    ctx.fillStyle = bg;
+    this._roundRect(ctx, x, y, w, 14, 7);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
+    ctx.font = 'bold 8.2px ui-monospace, Menlo, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + w / 2, y + 7.4, w - 8);
+    ctx.restore();
+  }
+
+  _outPill(ctx, x, y, w, h, text, active, activeColor = '#52e3b6') {
+    ctx.save();
+    ctx.fillStyle = active ? 'rgba(18, 58, 49, 0.96)' : '#12202d';
+    this._roundRect(ctx, x, y, w, h, 6);
+    ctx.fill();
+    ctx.strokeStyle = active ? activeColor : '#4b6c85';
+    ctx.lineWidth = active ? 1.8 : 1.3;
+    if (active) {
+      ctx.shadowColor = activeColor;
+      ctx.shadowBlur = 7;
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Distinctive left output terminal bar so OUT pills stand out from IN pills immediately
+    ctx.fillStyle = active ? activeColor : '#4b6c85';
+    this._roundRect(ctx, x + 2.5, y + 4, 3.2, Math.max(6, h - 8), 1.6);
+    ctx.fill();
+
+    ctx.fillStyle = active ? '#f0fff9' : '#c6daec';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const lines = String(text ?? '').split('\n');
+    const textCx = x + 4 + (w - 4) / 2;
+    if (lines.length > 1) {
+      const lineGap = Math.min(12.5, (h - 6) / lines.length);
+      const startY = y + h / 2 - ((lines.length - 1) * lineGap) / 2;
+      lines.forEach((line, idx) => {
+        ctx.font = idx === 0 ? 'bold 9.5px ui-monospace, Menlo, monospace' : 'bold 8px -apple-system, sans-serif';
+        ctx.fillStyle = idx === 0 ? (active ? '#ffffff' : '#d5e6f5') : (active ? '#a7f7dc' : '#8da9c4');
+        ctx.fillText(line, textCx, startY + idx * lineGap + 0.5, w - 12);
+      });
+    } else {
+      ctx.font = 'bold 9.8px ui-monospace, Menlo, monospace';
+      ctx.fillText(text, textCx, y + h / 2 + 0.5, w - 10);
+    }
+    ctx.restore();
+  }
+
   _pill(ctx, x, y, w, h, text, active, activeColor = '#52e3b6') {
     ctx.save();
     ctx.fillStyle = active ? 'rgba(24, 62, 52, 0.95)' : '#15202b';
@@ -654,7 +648,7 @@ export class StoryDiagramPlayer {
     ctx.restore();
   }
 
-  _packet(ctx, pts, progress, label, color = '#ffd166', bg = '#152436', keepAtEnd = false) {
+  _packet(ctx, pts, progress, label, color = '#ffd166', bg = '#152436', keepAtEnd = false, compact = false) {
     const p = Math.max(0, Math.min(1, progress));
     if (pts.length < 2) return;
     if (!keepAtEnd && p >= 0.99) return;
@@ -690,16 +684,20 @@ export class StoryDiagramPlayer {
 
     ctx.save();
     ctx.globalAlpha *= alpha;
-    ctx.font = 'bold 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
-    const tw = Math.max(20, ctx.measureText(String(label)).width + 12);
-    const th = 19;
+    ctx.font = compact
+      ? 'bold 8.5px ui-monospace, SFMono-Regular, Menlo, monospace'
+      : 'bold 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const tw = compact
+      ? Math.max(15, ctx.measureText(String(label)).width + 8)
+      : Math.max(20, ctx.measureText(String(label)).width + 12);
+    const th = compact ? 14 : 19;
     ctx.shadowColor = color;
-    ctx.shadowBlur = 11;
+    ctx.shadowBlur = compact ? 7 : 11;
     ctx.fillStyle = bg;
-    this._roundRect(ctx, px - tw / 2, py - th / 2, tw, th, 9.5);
+    this._roundRect(ctx, px - tw / 2, py - th / 2, tw, th, th / 2);
     ctx.fill();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = compact ? 1.4 : 1.8;
     ctx.stroke();
     ctx.shadowBlur = 0;
     ctx.fillStyle = '#ffffff';
@@ -831,93 +829,285 @@ export class StoryDiagramPlayer {
   // =========================================================================
 
   // =========================================================================
-  // SPOILER-FREE BLACK-BOX GOAL ANIMATION (HI-RES 360×168 Motion Packet Flow)
-  // Covers all 26+ Stage Goal & Ch.3–4 Module Encyclopedia diagrams!
+  // UNIFIED BEHAVIORAL MODULE DIAGRAM RENDERER (HI-RES 360×168)
+  // Clearly abstracts IN (left) -> Module Role / Rule / State / CLK (center) -> OUT (right)
+  // Covers all Ch.1–4 Module Encyclopedia, Clear Cards & Stage Goal diagrams!
   // =========================================================================
   _drawBlackBoxGoal(ctx, spec) {
     const step = spec.steps[this.stepIdx % spec.steps.length];
-    const phaseT = this._phaseT(0.68);
-    const inT = this._easeMove(phaseT, 0.04, 0.36);
-    const outT = this._easeMove(phaseT, 0.54, 0.36);
-    const boxFlash = this._pulseFlash(phaseT, 0.40, 0.24);
-    const outFlash = this._pulseFlash(phaseT, 0.86, 0.22);
-    const boxX = 135;
-    const boxY = 38;
-    const boxW = 90;
-    const boxH = 92;
+    const phaseT = this._phaseT(0.72);
+    const isHold = step.clk === 'hold' || step.clk === 'high_hold';
+    const isRise = step.clk === 'rise';
+    const inT = this._easeMove(phaseT, 0.04, 0.34);
+    const outT = this._easeMove(phaseT, 0.50, 0.34);
+    const boxFlash = isHold ? 0 : this._pulseFlash(phaseT, 0.38, 0.28);
+    const outFlash = isHold ? 0 : this._pulseFlash(phaseT, 0.82, 0.24);
+    const accent = spec.accent || '#52e3b6';
 
-    // Input pills + wires + gliding signal packets into center box
+    const inX = 5;
+    const inW = 86;
+    const boxX = 122;
+    const boxY = 23;
+    const boxW = 116;
+    const boxH = 118;
+    const outX = 269;
+    const outW = 86;
+    const areaTop = 22;
+    const areaH = 122;
+
+    // 1. Unmistakable top column headers: IN | CLK/Role | OUT
+    this._colHeader(ctx, inX, 4, inW, 'IN 入力', '#ffd166', 'rgba(255, 209, 102, 0.10)');
+    if (isRise) {
+      const pulse = 0.72 + 0.28 * Math.sin(this.time * 7);
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      this._colHeader(ctx, boxX, 4, boxW, '⚡ CLK 0→1 で更新', '#e3c4ff', 'rgba(200, 155, 255, 0.22)');
+      ctx.restore();
+    } else if (step.clk === 'hold') {
+      this._colHeader(ctx, boxX, 4, boxW, '⏸ CLK=0 待機 (不変)', '#9bb4cc', 'rgba(130, 165, 195, 0.12)');
+    } else if (step.clk === 'high_hold') {
+      this._colHeader(ctx, boxX, 4, boxW, '⏸ CLK=1 維持 (不変)', '#9bb4cc', 'rgba(130, 165, 195, 0.12)');
+    } else if (spec.isSequential) {
+      this._colHeader(ctx, boxX, 4, boxW, '⏱ 同期モジュール', '#d7b8ff', 'rgba(200, 155, 255, 0.14)');
+    } else {
+      this._colHeader(ctx, boxX, 4, boxW, 'モジュール機能', '#9cc4e8', 'rgba(126, 232, 255, 0.10)');
+    }
+    this._colHeader(ctx, outX, 4, outW, 'OUT 出力 ▸', '#6bf0c6', 'rgba(82, 227, 182, 0.14)');
+
+    // 2. Left Column — Input Pills + Directed Wires + Packets
     const inCount = step.ins.length;
-    step.ins.forEach(([label, active], idx) => {
-      const h = inCount === 3 ? 32 : 36;
-      const gap = inCount === 1 ? 0 : inCount === 2 ? 22 : 12;
-      const totalH = inCount * h + (inCount - 1) * gap;
-      const y = (HIRES_H - totalH) / 2 + idx * (h + gap);
-      const cy = y + h / 2;
-      const targetY = boxY + 24 + ((idx + 0.5) / inCount) * (boxH - 48);
-      this._pill(ctx, 8, y, 88, h, label, Boolean(active), '#ffd166');
-      const pts = [[96, cy], [116, cy], [116, targetY], [boxX, targetY]];
-      this._wire(ctx, pts, Boolean(active), '#ffd166');
-      if (phaseT >= 0.04 && phaseT <= 0.42) {
-        const tok = active ? '1' : '0';
+    const inH = inCount === 1 ? 38 : inCount === 2 ? 36 : inCount === 3 ? 30 : 24;
+    const inGap = inCount === 1 ? 0 : inCount === 2 ? 16 : inCount === 3 ? 10 : 6;
+    const inTotalH = inCount * inH + (inCount - 1) * inGap;
+    const inStartY = areaTop + (areaH - inTotalH) / 2;
+
+    step.ins.forEach((entry, idx) => {
+      const [label, active, role, customTok] = entry;
+      const isActive = Boolean(active);
+      const col = role === 'clk' ? '#c89bff' : role === 'ctrl' ? '#6ec3ff' : '#ffd166';
+      const y = inStartY + idx * (inH + inGap);
+      const cy = y + inH / 2;
+      const targetY = boxY + 26 + ((idx + 0.5) / inCount) * (boxH - 46);
+      this._pill(ctx, inX, y, inW, inH, label, isActive, col);
+
+      const wireOn = isActive && !(isHold && role !== 'clk');
+      const midInX = Math.round((inX + inW + boxX) / 2);
+      const pts = [[inX + inW, cy], [midInX, cy], [midInX, targetY], [boxX - 2, targetY]];
+      this._wire(ctx, pts, wireOn, col);
+
+      // Tiny entry arrowhead into center module
+      ctx.save();
+      ctx.fillStyle = wireOn ? col : '#4a6278';
+      ctx.beginPath();
+      ctx.moveTo(boxX, targetY);
+      ctx.lineTo(boxX - 5, targetY - 3);
+      ctx.lineTo(boxX - 5, targetY + 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      if (isHold) {
+        if (isActive && role !== 'clk' && phaseT >= 0.08 && phaseT <= 0.62) {
+          const bt = phaseT < 0.35
+            ? this._easeMove(phaseT, 0.08, 0.25)
+            : 1 - this._easeMove(phaseT, 0.35, 0.25);
+          this._packet(ctx, [[inX + inW + 10, cy], [boxX - 10, targetY]], bt * 0.85, '×', '#9bb4cc', '#162330', false, true);
+        }
+      } else if (phaseT >= 0.04 && phaseT <= 0.42) {
+        const tok = customTok != null ? String(customTok) : role === 'clk' ? (isActive ? '↑' : '0') : isActive ? '1' : '0';
+        const bg = role === 'clk' ? '#2c1c42' : role === 'ctrl' ? '#10283a' : isActive ? '#332812' : '#14202c';
         this._packet(
           ctx,
-          [[96, cy], [116, cy], [116, targetY], [boxX - 10, targetY]],
+          [[inX + inW + 8, cy], [midInX, cy], [midInX, targetY], [boxX - 9, targetY]],
           inT,
           tok,
-          active ? '#ffd166' : '#7b93ab',
-          active ? '#332812' : '#14202c'
+          isActive ? col : '#7b93ab',
+          bg,
+          false,
+          true
         );
       }
     });
 
-    // Central Black-Box Module with arrival pulse
-    this._chip(ctx, boxX, boxY, boxW, boxH, spec.boxTitle, spec.boxSub, spec.accent, true);
-    if (phaseT >= 0.36 && phaseT <= 0.62) {
-      this._badge(ctx, boxX + 17, boxY - 22, 56, 17, '処理中…', spec.accent, '#0c1824');
-    } else if (phaseT > 0.62) {
-      this._badge(ctx, boxX + 17, boxY - 22, 56, 17, '出力完了', '#52e3b6', '#0c241d');
-    }
-    this._flashRect(ctx, boxX, boxY, boxW, boxH, 6, boxFlash, spec.accent);
-
-    // Output wires + gliding output packets + expected output pills
-    const outCount = step.outs.length;
-    step.outs.forEach(([label, active], idx) => {
-      const h = 38;
-      const gap = outCount === 1 ? 0 : 22;
-      const totalH = outCount * h + (outCount - 1) * gap;
-      const y = (HIRES_H - totalH) / 2 + idx * (h + gap);
-      const cy = y + h / 2;
-      const srcY = boxY + 24 + ((idx + 0.5) / outCount) * (boxH - 48);
-      const revealed = phaseT >= 0.72;
-      const pts = [[boxX + boxW, srcY], [244, srcY], [244, cy], [264, cy]];
-      this._wire(ctx, pts, Boolean(active) && phaseT >= 0.50, spec.accent);
-      this._pill(ctx, 264, y, 88, h, label, Boolean(active) && revealed, spec.accent);
-      if (phaseT >= 0.52 && phaseT <= 0.90) {
-        const tok = active ? '1' : '0';
-        this._packet(
-          ctx,
-          [[boxX + boxW + 10, srcY], [244, srcY], [244, cy], [256, cy]],
-          outT,
-          tok,
-          active ? spec.accent : '#7b93ab',
-          active ? '#112c27' : '#14202c'
-        );
-      }
-      if (revealed && active) {
-        this._flashRect(ctx, 264, y, 88, h, 5, outFlash, spec.accent);
-      }
-    });
-
-    // Subtle footer hint label for stage context
+    // 3. Center Column — Abstract Module IC Package (Title + Sub + Live Rule + Optional Internal State)
     ctx.save();
-    ctx.fillStyle = '#7591ab';
-    ctx.font = 'bold 9px -apple-system, sans-serif';
+    ctx.fillStyle = '#0f1b27';
+    this._roundRect(ctx, boxX, boxY, boxW, boxH, 8);
+    ctx.fill();
+
+    // Subtle IC header strip
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+    this._roundRect(ctx, boxX + 1, boxY + 1, boxW - 2, 39, 7);
+    ctx.fill();
+
+    // Outer border with subtle glow
+    ctx.strokeStyle = isHold ? '#5e768f' : accent;
+    ctx.lineWidth = isHold ? 1.5 : 1.9;
+    if (!isHold) {
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 9;
+    }
+    this._roundRect(ctx, boxX, boxY, boxW, boxH, 8);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Header divider line
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(boxX + 6, boxY + 41);
+    ctx.lineTo(boxX + boxW - 6, boxY + 41);
+    ctx.stroke();
+
+    // Module Name & Abstract Role Subtitle
     ctx.textAlign = 'center';
-    ctx.fillText('入力信号 → モジュール処理 → 期待出力', HIRES_W / 2, 152);
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 11.2px ui-monospace, Menlo, -apple-system, sans-serif';
+    ctx.fillText(spec.boxTitle, boxX + boxW / 2, boxY + 16, boxW - 12);
+
+    ctx.fillStyle = isHold ? '#96afc7' : accent;
+    ctx.font = 'bold 8.5px -apple-system, sans-serif';
+    ctx.fillText(spec.boxSub || '', boxX + boxW / 2, boxY + 31, boxW - 12);
+
+    const ruleText = step.rule || spec.rule || '';
+    const stateText = step.state || '';
+    const stateRevealed = isHold || phaseT >= 0.44;
+
+    if (stateText) {
+      // Stateful / Sequential layout: Rule pill (top) + Internal State card (bottom)
+      if (ruleText) {
+        const ruleCol = isHold ? '#9bb4cc' : isRise ? '#ffd166' : accent;
+        const ruleBg = isHold ? 'rgba(130, 160, 190, 0.12)' : 'rgba(255, 209, 102, 0.11)';
+        this._badge(ctx, boxX + 7, boxY + 47, boxW - 14, 24, ruleText, ruleCol, ruleBg);
+      }
+      const stY = boxY + 76;
+      const stH = 35;
+      ctx.fillStyle = stateRevealed && !isHold ? 'rgba(24, 48, 62, 0.92)' : '#12202d';
+      this._roundRect(ctx, boxX + 7, stY, boxW - 14, stH, 6);
+      ctx.fill();
+      ctx.strokeStyle = isHold ? '#4d657d' : stateRevealed ? accent : 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = stateRevealed && !isHold ? 1.5 : 1;
+      ctx.stroke();
+
+      ctx.fillStyle = '#8aa8c4';
+      ctx.font = 'bold 7.6px -apple-system, sans-serif';
+      ctx.fillText('内部状態', boxX + boxW / 2, stY + 10.5, boxW - 18);
+
+      ctx.fillStyle = isHold ? '#bfd4e8' : stateRevealed ? '#ffffff' : '#b7cde0';
+      ctx.font = 'bold 10.2px ui-monospace, Menlo, -apple-system, sans-serif';
+      ctx.fillText(stateText, boxX + boxW / 2, stY + 24.5, boxW - 18);
+    } else if (ruleText) {
+      // Combinational layout: Large, readable Rule / Formula card
+      const rY = boxY + 50;
+      const rH = 58;
+      ctx.fillStyle = 'rgba(20, 38, 52, 0.9)';
+      this._roundRect(ctx, boxX + 7, rY, boxW - 14, rH, 6);
+      ctx.fill();
+      ctx.strokeStyle = phaseT >= 0.40 ? accent : 'rgba(255, 255, 255, 0.15)';
+      ctx.lineWidth = phaseT >= 0.40 ? 1.4 : 1;
+      ctx.stroke();
+
+      ctx.fillStyle = '#8aa8c4';
+      ctx.font = 'bold 7.8px -apple-system, sans-serif';
+      ctx.fillText('この入力での動作', boxX + boxW / 2, rY + 12, boxW - 18);
+
+      const rLines = String(ruleText).split('\n');
+      ctx.fillStyle = '#ffffff';
+      if (rLines.length === 1) {
+        ctx.font = 'bold 10.2px ui-monospace, Menlo, -apple-system, sans-serif';
+        ctx.fillText(rLines[0], boxX + boxW / 2, rY + 37, boxW - 18);
+      } else {
+        ctx.font = 'bold 9.6px ui-monospace, Menlo, -apple-system, sans-serif';
+        ctx.fillText(rLines[0], boxX + boxW / 2, rY + 29, boxW - 18);
+        ctx.fillStyle = accent;
+        ctx.font = 'bold 9px -apple-system, sans-serif';
+        ctx.fillText(rLines[1], boxX + boxW / 2, rY + 45, boxW - 18);
+      }
+    } else {
+      // Clean fallback for simple goal specs without rule/state
+      const done = phaseT > 0.58;
+      this._badge(
+        ctx,
+        boxX + 16,
+        boxY + 66,
+        boxW - 32,
+        24,
+        done ? '✓ 出力確定' : '処理中…',
+        done ? '#52e3b6' : accent,
+        done ? '#0e2820' : '#0f2030'
+      );
+    }
     ctx.restore();
 
-    this._caption(ctx, step.msg, this.stepIdx, spec.steps.length, spec.accent);
+    this._flashRect(ctx, boxX, boxY, boxW, boxH, 8, boxFlash, accent);
+
+    // 4. Right Column — Output Wires + Directed Arrows + Unmistakable Output Pills
+    const outCount = step.outs.length;
+    const outH = outCount === 1 ? 44 : outCount === 2 ? 38 : outCount === 3 ? 30 : 24;
+    const outGap = outCount === 1 ? 0 : outCount === 2 ? 16 : outCount === 3 ? 10 : 6;
+    const outTotalH = outCount * outH + (outCount - 1) * outGap;
+    const outStartY = areaTop + (areaH - outTotalH) / 2;
+
+    step.outs.forEach((entry, idx) => {
+      const [label, active, outRole, customTok] = entry;
+      const isActive = Boolean(active);
+      const outCol = outRole === 'warn' ? '#ff8a7a' : outRole === 'gold' ? '#ffd166' : accent;
+      const y = outStartY + idx * (outH + outGap);
+      const cy = y + outH / 2;
+      const srcY = boxY + 26 + ((idx + 0.5) / outCount) * (boxH - 46);
+      const revealed = isHold ? true : phaseT >= 0.66;
+      const wireLit = isHold ? isActive : isActive && phaseT >= 0.46;
+
+      const midOutX = Math.round((boxX + boxW + outX) / 2);
+      const pts = [[boxX + boxW, srcY], [midOutX, srcY], [midOutX, cy], [outX - 2, cy]];
+      this._wire(ctx, pts, wireLit, outCol);
+
+      // Entry arrowhead into OUT pill
+      ctx.save();
+      ctx.fillStyle = wireLit ? outCol : '#4b6c85';
+      ctx.beginPath();
+      ctx.moveTo(outX, cy);
+      ctx.lineTo(outX - 5, cy - 3);
+      ctx.lineTo(outX - 5, cy + 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      this._outPill(ctx, outX, y, outW, outH, label, isActive && revealed, outCol);
+
+      if (!isHold && phaseT >= 0.48 && phaseT <= 0.88) {
+        const tok = customTok != null ? String(customTok) : isActive ? '1' : '0';
+        this._packet(
+          ctx,
+          [[boxX + boxW + 9, srcY], [midOutX, srcY], [midOutX, cy], [outX - 9, cy]],
+          outT,
+          tok,
+          isActive ? outCol : '#849db5',
+          isActive ? '#102b26' : '#14202c',
+          false,
+          true
+        );
+      }
+      if (revealed && isActive && !isHold) {
+        this._flashRect(ctx, outX, y, outW, outH, 6, outFlash, outCol);
+      }
+    });
+
+    // 5. Bottom One-Line Functional Takeaway
+    const summaryText = step.summary || spec.summary || '左の入力(IN)に応じて、右の出力(OUT)が決まる';
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 19, 28, 0.72)';
+    this._roundRect(ctx, 10, 146, HIRES_W - 20, 18, 5);
+    ctx.fill();
+    ctx.fillStyle = '#9fc0dc';
+    ctx.font = 'bold 8.6px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(summaryText, HIRES_W / 2, 155.3, HIRES_W - 28);
+    ctx.restore();
+
+    this._caption(ctx, step.msg, this.stepIdx, spec.steps.length, accent);
   }
 
   // 00-A: MOSFET Transistor Electron Bridge (HI-RES 360×168)
@@ -1120,522 +1310,54 @@ export class StoryDiagramPlayer {
     );
   }
 
-  // 01: NOT via Branched NAND (HI-RES 360×168)
-  _drawNotBranch(ctx) {
-    const inp = this.stepIdx % 2;
-    const out = inp ? 0 : 1;
-    const phaseT = this._phaseT(0.68);
-    const inT = this._easeMove(phaseT, 0.06, 0.36);
-    const outT = this._easeMove(phaseT, 0.52, 0.36);
-
-    this._pill(ctx, 14, 66, 62, 36, `IN = ${inp}`, inp === 1, '#ffd166');
-    const pTop = [[76, 84], [116, 84], [116, 58], [150, 58]];
-    const pBot = [[76, 84], [116, 84], [116, 110], [150, 110]];
-    this._wire(ctx, pTop, inp === 1, '#ffd166');
-    this._wire(ctx, pBot, inp === 1, '#ffd166');
-    ctx.save();
-    ctx.fillStyle = inp ? '#ffd166' : '#5a7086';
-    ctx.beginPath();
-    ctx.arc(116, 84, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    this._chip(ctx, 150, 44, 86, 80, 'NAND', `${inp} & ${inp} → ${out}`, '#ffb84d', out === 1);
-    this._flashRect(ctx, 150, 44, 86, 80, 6, this._pulseFlash(phaseT, 0.42, 0.25), '#ffb84d');
-    const pOut = [[236, 84], [282, 84]];
-    this._wire(ctx, pOut, out === 1 && phaseT >= 0.48, '#52e3b6');
-    this._pill(ctx, 282, 66, 66, 36, `OUT = ${out}`, out === 1 && phaseT >= 0.65, '#52e3b6');
-
-    if (phaseT <= 0.46) {
-      this._packet(ctx, pTop, inT, String(inp), inp ? '#ffd166' : '#7b93ab', '#182430');
-      this._packet(ctx, pBot, inT, String(inp), inp ? '#ffd166' : '#7b93ab', '#182430');
-    } else {
-      this._packet(ctx, pOut, outT, String(out), out ? '#52e3b6' : '#ff8a7a', out ? '#103429' : '#3a1a22');
-    }
-    this._badge(ctx, 84, 128, 192, 20, '同じ信号を2本に分岐して反転させる!', '#9cc4e8', '#0f1c2b');
-
-    this._caption(
-      ctx,
-      inp ? 'IN=1 ▶ 両方「1」が入る → NANDは 0 に反転！' : 'IN=0 ▶ 両方「0」が入る → NANDは 1 に反転！',
-      this.stepIdx,
-      2,
-      out ? '#52e3b6' : '#ffd166'
-    );
-  }
-
-  // 02: AND = NAND -> NOT (HI-RES 360×168)
-  _drawAndInvert(ctx) {
-    const cases = [
-      [0, 0],
-      [0, 1],
-      [1, 0],
-      [1, 1],
-    ];
-    const [a, b] = cases[this.stepIdx % 4];
-    const nandOut = a && b ? 0 : 1;
-    const out = nandOut ? 0 : 1;
-    const phaseT = this._phaseT(0.68);
-
-    this._pill(ctx, 10, 38, 52, 32, `A = ${a}`, a === 1, '#ffd166');
-    this._pill(ctx, 10, 98, 52, 32, `B = ${b}`, b === 1, '#ffd166');
-    const pa = [[62, 54], [94, 54]];
-    const pb = [[62, 114], [94, 114]];
-    const pm = [[164, 84], [202, 84]];
-    const po = [[264, 84], [294, 84]];
-    this._wire(ctx, pa, a === 1, '#ffd166');
-    this._wire(ctx, pb, b === 1, '#ffd166');
-    this._chip(ctx, 94, 38, 70, 92, 'NAND', `出力: ${nandOut}`, '#ffb84d', nandOut === 1);
-    this._wire(ctx, pm, nandOut === 1 && phaseT >= 0.3, '#ffb84d');
-    this._chip(ctx, 202, 52, 62, 64, 'NOT', `反転: ${out}`, '#52e3b6', out === 1 && phaseT >= 0.56);
-    this._wire(ctx, po, out === 1 && phaseT >= 0.62, '#52e3b6');
-    this._pill(ctx, 294, 66, 56, 36, `OUT=${out}`, out === 1 && phaseT >= 0.72, '#52e3b6');
-
-    if (phaseT < 0.34) {
-      const t = this._easeMove(phaseT, 0.04, 0.28);
-      this._packet(ctx, pa, t, String(a), a ? '#ffd166' : '#7b93ab', '#182430');
-      this._packet(ctx, pb, t, String(b), b ? '#ffd166' : '#7b93ab', '#182430');
-    } else if (phaseT < 0.66) {
-      this._packet(ctx, pm, this._easeMove(phaseT, 0.34, 0.28), String(nandOut), nandOut ? '#ffb84d' : '#ff8a7a', '#2b2012');
-    } else {
-      this._packet(ctx, po, this._easeMove(phaseT, 0.66, 0.26), String(out), out ? '#52e3b6' : '#7b93ab', '#103429');
-    }
-    this._badge(ctx, 112, 138, 136, 18, 'NANDをもう一度ひっくり返す!', '#8fffdc', '#0e241f');
-
-    this._caption(
-      ctx,
-      out
-        ? 'A=1, B=1 ▶ NAND(0)をNOTで反転 → OUT=1（開錠！）'
-        : `A=${a}, B=${b} ▶ NAND(1)をNOTで反転 → OUT=0（施錠）`,
-      this.stepIdx,
-      4,
-      out ? '#52e3b6' : '#ffd166'
-    );
-  }
-
-  // 03: OR via De Morgan (NOT + NOT -> NAND) (HI-RES 360×168)
-  _drawOrDemorgan(ctx) {
-    const cases = [
-      [0, 0],
-      [0, 1],
-      [1, 0],
-      [1, 1],
-    ];
-    const [a, b] = cases[this.stepIdx % 4];
-    const na = a ? 0 : 1;
-    const nb = b ? 0 : 1;
-    const out = a || b ? 1 : 0;
-    const phaseT = this._phaseT(0.68);
-
-    this._pill(ctx, 8, 32, 48, 30, `A=${a}`, a === 1, '#ffd166');
-    this._pill(ctx, 8, 106, 48, 30, `B=${b}`, b === 1, '#ffd166');
-    const pa = [[56, 47], [84, 47]];
-    const pb = [[56, 121], [84, 121]];
-    this._wire(ctx, pa, a === 1, '#ffd166');
-    this._wire(ctx, pb, b === 1, '#ffd166');
-
-    this._chip(ctx, 84, 28, 56, 38, 'NOT', `→ ${na}`, '#52e3b6', na === 1);
-    this._chip(ctx, 84, 102, 56, 38, 'NOT', `→ ${nb}`, '#52e3b6', nb === 1);
-
-    const pma = [[140, 47], [166, 47], [166, 68], [186, 68]];
-    const pmb = [[140, 121], [166, 121], [166, 100], [186, 100]];
-    this._wire(ctx, pma, na === 1 && phaseT >= 0.3, '#7cd4f5');
-    this._wire(ctx, pmb, nb === 1 && phaseT >= 0.3, '#7cd4f5');
-
-    this._chip(ctx, 186, 48, 72, 72, 'NAND', `${na}&${nb}→${out}`, '#ffb84d', out === 1 && phaseT >= 0.58);
-    const po = [[258, 84], [292, 84]];
-    this._wire(ctx, po, out === 1 && phaseT >= 0.62, '#52e3b6');
-    this._pill(ctx, 292, 66, 58, 36, `OUT=${out}`, out === 1 && phaseT >= 0.72, '#52e3b6');
-
-    if (phaseT < 0.32) {
-      const t = this._easeMove(phaseT, 0.04, 0.26);
-      this._packet(ctx, pa, t, String(a), a ? '#ffd166' : '#7b93ab', '#182430');
-      this._packet(ctx, pb, t, String(b), b ? '#ffd166' : '#7b93ab', '#182430');
-    } else if (phaseT < 0.64) {
-      const t = this._easeMove(phaseT, 0.32, 0.30);
-      this._packet(ctx, pma, t, String(na), na ? '#7cd4f5' : '#657e96', '#102636');
-      this._packet(ctx, pmb, t, String(nb), nb ? '#7cd4f5' : '#657e96', '#102636');
-    } else {
-      this._packet(ctx, po, this._easeMove(phaseT, 0.64, 0.28), String(out), out ? '#52e3b6' : '#ff8a7a', out ? '#103429' : '#3a1a22');
-    }
-
-    this._caption(
-      ctx,
-      out === 0
-        ? 'A=0, B=0 ▶ 反転後は両方1 → NANDで唯一 OUT=0！'
-        : `A=${a}, B=${b} ▶ 反転後は(${na},${nb}) → NANDで OUT=1！`,
-      this.stepIdx,
-      4,
-      out ? '#52e3b6' : '#ff8a7a'
-    );
-  }
-
-  // 04: XOR = OR & NAND -> AND (HI-RES 360×168)
-  _drawXorDiff(ctx) {
-    const cases = [
-      [0, 0],
-      [0, 1],
-      [1, 0],
-      [1, 1],
-    ];
-    const [a, b] = cases[this.stepIdx % 4];
-    const orV = a || b ? 1 : 0;
-    const nandV = a && b ? 0 : 1;
-    const out = a ^ b;
-    const phaseT = this._phaseT(0.68);
-
-    this._pill(ctx, 8, 32, 46, 30, `A=${a}`, a === 1, '#ffd166');
-    this._pill(ctx, 8, 106, 46, 30, `B=${b}`, b === 1, '#ffd166');
-
-    const pao = [[54, 47], [92, 38]];
-    const pbo = [[54, 121], [92, 54]];
-    const pan = [[54, 47], [92, 110]];
-    const pbn = [[54, 121], [92, 126]];
-    this._wire(ctx, pao, a === 1, '#ffd166');
-    this._wire(ctx, pan, a === 1, '#ffd166');
-    this._wire(ctx, pbo, b === 1, '#ffd166');
-    this._wire(ctx, pbn, b === 1, '#ffd166');
-
-    this._chip(ctx, 92, 24, 74, 46, 'OR', `片方1?→${orV}`, '#52e3b6', orV === 1);
-    this._chip(ctx, 92, 98, 74, 46, 'NAND', `両方禁止→${nandV}`, '#ffb84d', nandV === 1);
-
-    const pmo = [[166, 47], [186, 47], [186, 68], [202, 68]];
-    const pmn = [[166, 121], [186, 121], [186, 100], [202, 100]];
-    this._wire(ctx, pmo, orV === 1 && phaseT >= 0.3, '#52e3b6');
-    this._wire(ctx, pmn, nandV === 1 && phaseT >= 0.3, '#ffb84d');
-
-    this._chip(ctx, 202, 48, 60, 72, 'AND', `→ ${out}`, '#52e3b6', out === 1 && phaseT >= 0.58);
-    const po = [[262, 84], [292, 84]];
-    this._wire(ctx, po, out === 1 && phaseT >= 0.62, '#52e3b6');
-    this._pill(ctx, 292, 66, 58, 36, `OUT=${out}`, out === 1 && phaseT >= 0.72, '#52e3b6');
-
-    if (phaseT < 0.34) {
-      const t = this._easeMove(phaseT, 0.04, 0.28);
-      this._packet(ctx, pao, t, String(a), a ? '#ffd166' : '#7b93ab', '#182430');
-      this._packet(ctx, pbn, t, String(b), b ? '#ffd166' : '#7b93ab', '#182430');
-    } else if (phaseT < 0.66) {
-      const t = this._easeMove(phaseT, 0.34, 0.28);
-      this._packet(ctx, pmo, t, String(orV), orV ? '#52e3b6' : '#657e96', '#103429');
-      this._packet(ctx, pmn, t, String(nandV), nandV ? '#ffb84d' : '#ff8a7a', '#2b2012');
-    } else {
-      this._packet(ctx, po, this._easeMove(phaseT, 0.66, 0.26), String(out), out ? '#52e3b6' : '#7b93ab', '#103429');
-    }
-
-    this._caption(
-      ctx,
-      out
-        ? `A=${a}, B=${b}（ちがう）▶ OR=1 かつ NAND=1 → 点灯(1)！`
-        : a && b
-          ? 'A=1, B=1（同じ）▶ NANDが0で除外 → 消灯(0)！'
-          : 'A=0, B=0（同じ）▶ ORが0 → 消灯(0)',
-      this.stepIdx,
-      4,
-      out ? '#52e3b6' : '#ffd166'
-    );
-  }
-
-  // 05: Half Adder (Binary 1+1 = 10) (HI-RES 360×168)
-  _drawHalfAdder(ctx) {
-    const cases = [
-      [0, 0],
-      [0, 1],
-      [1, 0],
-      [1, 1],
-    ];
-    const [a, b] = cases[this.stepIdx % 4];
-    const sum = a ^ b;
-    const carry = a & b;
-    const phaseT = this._phaseT(0.68);
-
-    this._pill(ctx, 10, 34, 52, 32, `A = ${a}`, a === 1, '#ffd166');
-    this._pill(ctx, 10, 102, 52, 32, `B = ${b}`, b === 1, '#ffd166');
-
-    this._wire(ctx, [[62, 50], [108, 42]], a === 1, '#ffd166');
-    this._wire(ctx, [[62, 50], [108, 108]], a === 1, '#ffd166');
-    this._wire(ctx, [[62, 118], [108, 58]], b === 1, '#ffd166');
-    this._wire(ctx, [[62, 118], [108, 124]], b === 1, '#ffd166');
-
-    this._chip(ctx, 108, 28, 76, 46, 'XOR', '1の位 (SUM)', '#5ce0a8', sum === 1 && phaseT >= 0.36);
-    this._chip(ctx, 108, 94, 76, 46, 'AND', '2の位 (繰上)', '#ffd166', carry === 1 && phaseT >= 0.36);
-
-    const ps = [[184, 51], [224, 51]];
-    const pc = [[184, 117], [224, 117]];
-    this._wire(ctx, ps, sum === 1 && phaseT >= 0.44, '#5ce0a8');
-    this._wire(ctx, pc, carry === 1 && phaseT >= 0.44, '#ffd166');
-
-    this._pill(ctx, 224, 32, 124, 38, `SUM (1の位): ${sum}`, sum === 1 && phaseT >= 0.68, '#5ce0a8');
-    this._pill(ctx, 224, 98, 124, 38, `CARRY (2の位): ${carry}`, carry === 1 && phaseT >= 0.68, '#ffd166');
-
-    if (phaseT < 0.42) {
-      const t = this._easeMove(phaseT, 0.04, 0.34);
-      this._packet(ctx, [[62, 50], [108, 42]], t, String(a), a ? '#ffd166' : '#7b93ab', '#182430');
-      this._packet(ctx, [[62, 118], [108, 124]], t, String(b), b ? '#ffd166' : '#7b93ab', '#182430');
-    } else {
-      const t = this._easeMove(phaseT, 0.42, 0.34);
-      this._packet(ctx, ps, t, String(sum), sum ? '#5ce0a8' : '#7b93ab', '#103429');
-      this._packet(ctx, pc, t, String(carry), carry ? '#ffd166' : '#7b93ab', '#332814');
-    }
-
-    this._badge(ctx, 118, 145, 124, 18, `2進: ${a} + ${b} = ${carry}${sum} (=${a + b})`, carry ? '#ffd166' : '#5ce0a8', '#0f1c2b');
-
-    this._caption(
-      ctx,
-      `2進数：${a} + ${b} = ${carry}${sum}（10進数で「${a + b}」）`,
-      this.stepIdx,
-      4,
-      carry ? '#ffd166' : '#5ce0a8'
-    );
-  }
-
-  // 06: Full Adder (2 Half Adders + OR) (HI-RES 360×168)
-  _drawFullAdder(ctx) {
-    const cases = [
-      [0, 1, 0],
-      [1, 1, 0],
-      [0, 1, 1],
-      [1, 1, 1],
-    ];
-    const [a, b, cin] = cases[this.stepIdx % 4];
-    const s1 = a ^ b;
-    const c1 = a & b;
-    const sum = s1 ^ cin;
-    const c2 = s1 & cin;
-    const cout = c1 | c2;
-    const phaseT = this._phaseT(0.68);
-
-    this._pill(ctx, 6, 16, 48, 28, `A=${a}`, a === 1, '#ffd166');
-    this._pill(ctx, 6, 52, 48, 28, `B=${b}`, b === 1, '#ffd166');
-    this._pill(ctx, 6, 108, 48, 28, `CIN=${cin}`, cin === 1, '#7cd4f5');
-
-    this._wire(ctx, [[54, 30], [74, 30]], a === 1, '#ffd166');
-    this._wire(ctx, [[54, 66], [74, 66]], b === 1, '#ffd166');
-    this._chip(ctx, 74, 18, 66, 62, 'H_ADD①', `s=${s1} c=${c1}`, '#5ce0a8', s1 || c1);
-
-    const ps1 = [[140, 38], [166, 38]];
-    this._wire(ctx, ps1, s1 === 1 && phaseT >= 0.25, '#5ce0a8');
-    const pcin = [[54, 122], [150, 122], [150, 62], [166, 62]];
-    this._wire(ctx, pcin, cin === 1, '#7cd4f5');
-    this._chip(ctx, 166, 20, 66, 62, 'H_ADD②', `S=${sum} c=${c2}`, '#5ce0a8', (sum || c2) && phaseT >= 0.45);
-
-    const psum = [[232, 42], [282, 42]];
-    this._wire(ctx, psum, sum === 1 && phaseT >= 0.56, '#5ce0a8');
-    this._pill(ctx, 282, 24, 70, 36, `SUM=${sum}`, sum === 1 && phaseT >= 0.72, '#5ce0a8');
-
-    const pc1 = [[107, 80], [107, 134], [206, 134]];
-    const pc2 = [[199, 82], [199, 114], [206, 114]];
-    this._wire(ctx, pc1, c1 === 1 && phaseT >= 0.34, '#ffd166');
-    this._wire(ctx, pc2, c2 === 1 && phaseT >= 0.54, '#ffd166');
-    this._chip(ctx, 206, 100, 56, 46, 'OR', `→ ${cout}`, '#ffd166', cout === 1 && phaseT >= 0.62);
-    const pcout = [[262, 123], [282, 123]];
-    this._wire(ctx, pcout, cout === 1 && phaseT >= 0.68, '#ffd166');
-    this._pill(ctx, 282, 105, 70, 36, `COUT=${cout}`, cout === 1 && phaseT >= 0.76, '#ffd166');
-
-    if (phaseT >= 0.22 && phaseT < 0.54) {
-      this._packet(ctx, ps1, this._easeMove(phaseT, 0.22, 0.28), `s=${s1}`, '#5ce0a8', '#103429');
-    } else if (phaseT >= 0.54 && phaseT < 0.88) {
-      const t = this._easeMove(phaseT, 0.54, 0.3);
-      this._packet(ctx, psum, t, String(sum), sum ? '#5ce0a8' : '#7b93ab', '#103429');
-      this._packet(ctx, pcout, t, String(cout), cout ? '#ffd166' : '#7b93ab', '#332814');
-    }
-
-    this._caption(
-      ctx,
-      `${a} + ${b} + くり上がり${cin} = ${a + b + cin}（2進数 ${cout}${sum}）`,
-      this.stepIdx,
-      4,
-      cout ? '#ffd166' : '#5ce0a8'
-    );
-  }
-
-  // 07: 4-Bit Ripple-Carry Adder (5 + 3 = 8 Carry Domino!) (HI-RES 360×168)
-  _drawRipple4Bit(ctx) {
-    const phase = this.stepIdx % 4;
-    const phaseT = this._phaseT(0.72);
-    const aBits = [1, 0, 1, 0]; // 5 (0101)
-    const bBits = [1, 1, 0, 0]; // 3 (0011)
-    const sums = [0, 0, 0, 1];  // 8 (1000)
-    const carries = [1, 1, 1, 0];
-    const weights = ['1の位', '2の位', '4の位', '8の位'];
-
-    for (let i = 0; i < 4; i++) {
-      const x = 14 + i * 86;
-      const reached = i <= phase;
-      const isActive = i === phase;
-      const settled = i < phase || phaseT >= 0.45;
-      ctx.save();
-      ctx.fillStyle = '#9db5cb';
-      ctx.font = 'bold 9.5px -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(weights[i], x + 36, 20);
-      ctx.restore();
-
-      this._badge(ctx, x + 8, 28, 56, 17, `A=${aBits[i]} B=${bBits[i]}`, '#ffd166', '#182230');
-      this._chip(
-        ctx,
-        x,
-        52,
-        72,
-        54,
-        `FA${i}`,
-        reached && settled ? `S=${sums[i]} c=${carries[i]}` : '待機',
-        isActive ? '#ffd166' : '#5ce0a8',
-        reached && (isActive || sums[i] === 1)
-      );
-      if (isActive) {
-        this._flashRect(ctx, x, 52, 72, 54, 6, this._pulseFlash(phaseT, 0.35, 0.35), '#ffd166');
-      }
-      this._pill(ctx, x + 10, 118, 52, 24, `S${i} = ${reached && settled ? sums[i] : '-'}`, reached && settled && sums[i] === 1, '#5ce0a8');
-      this._wire(ctx, [[x + 36, 106], [x + 36, 118]], reached && settled && sums[i] === 1, '#5ce0a8');
-
-      if (i < 3) {
-        const carryLit = i < phase && carries[i] === 1;
-        this._wire(ctx, [[x + 72, 79], [x + 86, 79]], carryLit, '#ffd166');
-        if (i === phase && carries[i] === 1 && phaseT >= 0.4) {
-          const ct = this._easeMove(phaseT, 0.4, 0.45);
-          this._packet(ctx, [[x + 62, 79], [x + 96, 79]], ct, '+1', '#ffd166', '#332814');
-        }
-      }
-    }
-
-    this._badge(ctx, 88, 147, 184, 17, '5 (0101) + 3 (0011) = 8 (1000)', phase === 3 ? '#5ce0a8' : '#ffd166', '#0f1c2b');
-    this._caption(
-      ctx,
-      phase === 3
-        ? '例：5(0101) + 3(0011) = 8(1000)！ くり上がりが波紋リレー！'
-        : `くり上がりバトンリレー中… ${['1の位', '2の位', '4の位'][phase]} → 次の位へ！`,
-      this.stepIdx,
-      4,
-      '#5ce0a8'
-    );
-  }
-
-  // 08: MUX Railroad Switch (HI-RES 360×168)
-  _drawMuxRail(ctx) {
-    const sel = this.stepIdx % 2;
-    const phaseT = this._phaseT(0.68);
-    const moveT = this._easeMove(phaseT, 0.1, 0.6);
-    const col = sel ? '#6ec3ff' : '#52e3b6';
-
-    this._pill(ctx, 12, 26, 94, 34, '主タンク D0', sel === 0, '#52e3b6');
-    this._pill(ctx, 12, 84, 94, 34, '予備井戸 D1', sel === 1, '#6ec3ff');
-
-    const p0 = [[106, 43], [148, 43], [176, 72]];
-    const p1 = [[106, 101], [148, 101], [176, 72]];
-    const po = [[212, 72], [254, 72]];
-    this._wire(ctx, p0, sel === 0, '#52e3b6');
-    this._wire(ctx, p1, sel === 1, '#6ec3ff');
-
-    this._chip(ctx, 148, 48, 66, 48, 'MUX', `SEL = ${sel}`, col, true);
-    this._wire(ctx, po, true, col);
-    this._pill(ctx, 254, 52, 94, 40, sel === 0 ? 'OUT = D0' : 'OUT = D1', true, col);
-
-    this._wire(ctx, [[181, 128], [181, 96]], sel === 1, '#ffd166');
-    this._pill(ctx, 126, 126, 110, 26, `切替 SEL = ${sel}`, sel === 1, '#ffd166');
-
-    const fullPath = sel === 0 ? [...p0, [254, 72]] : [...p1, [254, 72]];
-    this._packet(ctx, fullPath, moveT, sel === 0 ? 'D0' : 'D1', col, sel === 0 ? '#103429' : '#112a3d');
-    this._flashRect(ctx, 254, 52, 94, 40, 5, this._pulseFlash(phaseT, 0.68, 0.25), col);
-
-    this._caption(
-      ctx,
-      sel === 0
-        ? 'SEL=0 ▶ ポイントが上へ切替 → D0 だけが通る！'
-        : 'SEL=1 ▶ ポイントが下へ切替 → D1 だけが通る！',
-      this.stepIdx,
-      2,
-      col
-    );
-  }
-
-  // 10: 2->4 Decoder (HI-RES 360×168)
-  _drawDecoder(ctx) {
-    const num = this.stepIdx % 4;
-    const a0 = num & 1;
-    const a1 = (num >> 1) & 1;
-    const phaseT = this._phaseT(0.68);
-    const inT = this._easeMove(phaseT, 0.04, 0.3);
-    const outT = this._easeMove(phaseT, 0.42, 0.38);
-
-    this._pill(ctx, 10, 44, 60, 32, `A0 = ${a0}`, a0 === 1, '#ffd166');
-    this._pill(ctx, 10, 92, 60, 32, `A1 = ${a1}`, a1 === 1, '#ffd166');
-    const pa0 = [[70, 60], [108, 60]];
-    const pa1 = [[70, 108], [108, 108]];
-    this._wire(ctx, pa0, a0 === 1, '#ffd166');
-    this._wire(ctx, pa1, a1 === 1, '#ffd166');
-
-    this._chip(ctx, 108, 38, 86, 92, '番号解読', `${num}番 (A1${a1} A0${a0})`, '#6ec3ff', true);
-    this._flashRect(ctx, 108, 38, 86, 92, 6, this._pulseFlash(phaseT, 0.34, 0.26), '#6ec3ff');
-
-    let activePts = null;
-    for (let i = 0; i < 4; i++) {
-      const y = 16 + i * 36;
-      const active = i === num;
-      const pts = [[194, 52 + i * 21], [220, y + 14], [244, y + 14]];
-      this._wire(ctx, pts, active && phaseT >= 0.38, '#52e3b6');
-      this._pill(ctx, 244, y, 106, 28, `Y${i} (${i}号室) ${active ? 'ON' : '·'}`, active && phaseT >= 0.72, '#52e3b6');
-      if (active) activePts = pts;
-    }
-
-    if (phaseT < 0.36) {
-      this._packet(ctx, pa0, inT, String(a0), a0 ? '#ffd166' : '#7b93ab', '#182430');
-      this._packet(ctx, pa1, inT, String(a1), a1 ? '#ffd166' : '#7b93ab', '#182430');
-    } else if (activePts) {
-      this._packet(ctx, activePts, outT, `Y${num}!`, '#52e3b6', '#103429');
-    }
-
-    this._caption(
-      ctx,
-      `A0=${a0}, A1=${a1} (${num}番) ▶ 水耕栽培室 Y${num} だけピンポイントON！`,
-      this.stepIdx,
-      4,
-      '#6ec3ff'
-    );
-  }
-
   // 11: SR Latch Cross-Coupled Feedback Loop (HI-RES 360×168)
   _drawSrLatch(ctx) {
     const phases = [
-      { s: 1, r: 0, q: 1, qn: 0, msg: '① S=1（地震発生!）▶ 輪っかへ「1」を注入！' },
-      { s: 0, r: 0, q: 1, qn: 0, msg: '② S=0, R=0（離した!）▶ 信号が回り続け Q=1 を記憶！' },
-      { s: 0, r: 1, q: 0, qn: 1, msg: '③ R=1（解除ボタン）▶ 輪っかが反転し Q=0 へ！' },
-      { s: 0, r: 0, q: 0, qn: 1, msg: '④ S=0, R=0（離した!）▶ 解除状態 Q=0 を保持！' },
+      { s: 1, r: 0, q: 1, qn: 0, msg: '① S=1（記憶ON）▶ 内部ループへ 1 を書き込み、出力 Q=1 に変化！' },
+      { s: 0, r: 0, q: 1, qn: 0, msg: '② S=0, R=0（手を離す）▶ 信号が循環し続け、出力 Q=1 を保持！' },
+      { s: 0, r: 1, q: 0, qn: 1, msg: '③ R=1（リセット）▶ 内部ループが反転し、出力 Q=0 に戻る！' },
+      { s: 0, r: 0, q: 0, qn: 1, msg: '④ S=0, R=0（手を離す）▶ 解除状態のまま出力 Q=0 を保持！' },
     ];
     const p = phases[this.stepIdx % 4];
     const phaseT = this._phaseT(0.68);
     const loopT = (this.time * 0.45) % 1;
 
-    this._pill(ctx, 10, 26, 56, 32, `S = ${p.s}`, p.s === 1, '#ff8a7a');
-    this._pill(ctx, 10, 108, 56, 32, `R = ${p.r}`, p.r === 1, '#7cd4f5');
-    this._wire(ctx, [[66, 42], [122, 42]], p.s === 1, '#ff8a7a');
-    this._wire(ctx, [[66, 124], [122, 124]], p.r === 1, '#7cd4f5');
+    this._colHeader(ctx, 8, 4, 62, 'IN 入力', '#ffd166', 'rgba(255, 209, 102, 0.10)');
+    this._colHeader(ctx, 104, 4, 146, 'SR_LATCH (1bit記憶)', '#d5b3ff', 'rgba(200, 155, 255, 0.13)');
+    this._colHeader(ctx, 272, 4, 80, 'OUT 出力 ▸', '#6bf0c6', 'rgba(82, 227, 182, 0.14)');
+
+    this._pill(ctx, 8, 30, 62, 32, `S = ${p.s}`, p.s === 1, '#ff8a7a');
+    this._pill(ctx, 8, 106, 62, 32, `R = ${p.r}`, p.r === 1, '#7cd4f5');
+    this._wire(ctx, [[70, 46], [122, 46]], p.s === 1, '#ff8a7a');
+    this._wire(ctx, [[70, 122], [122, 122]], p.r === 1, '#7cd4f5');
 
     // Cross-coupled X wires
-    const qLoop = [[206, 42], [238, 42], [238, 72], [100, 96], [100, 112], [122, 112]];
-    const qnLoop = [[206, 124], [238, 124], [238, 96], [100, 72], [100, 54], [122, 54]];
+    const qLoop = [[206, 46], [238, 46], [238, 76], [100, 96], [100, 112], [122, 112]];
+    const qnLoop = [[206, 122], [238, 122], [238, 96], [100, 74], [100, 58], [122, 58]];
     this._wire(ctx, qLoop, p.q === 1, '#c89bff');
     this._wire(ctx, qnLoop, p.qn === 1, '#7cd4f5');
 
-    this._chip(ctx, 122, 24, 84, 42, 'NAND①', `Q = ${p.q}`, '#c89bff', p.q === 1);
-    this._chip(ctx, 122, 100, 84, 42, 'NAND②', `QN = ${p.qn}`, '#7cd4f5', p.qn === 1);
+    this._chip(ctx, 122, 28, 84, 40, '記憶セル①', `保持: ${p.q}`, '#c89bff', p.q === 1);
+    this._chip(ctx, 122, 100, 84, 40, '記憶セル②', `反転: ${p.qn}`, '#7cd4f5', p.qn === 1);
 
-    this._wire(ctx, [[238, 42], [274, 42]], p.q === 1, '#c89bff');
-    this._wire(ctx, [[238, 124], [274, 124]], p.qn === 1, '#7cd4f5');
-    this._pill(ctx, 274, 24, 76, 36, `記憶Q=${p.q}`, p.q === 1, '#c89bff');
-    this._pill(ctx, 274, 106, 76, 36, `QN=${p.qn}`, p.qn === 1, '#7cd4f5');
+    this._wire(ctx, [[238, 46], [272, 46]], p.q === 1, '#c89bff');
+    this._wire(ctx, [[238, 122], [272, 122]], p.qn === 1, '#7cd4f5');
+    this._outPill(ctx, 272, 28, 80, 36, `Q = ${p.q}\n(記憶出力)`, p.q === 1, '#c89bff');
+    this._outPill(ctx, 272, 104, 80, 36, `QN = ${p.qn}\n(反転出力)`, p.qn === 1, '#7cd4f5');
 
-    // Recirculating memory pulse moving cleanly around the active feedback loop!
     if (p.q === 1) {
       this._packet(ctx, qLoop, loopT, '1', '#c89bff', '#2c1c42');
     } else {
       this._packet(ctx, qnLoop, loopT, '1', '#7cd4f5', '#102836');
     }
     if (p.s === 1 && phaseT < 0.5) {
-      this._packet(ctx, [[66, 42], [122, 42]], this._easeMove(phaseT, 0.04, 0.36), 'SET!', '#ff8a7a', '#3a1a22');
+      this._packet(ctx, [[70, 46], [122, 46]], this._easeMove(phaseT, 0.04, 0.36), 'SET', '#ff8a7a', '#3a1a22');
     }
     if (p.r === 1 && phaseT < 0.5) {
-      this._packet(ctx, [[66, 124], [122, 124]], this._easeMove(phaseT, 0.04, 0.36), 'RST!', '#7cd4f5', '#102836');
+      this._packet(ctx, [[70, 122], [122, 122]], this._easeMove(phaseT, 0.04, 0.36), 'RST', '#7cd4f5', '#102836');
     }
 
-    this._badge(ctx, 114, 147, 132, 17, p.s === 0 && p.r === 0 ? '↺ 電気の輪っかで保持中' : 'たすき掛けフィードバック', '#d5b3ff', '#1b1429');
+    this._badge(ctx, 102, 147, 156, 17, p.s === 0 && p.r === 0 ? '↺ 入力0でも内部循環で保持' : 'Sで1セット ／ Rで0リセット', '#d5b3ff', '#1b1429');
 
     this._caption(ctx, p.msg, this.stepIdx, 4, p.q ? '#c89bff' : '#7cd4f5');
   }
@@ -1643,174 +1365,80 @@ export class StoryDiagramPlayer {
   // 13: D Flip-Flop Master-Slave Airlock (HI-RES 360×168)
   _drawDffAirlock(ctx) {
     const phases = [
-      { d: 1, clk: 0, m: 1, q: 0, msg: '① CLK=0 ▶ 前室が開いて D=1 が待機（後室は密閉）' },
-      { d: 1, clk: 1, m: 1, q: 1, msg: '② CLK 0→1 鼓動! ▶ 前室が閉じ、後室が開き Q=1 確定！' },
-      { d: 0, clk: 1, m: 1, q: 1, msg: '③ CLK=1のまま D=0 ▶ 前室が閉じてるので Q=1 のまま！' },
+      { d: 1, clk: 0, m: 1, q: 0, msg: '① CLK=0 ▶ 前室が開いて D=1 が待機（出力 Q はまだ 0 のまま）' },
+      { d: 1, clk: 1, m: 1, q: 1, msg: '② CLK 0→1 の瞬間! ▶ 前室が閉じ、後室が開いて出力 Q=1 が確定！' },
+      { d: 0, clk: 1, m: 1, q: 1, msg: '③ CLK=1のまま D=0 ▶ 前室が閉じているので筒抜けにならず Q=1 を保持！' },
     ];
     const p = phases[this.stepIdx % 3];
     const phaseT = this._phaseT(0.68);
     const moveT = this._easeMove(phaseT, 0.1, 0.52);
     const frontOpen = p.clk === 0;
     const backOpen = p.clk === 1;
+    const isRise = this.stepIdx % 3 === 1;
 
-    this._pill(ctx, 8, 36, 52, 34, `D = ${p.d}`, p.d === 1, '#ffd166');
-    this._pill(ctx, 8, 108, 66, 32, `CLK = ${p.clk}`, p.clk === 1, '#c89bff');
-
-    this._wire(ctx, [[60, 53], [86, 53]], p.d === 1 && frontOpen, '#ffd166');
-    this._chip(
+    this._colHeader(ctx, 6, 4, 70, 'IN 入力', '#ffd166', 'rgba(255, 209, 102, 0.10)');
+    this._colHeader(
       ctx,
       86,
-      26,
-      92,
-      58,
-      '前室 D_LAT',
+      4,
+      198,
+      isRise ? '⚡ CLK 0→1 で後室へ確定!' : frontOpen ? '⏸ CLK=0 待機 (前室で受入)' : '⏸ CLK=1 維持 (前室ロック)',
+      isRise ? '#e3c4ff' : '#9bb4cc',
+      isRise ? 'rgba(200, 155, 255, 0.22)' : 'rgba(130, 165, 195, 0.12)'
+    );
+    this._colHeader(ctx, 294, 4, 60, 'OUT ▸', '#6bf0c6', 'rgba(82, 227, 182, 0.14)');
+
+    this._pill(ctx, 6, 36, 68, 34, `D = ${p.d}`, p.d === 1, '#ffd166');
+    this._pill(ctx, 6, 104, 68, 32, isRise ? 'CLK 0→1' : `CLK = ${p.clk}`, p.clk === 1, '#c89bff');
+
+    this._wire(ctx, [[74, 53], [88, 53]], p.d === 1 && frontOpen, '#ffd166');
+    this._chip(
+      ctx,
+      88,
+      28,
+      88,
+      56,
+      '前室 (待機)',
       frontOpen ? `OPEN (中:${p.m})` : `LOCK (中:${p.m})`,
       frontOpen ? '#52e3b6' : '#7c8fa3',
       frontOpen
     );
 
-    this._wire(ctx, [[178, 55], [202, 55]], p.m === 1 && backOpen, '#c89bff');
+    this._wire(ctx, [[176, 56], [194, 56]], p.m === 1 && backOpen, '#c89bff');
     this._chip(
       ctx,
-      202,
-      26,
-      92,
-      58,
-      '後室 D_LAT',
+      194,
+      28,
+      88,
+      56,
+      '後室 (確定)',
       backOpen ? `OPEN (Q:${p.q})` : `LOCK (Q:${p.q})`,
       backOpen ? '#c89bff' : '#7c8fa3',
       backOpen
     );
 
-    this._wire(ctx, [[294, 55], [310, 55]], p.q === 1, '#c89bff');
-    this._pill(ctx, 310, 36, 44, 38, `Q\n${p.q}`, p.q === 1, '#c89bff');
+    this._wire(ctx, [[282, 56], [294, 56]], p.q === 1, '#c89bff');
+    this._outPill(ctx, 294, 34, 60, 44, `Q = ${p.q}\n(出力)`, p.q === 1, '#c89bff');
 
-    // Clock lines underneath with clean label badges above the wire junction
-    this._wire(ctx, [[74, 124], [132, 124], [132, 84]], frontOpen, '#52e3b6');
-    this._wire(ctx, [[74, 124], [248, 124], [248, 84]], backOpen, '#c89bff');
-    this._badge(ctx, 96, 130, 72, 18, 'NOT(CLK)', frontOpen ? '#52e3b6' : '#7b93ab', '#0f1c2b');
-    this._badge(ctx, 218, 130, 60, 18, 'CLK', backOpen ? '#c89bff' : '#7b93ab', '#0f1c2b');
+    // Clock lines underneath
+    this._wire(ctx, [[74, 120], [132, 120], [132, 84]], frontOpen, '#52e3b6');
+    this._wire(ctx, [[74, 120], [238, 120], [238, 84]], backOpen, '#c89bff');
+    this._badge(ctx, 94, 127, 76, 17, 'CLK=0で開', frontOpen ? '#52e3b6' : '#7b93ab', '#0f1c2b');
+    this._badge(ctx, 200, 127, 76, 17, 'CLK=1で開', backOpen ? '#c89bff' : '#7b93ab', '#0f1c2b');
 
     if (this.stepIdx % 3 === 0) {
-      this._packet(ctx, [[56, 53], [132, 53]], moveT, '1', '#ffd166', '#332814');
-      this._flashRect(ctx, 86, 26, 92, 58, 6, this._pulseFlash(phaseT, 0.58, 0.3), '#52e3b6');
+      this._packet(ctx, [[74, 53], [132, 53]], moveT, '1', '#ffd166', '#332814');
+      this._flashRect(ctx, 88, 28, 88, 56, 6, this._pulseFlash(phaseT, 0.58, 0.3), '#52e3b6');
     } else if (this.stepIdx % 3 === 1) {
-      this._packet(ctx, [[132, 55], [248, 55], [326, 55]], moveT, '1', '#c89bff', '#2c1c42');
-      this._flashRect(ctx, 202, 26, 92, 58, 6, this._pulseFlash(phaseT, 0.52, 0.32), '#c89bff');
+      this._packet(ctx, [[132, 56], [238, 56], [294, 56]], moveT, '1', '#c89bff', '#2c1c42');
+      this._flashRect(ctx, 194, 28, 88, 56, 6, this._pulseFlash(phaseT, 0.52, 0.32), '#c89bff');
     } else {
       const bt = phaseT < 0.45 ? this._easeMove(phaseT, 0.08, 0.34) : 1 - this._easeMove(phaseT, 0.45, 0.32);
-      this._packet(ctx, [[56, 53], [84, 53]], bt, '×', '#ff8c94', '#3a1a22');
-      this._flashRect(ctx, 86, 26, 92, 58, 6, this._pulseFlash(phaseT, 0.38, 0.25), '#ff8c94');
+      this._packet(ctx, [[74, 53], [88, 53]], bt, '×', '#ff8c94', '#3a1a22');
+      this._flashRect(ctx, 88, 28, 88, 56, 6, this._pulseFlash(phaseT, 0.38, 0.25), '#ff8c94');
     }
 
     this._caption(ctx, p.msg, this.stepIdx, 3, backOpen ? '#c89bff' : '#52e3b6');
-  }
-
-  // 15: ALU 2's Complement Subtraction Magic (HI-RES 360×168)
-  _drawAluTwosComp(ctx) {
-    const sub = this.stepIdx % 2 === 1;
-    const phaseT = this._phaseT(0.68);
-    const inT = this._easeMove(phaseT, 0.06, 0.42);
-    const outT = this._easeMove(phaseT, 0.56, 0.32);
-
-    this._pill(ctx, 10, 22, 68, 28, 'A = 7', true, '#ffd166');
-    this._pill(ctx, 10, 68, 68, 28, 'B = 2', true, '#7cd4f5');
-    this._pill(ctx, 10, 118, 68, 28, `SUB = ${sub ? 1 : 0}`, sub, '#ff8a7a');
-
-    this._wire(ctx, [[78, 36], [190, 36]], true, '#ffd166');
-    this._wire(ctx, [[78, 82], [100, 82]], true, '#7cd4f5');
-    this._wire(ctx, [[78, 132], [134, 132], [134, 102]], sub, '#ff8a7a');
-    this._wire(ctx, [[134, 132], [232, 132], [232, 98]], sub, '#ff8a7a');
-
-    this._chip(ctx, 100, 62, 68, 40, 'XOR×4', sub ? '反転! 13' : '素通し 2', '#ff8a7a', sub);
-    this._wire(ctx, [[168, 82], [190, 82]], true, sub ? '#ff8a7a' : '#7cd4f5');
-
-    this._chip(ctx, 190, 22, 84, 76, 'ADD_4B', sub ? 'CIN = +1' : 'CIN = 0', '#5ce0a8', true);
-    const po = [[274, 60], [296, 60]];
-    this._wire(ctx, po, true, sub ? '#ff8a7a' : '#5ce0a8');
-    this._pill(ctx, 296, 42, 56, 36, sub ? 'Y = 5' : 'Y = 9', true, sub ? '#ff8a7a' : '#5ce0a8');
-
-    if (phaseT < 0.52) {
-      this._packet(ctx, [[78, 36], [190, 36]], inT, '7', '#ffd166', '#332814');
-      this._packet(ctx, [[78, 82], [190, 82]], inT, sub ? '2→13' : '2', sub ? '#ff8a7a' : '#7cd4f5', '#182430');
-    } else {
-      this._packet(ctx, po, outT, sub ? '5' : '9', sub ? '#ff8a7a' : '#5ce0a8', '#103429');
-      this._flashRect(ctx, 296, 42, 56, 36, 5, this._pulseFlash(phaseT, 0.72, 0.25), sub ? '#ff8a7a' : '#5ce0a8');
-    }
-    this._badge(ctx, 108, 146, 178, 17, sub ? '7 + 13 + 1 = 21 → 下4桁=5!' : 'そのまま足し算: 7 + 2 = 9', sub ? '#ff8a7a' : '#5ce0a8', '#0f1c2b');
-
-    this._caption(
-      ctx,
-      sub
-        ? 'SUB=1 ▶ B全反転(13)＋1 で 7+13+1=21 → 下4桁=5（7−2！）'
-        : 'SUB=0 ▶ そのまま足し算 7 + 2 = 9！',
-      this.stepIdx,
-      2,
-      sub ? '#ff8a7a' : '#5ce0a8'
-    );
-  }
-
-  // 16: Program Counter +1 & JMP Loop (HI-RES 360×168)
-  _drawPcLoop(ctx) {
-    const phases = [
-      { pc: 0, next: 1, jmp: 0, msg: '① CLK拍動 ▶ 今の番地 0 に +1 して次は「1」へ！' },
-      { pc: 1, next: 2, jmp: 0, msg: '② CLK拍動 ▶ 自動で +1 して「2」へ進む！' },
-      { pc: 2, next: 10, jmp: 1, msg: '③ JMP=1 ▶ MUXがジャンプ先 J=10 を選択してワープ！' },
-      { pc: 10, next: 11, jmp: 0, msg: '④ CLK拍動 ▶ 飛び先 10 から再び +1 で「11」へ！' },
-    ];
-    const p = phases[this.stepIdx % 4];
-    const phaseT = this._phaseT(0.7);
-    const moveT = this._easeMove(phaseT, 0.08, 0.74);
-
-    this._chip(ctx, 16, 36, 82, 56, 'REG_4B', `現在: ${p.pc}番地`, '#c89bff', true);
-    this._wire(ctx, [[98, 64], [134, 64]], true, '#c89bff');
-    this._chip(ctx, 134, 36, 82, 56, 'ADD_4B', `+1 → ${(p.pc + 1) & 15}`, '#5ce0a8', p.jmp === 0);
-    this._wire(ctx, [[216, 64], [250, 64]], p.jmp === 0, '#5ce0a8');
-    this._chip(ctx, 250, 36, 82, 56, 'MUX_4B', p.jmp ? 'JMP→10!' : '通常(+1)', '#ff8a7a', true);
-
-    const loopPts = [[332, 64], [348, 64], [348, 128], [57, 128], [57, 92]];
-    this._wire(ctx, loopPts, true, p.jmp ? '#ff8a7a' : '#ffd166');
-    this._pill(ctx, 238, 114, 96, 26, `JMP = ${p.jmp}`, p.jmp === 1, '#ff8a7a');
-    if (p.jmp) {
-      this._badge(ctx, 134, 14, 92, 18, 'ワープ先 J=10', '#ff8a7a', '#2e161d');
-    }
-
-    const travelPath = p.jmp
-      ? [[291, 64], [332, 64], [348, 64], [348, 128], [57, 128], [57, 92]]
-      : [[57, 64], [175, 64], [291, 64], [348, 64], [348, 128], [57, 128], [57, 92]];
-    this._packet(ctx, travelPath, moveT, p.jmp ? 'J=10' : String(p.next), p.jmp ? '#ff8a7a' : '#5ce0a8', '#152436');
-    this._flashRect(ctx, 16, 36, 82, 56, 6, this._pulseFlash(phaseT, 0.78, 0.25), p.jmp ? '#ff8a7a' : '#c89bff');
-
-    this._caption(ctx, p.msg, this.stepIdx, 4, p.jmp ? '#ff8a7a' : '#5ce0a8');
-  }
-
-  // 17: ARK-4 CPU 3-Chip Brain Loop (HI-RES 360×168)
-  _drawArk4Cpu(ctx) {
-    const phases = [
-      { acc: 0, cmd: 'LDI 5', res: 5, set: 1, msg: '① LDI 5 (SET=1) ▶ 数値5をそのままレジスタへ代入！' },
-      { acc: 5, cmd: 'ADD 3', res: 8, set: 0, msg: '② ADD 3 (OP=0) ▶ ALUが 5+3=8 を計算して書き戻す！' },
-      { acc: 8, cmd: 'SUB 2', res: 6, set: 0, msg: '③ SUB 2 (OP=1) ▶ ALUが 8−2=6 を計算して書き戻す！' },
-    ];
-    const p = phases[this.stepIdx % 3];
-    const phaseT = this._phaseT(0.7);
-    const moveT = this._easeMove(phaseT, 0.1, 0.72);
-
-    this._badge(ctx, 124, 10, 112, 20, `命令: ${p.cmd}`, '#ffd166', '#241e12');
-    this._chip(ctx, 16, 40, 84, 56, 'REG_4B', `ACC = ${p.acc}`, '#c89bff', true);
-    this._wire(ctx, [[100, 68], [138, 68]], p.set === 0, '#c89bff');
-    this._chip(ctx, 138, 40, 84, 56, 'ALU_4B', p.set ? '直接代入' : `${p.cmd}→${p.res}`, '#ff8a7a', p.set === 0);
-    this._wire(ctx, [[222, 68], [256, 68]], p.set === 0, '#ff8a7a');
-    this._chip(ctx, 256, 40, 84, 56, 'MUX_4B', p.set ? `直接→${p.res}` : `計算→${p.res}`, '#ffbe76', true);
-
-    const loopPts = [[340, 68], [350, 68], [350, 130], [58, 130], [58, 96]];
-    this._wire(ctx, loopPts, true, '#ffbe76');
-    this._badge(ctx, 132, 140, 126, 18, `結果を ACC ← ${p.res} へ書戻`, '#ffbe76', '#261d12');
-
-    const path = p.set ? [[298, 68], [350, 68], [350, 130], [58, 130], [58, 96]] : [[58, 68], [180, 68], [298, 68], [350, 68], [350, 130], [58, 130], [58, 96]];
-    this._packet(ctx, path, moveT, String(p.res), p.set ? '#ffd166' : '#ffbe76', '#241d12');
-    this._flashRect(ctx, 16, 40, 84, 56, 6, this._pulseFlash(phaseT, 0.78, 0.25), '#c89bff');
-
-    this._caption(ctx, p.msg, this.stepIdx, 3, '#ffbe76');
   }
 
   // SHORT CIRCUIT vs RESISTOR SAFE DRAIN (HI-RES 360×168)
@@ -1868,43 +1496,6 @@ export class StoryDiagramPlayer {
     );
   }
 
-  // 09: 4-BIT DATA BUS (MUX_4B) (HI-RES 360×168)
-  _drawDataBus4Bit(ctx) {
-    const sel = this.stepIdx % 2;
-    const phaseT = this._phaseT(0.68);
-    const moveT = this._easeMove(phaseT, 0.1, 0.62);
-    const col = sel ? '#6ec3ff' : '#52e3b6';
-
-    this._pill(ctx, 10, 24, 96, 36, 'バスA: 0101\n(= 5)', sel === 0, '#52e3b6');
-    this._pill(ctx, 10, 92, 96, 36, 'バスB: 1100\n(= 12)', sel === 1, '#6ec3ff');
-
-    for (let i = 0; i < 4; i++) {
-      const dy = (i - 1.5) * 6;
-      this._wire(ctx, [[106, 42 + dy], [142, 62 + dy]], sel === 0, '#52e3b6');
-      this._wire(ctx, [[106, 110 + dy], [142, 86 + dy]], sel === 1, '#6ec3ff');
-      this._wire(ctx, [[228, 74 + dy], [258, 74 + dy]], true, col);
-    }
-
-    this._chip(ctx, 142, 42, 86, 64, 'MUX_4B', `4本一括 SEL=${sel}`, col, true);
-    this._pill(ctx, 258, 52, 92, 44, sel === 0 ? 'Y = 0101\n(= 5)' : 'Y = 1100\n(= 12)', true, col);
-    this._pill(ctx, 134, 128, 102, 24, `切替 SEL = ${sel}`, sel === 1, '#ffd166');
-    this._wire(ctx, [[185, 128], [185, 106]], sel === 1, '#ffd166');
-
-    const path = sel === 0 ? [[106, 42], [185, 74], [258, 74]] : [[106, 110], [185, 74], [258, 74]];
-    this._packet(ctx, path, moveT, sel === 0 ? '0101' : '1100', col, sel === 0 ? '#103429' : '#112a3d');
-    this._flashRect(ctx, 258, 52, 92, 44, 5, this._pulseFlash(phaseT, 0.7, 0.25), col);
-
-    this._caption(
-      ctx,
-      sel === 0
-        ? 'SEL=0 ▶ 4本の束（バスA＝5）を丸ごと一斉転送！'
-        : 'SEL=1 ▶ 4本の束（バスB＝12）へ丸ごと一斉切替！',
-      this.stepIdx,
-      2,
-      col
-    );
-  }
-
   // 12: D-LATCH 1-BIT MEMORY VAULT (HI-RES 360×168 Animated Door + Bounce + Hold Loop)
   _drawDLatchVault(ctx) {
     const phases = [
@@ -1913,28 +1504,28 @@ export class StoryDiagramPlayer {
         we: 1,
         prevQ: 0,
         nextQ: 1,
-        msg: '① WE=1（開）▶ 扉が開き、D=1 の信号がそのまま金庫へ入って Q=1 に書き換わります。',
+        msg: '① WE=1（開）▶ 扉が開き、D=1 が金庫へ入って出力 Q=1 に更新！',
       },
       {
         d: 0,
         we: 0,
         prevQ: 1,
         nextQ: 1,
-        msg: '② WE=0（ロック）▶ 扉が閉まり、外の D=0 は弾き返されます！ 中の Q=1 は無傷で保持。',
+        msg: '② WE=0（ロック）▶ 扉が閉まり外の D=0 を遮断！ 出力 Q=1 を保持。',
       },
       {
         d: 0,
         we: 1,
         prevQ: 1,
         nextQ: 0,
-        msg: '③ WE=1（開）▶ 再び扉が開き、新しい D=0 で金庫が Q=0 に上書きされます。',
+        msg: '③ WE=1（開）▶ 再び扉が開き、新しい D=0 で出力 Q=0 に上書き。',
       },
       {
         d: 1,
         we: 0,
         prevQ: 0,
         nextQ: 0,
-        msg: '④ WE=0（ロック）▶ 扉が閉まったまま D=1 を遮断し、Q=0 をずっとキープします。',
+        msg: '④ WE=0（ロック）▶ 扉が閉じたまま D=1 を遮断し、出力 Q=0 を保持。',
       },
     ];
     const p = phases[this.stepIdx % 4];
@@ -1946,63 +1537,63 @@ export class StoryDiagramPlayer {
     const qShown = p.we ? (phaseT >= 0.56 ? p.nextQ : p.prevQ) : p.prevQ;
     const qFlashed = p.we && p.prevQ !== p.nextQ && phaseT >= 0.55 ? Math.max(0, 1 - (phaseT - 0.55) / 0.35) : 0;
 
+    this._colHeader(ctx, 8, 4, 72, 'IN 入力', '#ffd166', 'rgba(255, 209, 102, 0.10)');
+    this._colHeader(ctx, 114, 4, 186, p.we ? 'D_LATCH: WE=1 通過・更新' : 'D_LATCH: WE=0 ロック保持', p.we ? '#6bf0c6' : '#d5b3ff', p.we ? 'rgba(82, 227, 182, 0.12)' : 'rgba(200, 155, 255, 0.12)');
+    this._colHeader(ctx, 308, 4, 46, 'OUT ▸', '#6bf0c6', 'rgba(82, 227, 182, 0.14)');
+
     // Input pills (left)
     const dColor = p.d ? '#ffd166' : '#7b93ab';
-    this._pill(ctx, 12, 34, 68, 34, `D = ${p.d}\n${p.d ? 'ON' : 'OFF'}`, p.d === 1, '#ffd166');
-    this._pill(ctx, 12, 98, 68, 34, `WE = ${p.we}\n${p.we ? '開く' : 'ロック'}`, p.we === 1, '#52e3b6');
+    this._pill(ctx, 8, 36, 72, 34, `D = ${p.d}\n${p.d ? 'ON' : 'OFF'}`, p.d === 1, '#ffd166');
+    this._pill(ctx, 8, 98, 72, 34, `WE = ${p.we}\n${p.we ? '書込開' : 'ロック'}`, p.we === 1, '#6ec3ff');
 
     // Wires into Gate Door
-    this._wire(ctx, [[80, 51], [122, 51]], p.d === 1, '#ffd166');
-    this._wire(ctx, [[80, 115], [160, 115], [160, 88]], p.we === 1, '#52e3b6');
+    this._wire(ctx, [[80, 53], [116, 53]], p.d === 1, '#ffd166');
+    this._wire(ctx, [[80, 115], [154, 115], [154, 92]], p.we === 1, '#6ec3ff');
 
     // Central Sliding Gate Door ("WRITE GATE")
     ctx.save();
     ctx.fillStyle = '#0f1823';
-    this._roundRect(ctx, 122, 22, 76, 66, 10);
+    this._roundRect(ctx, 116, 26, 74, 66, 10);
     ctx.fill();
     ctx.strokeStyle = p.we ? '#52e3b6' : '#ff8c94';
     ctx.lineWidth = 1.8;
     ctx.stroke();
 
     ctx.fillStyle = '#b9d0e5';
-    ctx.font = 'bold 9.5px -apple-system, sans-serif';
+    ctx.font = 'bold 9.2px -apple-system, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(p.we ? '扉 OPEN' : '扉 LOCK', 160, 35);
+    ctx.fillText(p.we ? '扉 OPEN' : '扉 LOCK', 153, 39);
 
-    // Physical sliding shutter blades moving apart/together based on gateOpen!
     const gapH = gateOpen * 26;
-    const midY = 61;
-    const bladeTopH = Math.max(4, midY - gapH / 2 - 42);
+    const midY = 65;
+    const bladeTopH = Math.max(4, midY - gapH / 2 - 46);
     const bladeBotY = midY + gapH / 2;
-    const bladeBotH = Math.max(4, 82 - bladeBotY);
+    const bladeBotH = Math.max(4, 86 - bladeBotY);
     ctx.fillStyle = p.we ? 'rgba(82, 227, 182, 0.3)' : 'rgba(255, 110, 118, 0.55)';
-    this._roundRect(ctx, 152, 42, 16, bladeTopH, 3);
+    this._roundRect(ctx, 145, 46, 16, bladeTopH, 3);
     ctx.fill();
-    this._roundRect(ctx, 152, bladeBotY, 16, bladeBotH, 3);
+    this._roundRect(ctx, 145, bladeBotY, 16, bladeBotH, 3);
     ctx.fill();
     if (!p.we && gateOpen < 0.2) {
       ctx.strokeStyle = '#ff9ea5';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(152, 48);
-      ctx.lineTo(168, 76);
-      ctx.moveTo(168, 48);
-      ctx.lineTo(152, 76);
+      ctx.moveTo(145, 52);
+      ctx.lineTo(161, 80);
+      ctx.moveTo(161, 52);
+      ctx.lineTo(145, 80);
       ctx.stroke();
     }
-    ctx.fillStyle = p.we ? '#8fffdc' : '#ffb8be';
-    ctx.font = 'bold 8.5px monospace';
-    ctx.fillText(p.we ? '通過OK' : '遮断中', 160, 14);
     ctx.restore();
 
     // Wire from Gate to Vault
     const gatePassed = p.we === 1 && phaseT >= 0.32;
-    this._wire(ctx, [[198, 55], [226, 55]], gatePassed, dColor);
+    this._wire(ctx, [[190, 59], [216, 59]], gatePassed, dColor);
 
-    // Memory Vault (SR_LAT) with Hold Loop ring when locked!
-    const vaultX = 226;
-    const vaultY = 20;
-    const vaultW = 82;
+    // Memory Vault with Hold Loop ring when locked!
+    const vaultX = 216;
+    const vaultY = 24;
+    const vaultW = 80;
     const vaultH = 74;
     ctx.save();
     ctx.fillStyle = qShown ? 'rgba(54, 34, 82, 0.85)' : '#121d2b';
@@ -2019,17 +1610,16 @@ export class StoryDiagramPlayer {
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#c8ddf0';
-    ctx.font = 'bold 9.5px monospace';
-    ctx.fillText('記憶金庫', vaultX + vaultW / 2, 36);
+    ctx.font = 'bold 9.2px monospace';
+    ctx.fillText('内部記憶', vaultX + vaultW / 2, 39);
     ctx.fillStyle = qShown ? '#ffffff' : '#9fb8d1';
     ctx.font = 'bold 28px ui-monospace, Menlo, monospace';
-    ctx.fillText(String(qShown), vaultX + vaultW / 2, 65);
+    ctx.fillText(String(qShown), vaultX + vaultW / 2, 68);
     ctx.fillStyle = p.we ? '#8fffdc' : '#d5b3ff';
-    ctx.font = 'bold 9px -apple-system, sans-serif';
-    ctx.fillText(p.we ? '書込モード' : 'LOCK 保持', vaultX + vaultW / 2, 85);
+    ctx.font = 'bold 8.8px -apple-system, sans-serif';
+    ctx.fillText(p.we ? '書込中' : 'LOCK 保持', vaultX + vaultW / 2, 88);
     ctx.restore();
 
-    // Smooth curved self-hold feedback arc under vault when WE=0 (proving memory recirculates!)
     if (!p.we) {
       ctx.save();
       const pulse = 0.55 + 0.45 * Math.sin(this.time * 5.2);
@@ -2041,335 +1631,48 @@ export class StoryDiagramPlayer {
       ctx.moveTo(vaultX + vaultW - 14, vaultY + vaultH);
       ctx.bezierCurveTo(
         vaultX + vaultW - 14,
-        vaultY + vaultH + 30,
+        vaultY + vaultH + 28,
         vaultX + 14,
-        vaultY + vaultH + 30,
+        vaultY + vaultH + 28,
         vaultX + 14,
         vaultY + vaultH
       );
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = '#d8bcff';
-      ctx.font = 'bold 9.2px -apple-system, sans-serif';
+      ctx.font = 'bold 9px -apple-system, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('↺ 自分で自分を保持', vaultX + vaultW / 2, 136);
+      ctx.fillText('↺ 自分で自分を保持', vaultX + vaultW / 2, 139);
       ctx.restore();
     }
 
     // Output Q pill
-    this._wire(ctx, [[308, 57], [320, 57]], qShown === 1, '#c89bff');
-    this._pill(ctx, 318, 39, 34, 36, `Q\n${qShown}`, qShown === 1, '#c89bff');
+    this._wire(ctx, [[296, 61], [308, 61]], qShown === 1, '#c89bff');
+    this._outPill(ctx, 308, 39, 46, 44, `Q=${qShown}\n出力`, qShown === 1, '#c89bff');
 
-    // Flash ring on vault update!
     this._flashRect(ctx, vaultX, vaultY, vaultW, vaultH, 12, qFlashed, p.nextQ ? '#ffd166' : '#7ee8ff');
 
-    // Animated Data Packet!
     if (p.we) {
-      this._packet(ctx, [[74, 51], [160, 55], [244, 55]], travelT, String(p.d), dColor, '#17283a');
+      this._packet(ctx, [[76, 53], [153, 59], [234, 59]], travelT, String(p.d), dColor, '#17283a');
     } else {
       const hitT = Math.min(1, Math.max(0, (phaseT - 0.14) / 0.25));
       const bounceT = Math.max(0, Math.min(1, (phaseT - 0.39) / 0.26));
       if (bounceT === 0) {
-        this._packet(ctx, [[74, 51], [142, 55]], easeOutCubic(hitT), String(p.d), '#ff8c94', '#381920');
+        this._packet(ctx, [[76, 53], [136, 59]], easeOutCubic(hitT), String(p.d), '#ff8c94', '#381920');
       } else {
-        const bx = 142 - easeOutCubic(bounceT) * 34;
-        const by = 55 - Math.sin(bounceT * Math.PI) * 18;
+        const bx = 136 - easeOutCubic(bounceT) * 32;
+        const by = 59 - Math.sin(bounceT * Math.PI) * 16;
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - bounceT * 0.9);
         this._packet(ctx, [[bx, by], [bx, by]], 1, '× 遮断', '#ff8c94', '#3a1a22', true);
         ctx.restore();
       }
       if (hitT > 0.85 && arriveT < 0.3) {
-        this._flashRect(ctx, 122, 22, 76, 66, 10, (1 - bounceT) * 0.85, '#ff7b82');
+        this._flashRect(ctx, 116, 26, 74, 66, 10, (1 - bounceT) * 0.85, '#ff7b82');
       }
     }
 
     this._caption(ctx, p.msg, this.stepIdx, 4, p.we ? '#52e3b6' : '#c89bff');
-  }
-
-  // 14: 4-BIT REGISTER (MUX_4B + D_FF×4) (HI-RES 360×168)
-  _drawReg4Bit(ctx) {
-    const phases = [
-      { d: 9, load: 1, q: 9, msg: '① LOAD=1, CLK↑ ▶ 新しい4桁「9 (1001)」を作業机へ保存！' },
-      { d: 3, load: 0, q: 9, msg: '② LOAD=0, CLK↑ ▶ 自分のQ=9を自分へ戻して「9」をキープ！' },
-      { d: 14, load: 1, q: 14, msg: '③ LOAD=1, CLK↑ ▶ 新しい4桁「14 (1110)」へ書き換え！' },
-    ];
-    const p = phases[this.stepIdx % 3];
-    const phaseT = this._phaseT(0.68);
-    const moveT = this._easeMove(phaseT, 0.1, 0.62);
-
-    this._pill(ctx, 10, 32, 66, 32, `入力D=${p.d}`, p.load === 1, '#ffd166');
-    this._pill(ctx, 10, 96, 68, 28, `LOAD=${p.load}`, p.load === 1, '#52e3b6');
-
-    this._wire(ctx, [[76, 48], [108, 48]], p.load === 1, '#ffd166');
-    this._wire(ctx, [[78, 110], [148, 110], [148, 86]], p.load === 1, '#52e3b6');
-
-    this._chip(ctx, 108, 30, 80, 56, 'MUX_4B', p.load ? '新規D選択' : '保持Q選択', '#6ec3ff', true);
-    this._wire(ctx, [[188, 58], [208, 58]], true, '#6ec3ff');
-    this._chip(ctx, 208, 30, 80, 56, 'D_FF×4', `記憶Q = ${p.q}`, '#c89bff', true);
-
-    this._wire(ctx, [[288, 58], [302, 58]], true, '#c89bff');
-    this._pill(ctx, 302, 40, 50, 36, `Q\n${p.q}`, true, '#c89bff');
-    const fbPts = [[294, 58], [294, 134], [94, 134], [94, 72], [108, 72]];
-    this._wire(ctx, fbPts, p.load === 0, '#c89bff');
-
-    if (p.load) {
-      this._packet(ctx, [[76, 48], [148, 58], [248, 58]], moveT, String(p.d), '#ffd166', '#332814');
-      this._flashRect(ctx, 208, 30, 80, 56, 6, this._pulseFlash(phaseT, 0.72, 0.25), '#52e3b6');
-    } else {
-      this._packet(ctx, [[294, 58], [294, 134], [94, 134], [94, 72], [148, 58], [248, 58]], moveT, String(p.q), '#c89bff', '#2c1c42');
-      this._badge(ctx, 134, 142, 118, 17, '↺ 自分のQを再保存', '#d5b3ff', '#1b1429');
-    }
-
-    this._caption(ctx, p.msg, this.stepIdx, 3, p.load ? '#52e3b6' : '#c89bff');
-  }
-
-  // 18: 4-BIT ZERO FLAG DETECTOR (OR×3 + NOT) (HI-RES 360×168)
-  _drawZeroFlag4B(ctx) {
-    const phases = [
-      { bits: '0100', any: 1, z: 0, msg: '① 入力 0100 (4) ▶ ORが「1あり」を検知 → NOTで反転し Z=0' },
-      { bits: '0001', any: 1, z: 0, msg: '② 入力 0001 (1) ▶ 1本でも 1 があれば OR=1 → NOTで Z=0' },
-      { bits: '0000', any: 0, z: 1, msg: '③ 入力 0000 (0!) ▶ 全ビット0で OR=0 → NOTが反転し Z=1（ゼロ検知！）' },
-    ];
-    const p = phases[this.stepIdx % 3];
-    const phaseT = this._phaseT(0.68);
-
-    this._pill(ctx, 10, 62, 86, 40, `A0..3\n${p.bits}`, p.any === 1, '#ffd166');
-    const p1 = [[96, 82], [122, 82]];
-    const p2 = [[198, 82], [220, 82]];
-    const p3 = [[284, 82], [302, 82]];
-    this._wire(ctx, p1, p.any === 1, '#ffd166');
-    this._chip(ctx, 122, 50, 76, 64, 'OR×3', p.any ? '1あり → 1' : '全0 → 0', '#ffb84d', p.any === 1);
-    this._wire(ctx, p2, p.any === 1 && phaseT >= 0.34, '#ffb84d');
-    this._chip(ctx, 220, 50, 64, 64, 'NOT', `反転→${p.z}`, '#56ccf2', p.z === 1 && phaseT >= 0.58);
-    this._wire(ctx, p3, p.z === 1 && phaseT >= 0.64, '#52e3b6');
-    this._pill(ctx, 302, 62, 50, 40, `Z = ${p.z}`, p.z === 1 && phaseT >= 0.72, '#52e3b6');
-
-    if (phaseT < 0.36) {
-      this._packet(ctx, p1, this._easeMove(phaseT, 0.04, 0.28), p.bits, p.any ? '#ffd166' : '#7b93ab', '#182430');
-    } else if (phaseT < 0.66) {
-      this._packet(ctx, p2, this._easeMove(phaseT, 0.36, 0.26), String(p.any), p.any ? '#ffb84d' : '#7b93ab', '#2b2012');
-    } else {
-      this._packet(ctx, p3, this._easeMove(phaseT, 0.66, 0.24), `Z=${p.z}`, p.z ? '#52e3b6' : '#7b93ab', '#103429');
-    }
-    this._badge(ctx, 118, 134, 124, 18, p.z ? 'ゼロ一致を検知!' : 'まだゼロではない', p.z ? '#52e3b6' : '#9cc4e8', '#0f1c2b');
-    this._caption(ctx, p.msg, this.stepIdx, 3, p.z ? '#52e3b6' : '#56ccf2');
-  }
-
-  // 19: CONDITIONAL BRANCH PROGRAM COUNTER (HI-RES 360×168)
-  _drawCondBranchPc(ctx) {
-    const phases = [
-      { v: 2, z: 0, nz: 1, br: 1, jmp: 1, pc: '→10番!', msg: '① V=2(非0), BR=1 ▶ Z=0 → NOT=1 → AND=1！ J=10番地へ飛ぶ(JNZ)！' },
-      { v: 0, z: 1, nz: 0, br: 1, jmp: 0, pc: '1→2(+1)', msg: '② V=0(ゼロ!), BR=1 ▶ Z=1 → NOT=0 → JMP=0！ 飛ばず次へ通過！' },
-      { v: 2, z: 0, nz: 1, br: 0, jmp: 0, pc: '2→3(+1)', msg: '③ V=2, BR=0(通常命令) ▶ BR=0 なので JMP=0 → 通常+1 進行！' },
-    ];
-    const p = phases[this.stepIdx % 3];
-    const phaseT = this._phaseT(0.68);
-    const moveT = this._easeMove(phaseT, 0.1, 0.64);
-
-    this._pill(ctx, 8, 20, 56, 28, `V = ${p.v}`, p.v !== 0, '#56ccf2');
-    this._pill(ctx, 8, 72, 56, 28, `BR=${p.br}`, p.br === 1, '#ffd166');
-    this._pill(ctx, 8, 122, 56, 28, 'J = 10', p.jmp === 1, '#52e3b6');
-
-    this._wire(ctx, [[64, 34], [76, 34]], p.v !== 0, '#56ccf2');
-    this._chip(ctx, 76, 14, 58, 42, 'ZERO_4B', `Z=${p.z}`, '#56ccf2', p.z === 1);
-    this._wire(ctx, [[134, 35], [144, 35]], p.z === 1, '#56ccf2');
-    this._chip(ctx, 144, 14, 42, 42, 'NOT', `!Z=${p.nz}`, '#c89bff', p.nz === 1);
-
-    this._wire(ctx, [[186, 35], [198, 66]], p.nz === 1, '#c89bff');
-    this._wire(ctx, [[64, 86], [198, 86]], p.br === 1, '#ffd166');
-    this._chip(ctx, 198, 52, 44, 48, 'AND', `JMP=${p.jmp}`, '#ffb84d', p.jmp === 1);
-
-    this._wire(ctx, [[242, 76], [254, 76]], p.jmp === 1, '#52e3b6');
-    this._wire(ctx, [[64, 136], [248, 136], [248, 102], [254, 102]], p.jmp === 1, '#52e3b6');
-    this._chip(ctx, 254, 48, 52, 68, 'PC_4B', p.jmp ? 'JNZ!' : '通常+1', '#ff8a7a', true);
-    this._wire(ctx, [[306, 82], [312, 82]], true, p.jmp ? '#52e3b6' : '#ff8a7a');
-    this._pill(ctx, 308, 62, 48, 40, p.pc, p.jmp === 1, '#52e3b6');
-
-    if (p.jmp) {
-      this._packet(ctx, [[64, 136], [248, 136], [248, 102], [280, 82]], moveT, 'J=10', '#52e3b6', '#103429');
-    } else {
-      this._packet(ctx, [[242, 76], [280, 82]], moveT, 'JMP=0', '#ff8a7a', '#3a1a22');
-    }
-    this._flashRect(ctx, 254, 48, 52, 68, 6, this._pulseFlash(phaseT, 0.72, 0.25), p.jmp ? '#52e3b6' : '#ff8a7a');
-    this._caption(ctx, p.msg, this.stepIdx, 3, p.jmp ? '#52e3b6' : '#56ccf2');
-  }
-
-  // 20: INSTRUCTION DECODER (DEC2_4 + NOT) (HI-RES 360×168)
-  _drawInstDecoder(ctx) {
-    const phases = [
-      { code: '00', asm: 'LDI (代入)', op: 0, set: 1, we: 1, br: 0, msg: '① 00 (LDI) ▶ Y0=1 → SET=1, WE=1（数値をそのままACCへ保存！）' },
-      { code: '01', asm: 'ADD (加算)', op: 0, set: 0, we: 1, br: 0, msg: '② 01 (ADD) ▶ Y1=1 → OP=0, WE=1（足し算してACCへ保存！）' },
-      { code: '10', asm: 'SUB (減算)', op: 1, set: 0, we: 1, br: 0, msg: '③ 10 (SUB) ▶ Y2=1 → OP=1, WE=1（引き算してACCへ保存！）' },
-      { code: '11', asm: 'JNZ (≠0飛)', op: 0, set: 0, we: 0, br: 1, msg: '④ 11 (JNZ) ▶ Y3=1 → BR=1, WE=NOT(Y3)=0（値を守り≠0なら飛ぶ！）' },
-    ];
-    const p = phases[this.stepIdx % 4];
-    const phaseT = this._phaseT(0.68);
-    const inT = this._easeMove(phaseT, 0.04, 0.3);
-    const outT = this._easeMove(phaseT, 0.42, 0.36);
-
-    this._pill(ctx, 10, 44, 82, 34, `機械語 ${p.code}`, true, '#ffd166');
-    this._pill(ctx, 10, 92, 82, 30, p.asm, true, '#56ccf2');
-    this._wire(ctx, [[92, 61], [116, 76]], true, '#ffd166');
-    this._chip(ctx, 116, 36, 76, 96, 'DEC2_4', '+ NOT(Y3)', '#56ccf2', true);
-
-    const outs = [
-      { lbl: `OP=${p.op} (減算)`, on: p.op === 1, y: 14, c: '#ff8a7a' },
-      { lbl: `SET=${p.set} (代入)`, on: p.set === 1, y: 50, c: '#ffd166' },
-      { lbl: `WE=${p.we} (書込)`, on: p.we === 1, y: 86, c: '#52e3b6' },
-      { lbl: `BR=${p.br} (分岐)`, on: p.br === 1, y: 122, c: '#c89bff' },
-    ];
-    outs.forEach((o, i) => {
-      const pts = [[192, 52 + i * 21], [234, o.y + 14]];
-      this._wire(ctx, pts, o.on && phaseT >= 0.38, o.c);
-      this._pill(ctx, 234, o.y, 116, 28, o.lbl, o.on && phaseT >= 0.7, o.c);
-      if (o.on && phaseT >= 0.4 && phaseT <= 0.86) {
-        this._packet(ctx, pts, outT, '1', o.c, '#152436');
-      }
-    });
-    if (phaseT < 0.36) {
-      this._packet(ctx, [[92, 61], [116, 76]], inT, p.code, '#ffd166', '#332814');
-    }
-    this._caption(ctx, p.msg, this.stepIdx, 4, '#56ccf2');
-  }
-
-  // 21: COMPLETE VON NEUMANN COMPUTER (HI-RES 360×168)
-  _drawArk4VonNeumann(ctx) {
-    const phases = [
-      { inst: '00:LDI 3', acc: 3, z: 0, jmp: false, pc: '0→1', msg: '① LDI 3 ▶ INST_DECが翻訳 → ARK4_CPUが ACC=3 保存 → PC=1へ！' },
-      { inst: '11:JNZ 8', acc: 3, z: 0, jmp: true, pc: '1→8!', msg: '② JNZ 8 ▶ ACC≠0 (Z=0) かつ BR=1！ COND_PC が 8番地へ自動ジャンプ！' },
-      { inst: '10:SUB 3', acc: 0, z: 1, jmp: false, pc: '8→9', msg: '③ SUB 3 ▶ 3−3=0 で ACC=0！ ZERO_4B が Z=1（ゼロ！）を検知！' },
-      { inst: '11:JNZ 1', acc: 0, z: 1, jmp: false, pc: '9→10', msg: '④ JNZ 1 ▶ Z=1 なのでジャンプ不発！ 通常+1でループ脱出！' },
-    ];
-    const p = phases[this.stepIdx % 4];
-    const phaseT = this._phaseT(0.68);
-    const moveT = this._easeMove(phaseT, 0.08, 0.62);
-
-    this._pill(ctx, 8, 64, 72, 36, p.inst, true, '#ffd166');
-    this._wire(ctx, [[80, 82], [100, 82]], true, '#ffd166');
-    this._chip(ctx, 100, 46, 70, 72, 'INST_DEC', '命令翻訳', '#56ccf2', true);
-    this._wire(ctx, [[170, 64], [190, 48]], true, '#56ccf2');
-    this._wire(ctx, [[170, 100], [190, 118]], p.inst.startsWith('11'), '#c89bff');
-
-    this._chip(ctx, 190, 22, 82, 54, 'ARK4_CPU', `ACC = ${p.acc}`, '#ffbe76', true);
-    this._chip(ctx, 190, 92, 82, 54, 'COND_PC', `Z=${p.z} / ${p.pc}`, '#6fcf97', p.jmp);
-
-    this._wire(ctx, [[272, 49], [286, 49], [286, 119], [272, 119]], p.z === 0, '#52e3b6');
-    this._wire(ctx, [[272, 42], [296, 42]], true, '#ffbe76');
-    this._wire(ctx, [[272, 124], [296, 124]], true, '#6fcf97');
-    this._pill(ctx, 296, 26, 56, 34, `ACC\n${p.acc}`, true, '#ffbe76');
-    this._pill(ctx, 296, 106, 56, 34, `PC\n${p.pc}`, p.jmp, '#6fcf97');
-
-    const pktPath = p.jmp ? [[80, 82], [135, 82], [231, 119], [324, 123]] : [[80, 82], [135, 82], [231, 49], [324, 43]];
-    this._packet(ctx, pktPath, moveT, p.jmp ? 'JMP!' : `ACC=${p.acc}`, p.jmp ? '#52e3b6' : '#ffbe76', '#152436');
-    this._flashRect(ctx, 190, p.jmp ? 92 : 22, 82, 54, 6, this._pulseFlash(phaseT, 0.56, 0.3), p.jmp ? '#6fcf97' : '#ffbe76');
-    this._caption(ctx, p.msg, this.stepIdx, 4, p.jmp ? '#52e3b6' : '#6fcf97');
-  }
-
-  // 22: ASM_ENC (4-to-2 Command Key Encoder) (HI-RES 360×168)
-  _drawAsmEnc(ctx) {
-    const phases = [
-      { k: 0, name: 'LDI', i1: 0, i0: 0, msg: '① LDI 押下 ▶ I1=0, I0=0 (00) ＋ KEY=1 を物理生成！' },
-      { k: 1, name: 'ADD', i1: 0, i0: 1, msg: '② ADD 押下 ▶ I0=ADD OR JNZ が光り 01 ＋ KEY=1 を生成！' },
-      { k: 2, name: 'SUB', i1: 1, i0: 0, msg: '③ SUB 押下 ▶ I1=SUB OR JNZ が光り 10 ＋ KEY=1 を生成！' },
-      { k: 3, name: 'JNZ', i1: 1, i0: 1, msg: '④ JNZ 押下 ▶ I1・I0 の両ORが光り 11 ＋ KEY=1 を生成！' },
-    ];
-    const p = phases[this.stepIdx % 4];
-    const phaseT = this._phaseT(0.68);
-    const inT = this._easeMove(phaseT, 0.04, 0.34);
-    const outT = this._easeMove(phaseT, 0.44, 0.38);
-    const keys = ['LDI', 'ADD', 'SUB', 'JNZ'];
-
-    let activeY = 30;
-    keys.forEach((lbl, idx) => {
-      const on = p.k === idx;
-      const y = 16 + idx * 36;
-      if (on) activeY = y + 14;
-      this._pill(ctx, 12, y, 66, 28, on ? `▸ ${lbl}` : lbl, on, '#ffd166');
-      this._wire(ctx, [[78, y + 14], [128, y + 14]], on, '#ffd166');
-    });
-
-    this._chip(ctx, 128, 22, 98, 124, 'ASM_ENC', 'OR×4 (4→2符号化)', '#ffd166', true);
-    this._wire(ctx, [[226, 42], [262, 42]], p.i1 === 1 && phaseT >= 0.42, '#56ccf2');
-    this._wire(ctx, [[226, 84], [262, 84]], p.i0 === 1 && phaseT >= 0.42, '#56ccf2');
-    this._wire(ctx, [[226, 126], [262, 126]], phaseT >= 0.42, '#52e3b6');
-
-    this._pill(ctx, 262, 26, 86, 32, `I1 = ${p.i1}`, p.i1 === 1 && phaseT >= 0.72, '#56ccf2');
-    this._pill(ctx, 262, 68, 86, 32, `I0 = ${p.i0}`, p.i0 === 1 && phaseT >= 0.72, '#56ccf2');
-    this._pill(ctx, 262, 110, 86, 32, 'KEY = 1', phaseT >= 0.72, '#52e3b6');
-
-    if (phaseT < 0.4) {
-      this._packet(ctx, [[78, activeY], [128, activeY]], inT, p.name, '#ffd166', '#332814');
-    } else {
-      this._packet(ctx, [[226, 42], [262, 42]], outT, String(p.i1), p.i1 ? '#56ccf2' : '#7b93ab', '#102836');
-      this._packet(ctx, [[226, 84], [262, 84]], outT, String(p.i0), p.i0 ? '#56ccf2' : '#7b93ab', '#102836');
-      this._packet(ctx, [[226, 126], [262, 126]], outT, '1', '#52e3b6', '#103429');
-    }
-    this._caption(ctx, p.msg, this.stepIdx, 4, '#ffd166');
-  }
-
-  // 23: ROM_4W (4-Address Hardwired Program ROM) (HI-RES 360×168)
-  _drawRom4W(ctx) {
-    const phases = [
-      { addr: 0, a: '00', cmd: 'LDI 5', bits: '00:0101', msg: '① PC=0番地 ▶ DEC2_4 の Y0 が点灯 → OR網から LDI 5 (00:0101)！' },
-      { addr: 1, a: '01', cmd: 'ADD 3', bits: '01:0011', msg: '② PC=1番地 ▶ DEC2_4 の Y1 が点灯 → OR網から ADD 3 (01:0011)！' },
-      { addr: 2, a: '10', cmd: 'SUB 4', bits: '10:0100', msg: '③ PC=2番地 ▶ DEC2_4 の Y2 が点灯 → OR網から SUB 4 (10:0100)！' },
-      { addr: 3, a: '11', cmd: 'JNZ 8', bits: '11:1000', msg: '④ PC=3番地 ▶ DEC2_4 の Y3 が点灯 → OR網から JNZ 8 (11:1000)！' },
-    ];
-    const p = phases[this.stepIdx % 4];
-    const phaseT = this._phaseT(0.68);
-    const hopT = this._easeMove(phaseT, 0.1, 0.56);
-
-    this._pill(ctx, 8, 60, 66, 48, `番地 ${p.addr}\n(${p.a})`, true, '#ffd166');
-    this._wire(ctx, [[74, 84], [98, 84]], true, '#ffd166');
-    this._chip(ctx, 98, 34, 72, 100, 'DEC2_4', `Y${p.addr} = 1`, '#56ccf2', true);
-
-    for (let i = 0; i < 4; i++) {
-      const active = p.addr === i;
-      const y = 48 + i * 24;
-      this._wire(ctx, [[170, y], [198, y]], active, '#52e3b6');
-    }
-
-    this._chip(ctx, 198, 34, 72, 100, 'OR配線網', '6bit読出', '#52e3b6', true);
-    this._wire(ctx, [[270, 84], [284, 84]], true, '#6fcf97');
-    this._pill(ctx, 284, 52, 68, 64, `${p.cmd}\n${p.bits}`, phaseT >= 0.62, '#6fcf97');
-
-    this._packet(ctx, [[74, 84], [170, 48 + p.addr * 24], [284, 84]], hopT, p.cmd, '#52e3b6', '#103429');
-    this._flashRect(ctx, 284, 52, 68, 64, 5, this._pulseFlash(phaseT, 0.66, 0.28), '#6fcf97');
-    this._caption(ctx, p.msg, this.stepIdx, 4, '#52e3b6');
-  }
-
-  // 24..26: ASSEMBLY PROGRAM FLOW ON ARK4_SYS (HI-RES 360×168)
-  _drawAsmProgramFlow(ctx) {
-    const phases = [
-      { row: 0, line: '0番: LDI 2', bits: '00:0010', acc: 2, z: 0, msg: '① 0番地 [LDI 2] ▶ 機械語 00:0010 → ACC に 2 をセット！' },
-      { row: 1, line: '1番: SUB 1', bits: '10:0001', acc: 1, z: 0, msg: '② 1番地 [SUB 1] ▶ 機械語 10:0001 → ACC=1（まだ Z=0 非ゼロ！）' },
-      { row: 2, line: '2番: JNZ 1', bits: '11:0001', acc: 1, z: 0, msg: '③ 2番地 [JNZ 1] ▶ Z=0 (非ゼロ) なので 1番地へ戻りループ反復！' },
-      { row: 3, line: '3番: LDI 15', bits: '00:1111', acc: 0, z: 1, msg: '④ ACC=0 (Z=1) で JNZ不発・通過 ▶ 3番地 [LDI 15] で大ハッチ全開！' },
-    ];
-    const p = phases[this.stepIdx % 4];
-    const phaseT = this._phaseT(0.68);
-    const moveT = this._easeMove(phaseT, 0.08, 0.56);
-    const rows = ['0: LDI 2', '1: SUB 1', '2: JNZ 1', '3: LDI 15'];
-
-    rows.forEach((txt, i) => {
-      const active = p.row === i;
-      const y = 16 + i * 36;
-      this._pill(ctx, 10, y, 102, 28, `${active ? '▸ ' : '  '}${txt}`, active, '#6fcf97');
-      if (active) this._wire(ctx, [[112, y + 14], [140, 84]], true, '#ffd166');
-    });
-
-    this._chip(ctx, 140, 44, 94, 80, 'ARK4_SYS', `機械語\n${p.bits}`, '#56ccf2', true);
-    this._wire(ctx, [[234, 62], [260, 52]], true, '#ffbe76');
-    this._wire(ctx, [[234, 106], [260, 116]], p.z === 1, '#52e3b6');
-    this._pill(ctx, 260, 32, 90, 40, `ACC = ${p.acc}`, true, '#ffbe76');
-    this._pill(ctx, 260, 96, 90, 40, `ZERO Z=${p.z}`, p.z === 1, '#52e3b6');
-
-    this._packet(ctx, [[112, 30 + p.row * 36], [187, 84], [260, 52]], moveT, p.bits, '#ffd166', '#332814');
-    if (p.row === 2) {
-      this._badge(ctx, 128, 142, 120, 18, '↺ 1番地へジャンプ!', '#ffd166', '#261e12');
-    }
-    this._caption(ctx, p.msg, this.stepIdx, 4, '#6fcf97');
   }
 
   // =========================================================================
@@ -3506,42 +2809,49 @@ export class StoryDiagramPlayer {
   // EX-1: KEY_ASCII — Physical key switches -> 8-bit ASCII code
   _drawSubKeyAscii(ctx) {
     const keys = [
-      { label: 'K_A', ch: 'A', dec: 65, hex: '0x41', bin: '0100 0001', msg: '① キー "A" 押下 ▶ bit6(英大文字)+bit0 = 65 (0x41), VALID=1' },
-      { label: 'K_R', ch: 'R', dec: 82, hex: '0x52', bin: '0101 0010', msg: '② キー "R" 押下 ▶ bit6+bit4+bit1 = 82 (0x52), VALID=1' },
-      { label: 'K_K', ch: 'K', dec: 75, hex: '0x4B', bin: '0100 1011', msg: '③ キー "K" 押下 ▶ bit6+bit3+bit1+bit0 = 75 (0x4B), VALID=1' },
-      { label: 'K_!', ch: '!', dec: 33, hex: '0x21', bin: '0010 0001', msg: '④ キー "!" 押下 ▶ bit5(記号)+bit0 = 33 (0x21), VALID=1' },
+      { label: 'K_A', ch: 'A', dec: 65, hex: '0x41', bin: '0100 0001', msg: '① キー "A" 押下 ▶ ASCII 65 (0x41), VALID=1 を出力！' },
+      { label: 'K_R', ch: 'R', dec: 82, hex: '0x52', bin: '0101 0010', msg: '② キー "R" 押下 ▶ ASCII 82 (0x52), VALID=1 を出力！' },
+      { label: 'K_K', ch: 'K', dec: 75, hex: '0x4B', bin: '0100 1011', msg: '③ キー "K" 押下 ▶ ASCII 75 (0x4B), VALID=1 を出力！' },
+      { label: 'K_!', ch: '!', dec: 33, hex: '0x21', bin: '0010 0001', msg: '④ キー "!" 押下 ▶ ASCII 33 (0x21), VALID=1 を出力！' },
     ];
     const k = keys[this.stepIdx % 4];
     const phaseT = this._phaseT(0.68);
     const moveT = this._easeMove(phaseT, 0.1, 0.56);
 
+    this._colHeader(ctx, 10, 4, 64, 'IN 入力', '#ffd166', 'rgba(255, 209, 102, 0.10)');
+    this._colHeader(ctx, 122, 4, 104, 'モジュール機能', '#9cc4e8', 'rgba(126, 232, 255, 0.10)');
+    this._colHeader(ctx, 248, 4, 102, 'OUT 出力 ▸', '#6bf0c6', 'rgba(82, 227, 182, 0.14)');
+
     keys.forEach((item, idx) => {
-      const y = 20 + idx * 33;
+      const y = 24 + idx * 32;
       const on = idx === this.stepIdx % 4;
-      this._pill(ctx, 12, y, 58, 25, `[ ${item.ch} ]`, on, '#ffd166');
-      this._wire(ctx, [[70, y + 12], [126, 78]], on, '#ffd166');
+      this._pill(ctx, 10, y, 64, 24, `[ ${item.ch} ]`, on, '#ffd166');
+      this._wire(ctx, [[74, y + 12], [122, 84]], on, '#ffd166');
     });
 
-    this._chip(ctx, 126, 36, 98, 86, 'KEY_ASCII', 'OR×6 (18N)', '#ffd166', true);
-    this._wire(ctx, [[224, 68], [248, 68]], true, '#52e3b6');
-    this._wire(ctx, [[224, 102], [248, 102]], true, '#7ee8ff');
+    this._chip(ctx, 122, 38, 104, 92, 'KEY_ASCII', 'キー→ASCII符号化\n8bit文字コード', '#ffd166', true);
+    this._wire(ctx, [[226, 72], [248, 72]], true, '#52e3b6');
+    this._wire(ctx, [[226, 112], [248, 112]], true, '#7ee8ff');
 
-    this._box(ctx, 248, 34, 102, 54, 8, '#0b1820', '#52e3b6', 1.6);
+    this._box(ctx, 248, 34, 102, 58, 8, '#0b1820', '#52e3b6', 1.7);
     ctx.save();
+    ctx.fillStyle = '#52e3b6';
+    this._roundRect(ctx, 250.5, 38, 3.2, 50, 1.6);
+    ctx.fill();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#52e3b6';
     ctx.font = 'bold 11px ui-monospace, Menlo, monospace';
-    ctx.fillText(`${k.dec} (${k.hex})`, 299, 55);
+    ctx.fillText(`CODE=${k.dec}`, 301, 55);
     ctx.fillStyle = '#bfe9ff';
-    ctx.font = 'bold 9.5px ui-monospace, Menlo, monospace';
-    ctx.fillText(k.bin, 299, 75);
+    ctx.font = 'bold 9px ui-monospace, Menlo, monospace';
+    ctx.fillText(`${k.hex} (${k.bin})`, 301, 76, 90);
     ctx.restore();
 
-    this._pill(ctx, 258, 94, 82, 24, 'VALID = 1', true, '#7ee8ff');
+    this._outPill(ctx, 248, 100, 102, 28, 'VALID = 1', true, '#7ee8ff');
 
-    const activeY = 32 + (this.stepIdx % 4) * 33;
-    this._packet(ctx, [[70, activeY], [126, 78]], moveT, k.ch, '#ffd166', '#2e220c');
-    this._packet(ctx, [[224, 68], [248, 68]], moveT, String(k.dec), '#52e3b6', '#0d2d22');
+    const activeY = 36 + (this.stepIdx % 4) * 32;
+    this._packet(ctx, [[74, activeY], [122, 84]], moveT, k.ch, '#ffd166', '#2e220c');
+    this._packet(ctx, [[226, 72], [248, 72]], moveT, String(k.dec), '#52e3b6', '#0d2d22');
     this._caption(ctx, k.msg, this.stepIdx, 4, '#ffd166');
   }
 
@@ -3558,19 +2868,23 @@ export class StoryDiagramPlayer {
     const pix = g.rows[row];
     const bin4 = pix.toString(2).padStart(4, '0');
 
-    this._pill(ctx, 12, 34, 78, 28, `C=${g.cBits} (${g.ch})`, true, '#ffd166');
-    this._pill(ctx, 12, 82, 78, 28, `ROW = ${row}`, true, '#7ee8ff');
-    this._wire(ctx, [[90, 48], [128, 64]], true, '#ffd166');
-    this._wire(ctx, [[90, 96], [128, 86]], true, '#7ee8ff');
+    this._colHeader(ctx, 8, 4, 82, 'IN 入力', '#ffd166', 'rgba(255, 209, 102, 0.10)');
+    this._colHeader(ctx, 120, 4, 104, 'モジュール機能', '#9cc4e8', 'rgba(126, 232, 255, 0.10)');
+    this._colHeader(ctx, 248, 4, 104, 'OUT 出力 ▸', '#6bf0c6', 'rgba(82, 227, 182, 0.14)');
 
-    this._chip(ctx, 128, 34, 96, 84, 'FONT_ROM', 'MUX4_4B×4', '#52e3b6', true);
-    this._wire(ctx, [[224, 76], [250, 76]], true, '#52e3b6');
+    this._pill(ctx, 8, 42, 82, 32, `文字 C=${g.cBits}\n("${g.ch}")`, true, '#ffd166');
+    this._pill(ctx, 8, 92, 82, 32, `行 ROW = ${row}`, true, '#6ec3ff');
+    this._wire(ctx, [[90, 58], [120, 70]], true, '#ffd166');
+    this._wire(ctx, [[90, 108], [120, 96]], true, '#6ec3ff');
+
+    this._chip(ctx, 120, 36, 104, 94, 'FONT_ROM', '文字＋行番号 →\n4bit画素パターン', '#52e3b6', true);
+    this._wire(ctx, [[224, 83], [248, 83]], true, '#52e3b6');
 
     // 4x4 live dot matrix preview on right
-    this._box(ctx, 250, 22, 98, 108, 8, '#071411', '#52e3b6', 1.6);
-    const gx = 263;
-    const gy = 30;
-    const cell = 18;
+    this._box(ctx, 248, 24, 104, 120, 8, '#071411', '#52e3b6', 1.7);
+    const gx = 264;
+    const gy = 34;
+    const cell = 19;
     for (let r = 0; r < 4; r += 1) {
       const val = g.rows[r];
       const isScan = r === row;
@@ -3592,13 +2906,13 @@ export class StoryDiagramPlayer {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#9effdd';
     ctx.font = 'bold 9.5px ui-monospace, Menlo, monospace';
-    ctx.fillText(`PIX = ${bin4} (${pix})`, 299, 122);
+    ctx.fillText(`PIX = ${bin4} (${pix})`, 300, 132);
     ctx.restore();
 
-    this._caption(ctx, `文字 "${g.ch}"(${g.cBits}) の ${row}行目を走査 ▶ PIX[3:0] = ${bin4} (${pix})`, this.stepIdx % 12, 12, '#52e3b6');
+    this._caption(ctx, `文字 "${g.ch}"(${g.cBits}) の ${row}行目を走査 ▶ 出力 PIX[3:0] = ${bin4}`, this.stepIdx % 12, 12, '#52e3b6');
   }
 
-  // EX-3: CRT_CORE — VRAM (SRAM_16B) + Cursor (PC_8B) + FONT_ROM
+  // EX-3: CRT_CORE — Behavioral IN (DATA/WE/CLK) -> Internal VRAM+Cursor -> OUT (Dot Matrix PIX)
   _drawSubCrtCore(ctx) {
     const glyphs = {
       A: [6, 9, 15, 9],
@@ -3606,51 +2920,73 @@ export class StoryDiagramPlayer {
       K: [9, 12, 12, 9],
     };
     const steps = [
-      { written: ['A'], cur: 1, msg: '① WE=1, DATA=65("A") ▶ VRAM[0]へ書込、カーソル CUR 0→1！' },
-      { written: ['A', 'R'], cur: 2, msg: '② WE=1, DATA=82("R") ▶ VRAM[1]へ書込、カーソル CUR 1→2！' },
-      { written: ['A', 'R', 'K'], cur: 3, msg: '③ WE=1, DATA=75("K") ▶ VRAM[2]へ書込、カーソル CUR 2→3！' },
-      { written: ['A', 'R', 'K'], cur: 3, msg: '④ WE=0 走査 ▶ VRAM[COL] → FONT_ROM → 自作CRTに「ARK」点灯！' },
+      { data: 'DATA="A"(65)', we: 1, clk: 'rise', written: ['A'], state: 'CUR: 0→1', rule: 'WE=1 → VRAM書込', msg: '① WE=1, DATA="A", CLK↑ ▶ 内部VRAM[0]に "A" を保存しカーソル+1！' },
+      { data: 'DATA="R"(82)', we: 1, clk: 'rise', written: ['A', 'R'], state: 'CUR: 1→2', rule: 'WE=1 → VRAM書込', msg: '② WE=1, DATA="R", CLK↑ ▶ 内部VRAM[1]に "R" を保存しカーソル+1！' },
+      { data: 'DATA="K"(75)', we: 1, clk: 'rise', written: ['A', 'R', 'K'], state: 'CUR: 2→3', rule: 'WE=1 → VRAM書込', msg: '③ WE=1, DATA="K", CLK↑ ▶ 内部VRAM[2]に "K" を保存しカーソル+1！' },
+      { data: 'COL/ROW 走査', we: 0, clk: 'scan', written: ['A', 'R', 'K'], state: 'VRAM: "ARK"', rule: 'WE=0 → 画素出力', msg: '④ WE=0 ▶ 指定した列・行の4×4画素を出力 PIX として画面に描画！' },
     ];
     const s = steps[this.stepIdx % 4];
     const phaseT = this._phaseT(0.68);
-    const moveT = this._easeMove(phaseT, 0.1, 0.56);
+    const moveT = this._easeMove(phaseT, 0.08, 0.54);
 
-    this._chip(ctx, 10, 26, 76, 48, 'PC_8B', `CUR = ${s.cur}`, '#ffd166', this.stepIdx % 4 < 3);
-    this._chip(ctx, 10, 84, 76, 48, 'SRAM_16B', '16B VRAM', '#52e3b6', true);
-    this._wire(ctx, [[86, 50], [108, 98]], true, '#ffd166');
-    this._wire(ctx, [[86, 108], [116, 108]], true, '#52e3b6');
+    this._colHeader(ctx, 5, 4, 84, 'IN 入力', '#ffd166', 'rgba(255, 209, 102, 0.10)');
+    this._colHeader(
+      ctx,
+      112,
+      4,
+      104,
+      s.we ? '⚡ CLK 0→1 で書込' : '走査読出モード',
+      s.we ? '#e3c4ff' : '#7ee8ff',
+      s.we ? 'rgba(200, 155, 255, 0.20)' : 'rgba(126, 232, 255, 0.12)'
+    );
+    this._colHeader(ctx, 240, 4, 115, 'OUT 出力 (画面) ▸', '#6bf0c6', 'rgba(82, 227, 182, 0.14)');
 
-    this._chip(ctx, 116, 56, 84, 64, 'FONT_ROM', '4×4ドット', '#7ee8ff', true);
-    this._wire(ctx, [[200, 88], [220, 88]], true, '#52e3b6');
+    // Left inputs
+    this._pill(ctx, 5, 28, 84, 30, s.data, true, '#ffd166');
+    this._pill(ctx, 5, 66, 84, 30, s.we ? 'WE = 1 (書込)' : 'WE = 0 (走査)', s.we === 1, '#6ec3ff');
+    this._pill(ctx, 5, 104, 84, 30, s.we ? 'CLK 0→1' : 'CLK = 0', s.we === 1, '#c89bff');
+    this._wire(ctx, [[89, 43], [112, 56]], true, '#ffd166');
+    this._wire(ctx, [[89, 81], [112, 81]], s.we === 1, '#6ec3ff');
+    this._wire(ctx, [[89, 119], [112, 106]], s.we === 1, '#c89bff');
 
-    // Mini 3-character dot-matrix CRT on right
-    this._box(ctx, 220, 26, 130, 104, 8, '#071411', '#52e3b6', 1.6, this.stepIdx % 4 === 3 ? '#52e3b6' : '');
+    // Center CRT_CORE module box
+    this._chip(ctx, 112, 26, 104, 110, 'CRT_CORE', `${s.rule}\n内部 ${s.state}`, '#7ee8ff', true);
+    this._wire(ctx, [[216, 81], [240, 81]], true, '#52e3b6');
+
+    // Right live 3-character dot-matrix CRT screen output
+    this._box(ctx, 240, 26, 115, 110, 8, '#071411', '#52e3b6', 1.7, this.stepIdx % 4 === 3 ? '#52e3b6' : '');
     ctx.save();
     ctx.fillStyle = '#52e3b6';
     ctx.font = 'bold 8.5px ui-monospace, Menlo, monospace';
-    ctx.fillText('● 自作CRT (CRT_CORE)', 230, 42);
+    ctx.fillText('● PIX 出力画面', 249, 42);
     ctx.restore();
 
     for (let idx = 0; idx < 3; idx += 1) {
       const ch = s.written[idx];
       const rows = ch ? glyphs[ch] : [0, 0, 0, 0];
-      const ox = 232 + idx * 37;
+      const ox = 249 + idx * 33;
       const oy = 56;
       for (let r = 0; r < 4; r += 1) {
         for (let c = 0; c < 4; c += 1) {
           const on = (rows[r] >> (3 - c)) & 1;
           ctx.save();
           ctx.fillStyle = on ? '#8fffe0' : 'rgba(255,255,255,0.06)';
-          ctx.fillRect(ox + c * 7, oy + r * 7, 5, 5);
+          ctx.fillRect(ox + c * 6.3, oy + r * 6.3, 4.6, 4.6);
           ctx.restore();
         }
       }
     }
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#9effdd';
+    ctx.font = 'bold 9px ui-monospace, Menlo, monospace';
+    ctx.fillText(`表示: "${s.written.join('')}"`, 297, 124);
+    ctx.restore();
 
-    if (this.stepIdx % 4 < 3) {
-      this._packet(ctx, [[86, 108], [116, 88]], moveT, s.written[s.written.length - 1], '#ffd166', '#2e220c');
+    if (s.we) {
+      this._packet(ctx, [[96, 47], [108, 54]], moveT, s.written[s.written.length - 1], '#ffd166', '#2e220c', false, true);
     } else {
-      this._packet(ctx, [[200, 88], [228, 88]], moveT, 'PIX', '#52e3b6', '#0d2d22');
+      this._packet(ctx, [[223, 81], [234, 81]], moveT, 'PIX', '#52e3b6', '#0d2d22', false, true);
     }
 
     this._caption(ctx, s.msg, this.stepIdx, 4, this.stepIdx % 4 === 3 ? '#52e3b6' : '#7ee8ff');
