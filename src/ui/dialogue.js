@@ -8,17 +8,17 @@
  */
 
 import { CHARACTERS, SCENES } from '../data/characters.js';
-import { STAGES } from '../data/stages.js?v=68';
-import { collectTermIdsFromTexts } from '../data/glossary.js?v=68';
-import { sound } from '../audio/sound.js?v=68';
+import { STAGES } from '../data/stages.js?v=69';
+import { collectTermIdsFromTexts } from '../data/glossary.js?v=69';
+import { sound } from '../audio/sound.js?v=69';
 import {
   mountRichText,
   updateRichTextProgress,
   bindGlossaryDelegation,
   glossaryPopover,
-} from './glossaryPopover.js?v=68';
-import { StoryDiagramPlayer } from './storyDiagram.js?v=68';
-import { svgIcon } from './icons.js?v=68';
+} from './glossaryPopover.js?v=69';
+import { StoryDiagramPlayer } from './storyDiagram.js?v=69';
+import { svgIcon } from './icons.js?v=69';
 
 function stripLeadingEmoji(str) {
   return String(str ?? '')

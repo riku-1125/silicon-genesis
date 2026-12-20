@@ -1933,6 +1933,19 @@ export const STAGES = [
       reg4Cycle('③ 11 を保存 (D=11, LOAD=1, CLK↑)', 11, 1, 11),
       reg4Cycle('④ 保持確認 (D=0, LOAD=0, CLK↑ → 11のまま)', 0, 0, 11),
       reg4Cycle('⑤ 0 を保存 (D=0, LOAD=1, CLK↑)', 0, 1, 0),
+      {
+        label: '⑥ 筒抜け防止 (CLK=0のまま D=9, LOAD=1 → 0のまま)',
+        input: [...bits4(9), 1, 0],
+        expected: bits4(0),
+      },
+      {
+        label: '⑦ 立ち上がり確定 (CLK↑で9保存 → CLK=1のまま D=3, LOAD=1 → 9のまま)',
+        phases: [
+          [...bits4(9), 1, 1],
+          [...bits4(3), 1, 1],
+        ],
+        expected: bits4(9),
+      },
     ],
     rewardChip: {
       id: 'REG_4BIT',

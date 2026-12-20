@@ -3,9 +3,9 @@
  */
 
 import { CHARACTERS } from '../data/characters.js';
-import { PROLOGUE_STEPS } from '../data/prologue.js?v=68';
-import { STAGES, SUB_STAGES } from '../data/stages.js?v=68';
-import { collectTermIdsFromTexts } from '../data/glossary.js?v=68';
+import { PROLOGUE_STEPS } from '../data/prologue.js?v=69';
+import { STAGES, SUB_STAGES } from '../data/stages.js?v=69';
+import { collectTermIdsFromTexts } from '../data/glossary.js?v=69';
 import {
   isChapter1Cleared,
   isChapter2Unlocked,
@@ -20,16 +20,16 @@ import {
   isChapter6Cleared,
   isChapter7Unlocked,
   isChapter7Cleared,
-} from '../state/storage.js?v=68';
-import { sound } from '../audio/sound.js?v=68';
+} from '../state/storage.js?v=69';
+import { sound } from '../audio/sound.js?v=69';
 import {
   mountRichText,
   updateRichTextProgress,
   bindGlossaryDelegation,
   glossaryPopover,
-} from './glossaryPopover.js?v=68';
-import { EndingSceneCanvas } from './endingCanvas.js?v=68';
-import { svgIcon } from './icons.js?v=68';
+} from './glossaryPopover.js?v=69';
+import { EndingSceneCanvas } from './endingCanvas.js?v=69';
+import { svgIcon } from './icons.js?v=69';
 
 export class PrologueOverlay {
   constructor(
