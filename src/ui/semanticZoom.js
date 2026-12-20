@@ -12,8 +12,8 @@
  */
 
 import { getChipDef, computeCircuitMetrics } from '../engine/circuit.js';
-import { sound } from '../audio/sound.js?v=66';
-import { svgIcon } from './icons.js?v=66';
+import { sound } from '../audio/sound.js?v=67';
+import { svgIcon } from './icons.js?v=67';
 
 const PREFERRED_DESCEND_ORDER = [
   'ARK8_OS_HW',
@@ -138,9 +138,9 @@ function computeLayerLayout(circuit, customChips, focusNodeId = null) {
     const isPhys = n.type === 'SW' || n.type === 'PULL';
     const isBus = n.type === 'SPLIT4' || n.type === 'JOIN4' || n.type === 'SPLIT8' || n.type === 'JOIN8';
     const isFocus = n.id === focusNodeId;
-    // Focus chip gets a generous uniform portal aspect ratio while staying safely inside gutters
-    const w = isFocus ? 0.19 : isBus ? 0.052 : isPhys ? 0.14 : rawNodes.length > 14 ? 0.088 : 0.115;
-    const h = isFocus ? 0.19 : isBus ? 0.064 : isPhys ? 0.12 : rawNodes.length > 14 ? 0.084 : 0.105;
+    // Keep focus portal compact relative to neighbors so selecting a chip never crushes adjacent terminals!
+    const w = isFocus ? (rawNodes.length > 14 ? 0.115 : 0.142) : isBus ? 0.052 : isPhys ? 0.135 : rawNodes.length > 14 ? 0.088 : 0.115;
+    const h = isFocus ? (rawNodes.length > 14 ? 0.108 : 0.134) : isBus ? 0.064 : isPhys ? 0.115 : rawNodes.length > 14 ? 0.084 : 0.105;
     const obj = {
       id: n.id,
       type: n.type,
@@ -162,48 +162,54 @@ function computeLayerLayout(circuit, customChips, focusNodeId = null) {
     return obj;
   });
 
-  // Detect actual pin usage & bus widths from parent wires (e.g. MUX4_4B bus [3:0] -> MUX_4BIT scalar A0..A3)
-  const getBusWidth = (name) => {
-    const m = String(name || '').match(/\[(\d+):0\]/);
-    return m ? Number(m[1]) + 1 : 1;
+  // Automatically group consecutive scalar bit-pins (e.g. A0..A3, B0..B3, CIN -> [4, 4, 1])
+  // so EVERY bus-mode chip (MUX_4BIT, REG_4BIT, ADD_4BIT, ZERO_4BIT, etc.) maps 100% accurately!
+  const groupScalarPinWidths = (pinNames = []) => {
+    const widths = [];
+    let i = 0;
+    while (i < pinNames.length) {
+      const m = String(pinNames[i] || '').match(/^([A-Za-z_]+)0$/);
+      if (m) {
+        const prefix = m[1];
+        let k = 1;
+        while (
+          i + k < pinNames.length &&
+          String(pinNames[i + k] || '') === `${prefix}${k}`
+        ) {
+          k += 1;
+        }
+        if (k >= 2) {
+          widths.push(k);
+          i += k;
+          continue;
+        }
+      }
+      widths.push(1);
+      i += 1;
+    }
+    return widths;
   };
+
   if (circuit?.busMode) {
     for (const nd of nodes) {
-      const inW = new Map();
-      const outW = new Map();
-      let maxInPin = -1;
-      let maxOutPin = -1;
-      for (const w of wires) {
-        if (w.to?.kind === 'node' && w.to.nodeId === nd.id) {
-          maxInPin = Math.max(maxInPin, w.to.pin);
-          if (w.from?.kind === 'input') {
-            inW.set(w.to.pin, getBusWidth(inputs[w.from.pin]));
-          } else {
-            inW.set(w.to.pin, inW.get(w.to.pin) || 1);
-          }
-        }
-        if (w.from?.kind === 'node' && w.from.nodeId === nd.id) {
-          maxOutPin = Math.max(maxOutPin, w.from.pin);
-          if (w.to?.kind === 'output') {
-            outW.set(w.from.pin, getBusWidth(outputs[w.to.pin]));
-          } else {
-            outW.set(w.from.pin, outW.get(w.from.pin) || 1);
-          }
-        }
+      const cDef = customChips?.[nd.type]?.circuit ? customChips[nd.type] : getChipDef(nd.type, customChips);
+      const maxInPin = wires
+        .filter((w) => w.to?.kind === 'node' && w.to.nodeId === nd.id)
+        .reduce((m, w) => Math.max(m, w.to.pin), -1);
+      const maxOutPin = wires
+        .filter((w) => w.from?.kind === 'node' && w.from.nodeId === nd.id)
+        .reduce((m, w) => Math.max(m, w.from.pin), -1);
+
+      const inGroups = groupScalarPinWidths(cDef?.inputs || []);
+      if (inGroups.length > 0 && inGroups.length < nd.inCount && maxInPin + 1 <= inGroups.length) {
+        nd.inCount = inGroups.length;
+        nd.busInWidths = inGroups;
       }
-      if (maxInPin >= 0 && maxInPin + 1 < nd.inCount) {
-        const total = [...inW.values()].reduce((s, v) => s + v, 0);
-        if (total === nd.inCount || maxInPin + 1 < nd.inCount) {
-          nd.inCount = maxInPin + 1;
-          nd.busInWidths = Array.from({ length: nd.inCount }, (_, k) => inW.get(k) || 1);
-        }
-      }
-      if (maxOutPin >= 0 && maxOutPin + 1 < nd.outCount) {
-        const total = [...outW.values()].reduce((s, v) => s + v, 0);
-        if (total === nd.outCount || maxOutPin + 1 < nd.outCount) {
-          nd.outCount = maxOutPin + 1;
-          nd.busOutWidths = Array.from({ length: nd.outCount }, (_, k) => outW.get(k) || 1);
-        }
+
+      const outGroups = groupScalarPinWidths(cDef?.outputs || []);
+      if (outGroups.length > 0 && outGroups.length < nd.outCount && maxOutPin + 1 <= outGroups.length) {
+        nd.outCount = outGroups.length;
+        nd.busOutWidths = outGroups;
       }
     }
   }
@@ -215,8 +221,8 @@ function computeLayerLayout(circuit, customChips, focusNodeId = null) {
       for (let j = i + 1; j < nodes.length; j += 1) {
         const a = nodes[i];
         const b = nodes[j];
-        const minDx = (a.w + b.w) * 0.5 + 0.018;
-        const minDy = (a.h + b.h) * 0.5 + 0.022;
+        const minDx = (a.w + b.w) * 0.5 + 0.03;
+        const minDy = (a.h + b.h) * 0.5 + 0.026;
         const dx = b.nx - a.nx;
         const dy = b.ny - a.ny;
         const penX = minDx - Math.abs(dx);
@@ -1245,20 +1251,27 @@ export class SemanticZoomModal {
         if (wp.to?.kind === 'node') activeNodeInPins.add(`${wp.to.nodeId}:${wp.to.pin}`);
       }
 
+      const isBackward = bx < ax - 4;
+      const stub = isBackward ? Math.max(24, Math.min(64, Math.abs(ax - bx) * 0.25 + 22)) : 0;
+      const cp1x = isBackward ? ax + stub : mx;
+      const cp2x = isBackward ? bx - stub : mx;
+      const cp1y = isBackward ? ay + (by >= ay ? 18 : -18) : ay;
+      const cp2y = isBackward ? by + (by >= ay ? -18 : 18) : by;
+
       ctx.strokeStyle = active
-        ? isLeaf ? 'rgba(255, 209, 102, 0.85)' : 'rgba(82, 227, 182, 0.78)'
-        : 'rgba(120, 165, 200, 0.24)';
-      ctx.lineWidth = isLeaf ? 2.4 : active ? 1.8 : 1.4;
+        ? isLeaf ? 'rgba(255, 209, 102, 0.92)' : 'rgba(82, 227, 182, 0.86)'
+        : isNested ? 'rgba(110, 170, 198, 0.52)' : 'rgba(110, 170, 198, 0.42)';
+      ctx.lineWidth = isLeaf ? 2.4 : active ? 1.85 : isNested ? 1.55 : 1.4;
       ctx.beginPath();
       ctx.moveTo(ax, ay);
-      ctx.bezierCurveTo(mx, ay, mx, by, bx, by);
+      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, bx, by);
       ctx.stroke();
 
       if (active && !isNested) {
         const pt = (this.time * 0.55 + wp.idx * 0.17) % 1;
         const u = 1 - pt;
-        const px = u * u * u * ax + 3 * u * u * pt * mx + 3 * u * pt * pt * mx + pt * pt * pt * bx;
-        const py = u * u * u * ay + 3 * u * u * pt * ay + 3 * u * pt * pt * by + pt * pt * pt * by;
+        const px = u * u * u * ax + 3 * u * u * pt * cp1x + 3 * u * pt * pt * cp2x + pt * pt * pt * bx;
+        const py = u * u * u * ay + 3 * u * u * pt * cp1y + 3 * u * pt * pt * cp2y + pt * pt * pt * by;
         ctx.fillStyle = isLeaf ? '#ffe399' : '#b4ffe8';
         ctx.beginPath();
         ctx.arc(px, py, isLeaf ? 3.2 : 2.3, 0, Math.PI * 2);
@@ -1420,7 +1433,7 @@ export class SemanticZoomModal {
       ctx.save();
       ctx.translate(rx, ry);
       ctx.scale(nw / w, nh / h);
-      const childReveal = isNested ? 0.55 : smoothstep(0.0, 0.42, portalFrac) * 0.72 + 0.28;
+      const childReveal = isNested ? 0.78 : smoothstep(0.0, 0.42, portalFrac) * 0.5 + 0.5;
       ctx.globalAlpha *= childReveal;
       this._drawLevel(ctx, portalChild, w, h, {
         portalChild: !isNested && portalGrandChild && portalFrac > 0.35 ? portalGrandChild : null,
@@ -1438,45 +1451,42 @@ export class SemanticZoomModal {
       if (bridgeAlpha > 0.02 && portalChild.kind !== 'macro_crt' && portalChild.layout) {
         ctx.save();
         ctx.globalAlpha *= bridgeAlpha;
-        const nestedPadHalfNorm = 12 / w;
+        const childScaleX = nw / w;
+        const nestedPadHalfW = 12 * childScaleX;
+        const crispLw = Math.max(0.45, Math.min(1.4, 1.3 * childScaleX));
+        const crispHotLw = Math.max(0.65, Math.min(1.9, 1.85 * childScaleX));
 
         for (const { pIdx, cIdx } of inPairs) {
           if (!cIns[cIdx]) continue;
           const fracY = inCount <= 1 ? 0.48 : 0.12 + ((pIdx + 0.5) / inCount) * 0.68;
           const ox = rx;
           const oy = ry + fracY * nh;
-          const ix = rx + (cIns[cIdx].nx - nestedPadHalfNorm) * nw;
+          // Exact outer-left face of the nested rounded pin pad rectangle
+          const ix = rx + cIns[cIdx].nx * nw - nestedPadHalfW;
           const iy = ry + cIns[cIdx].ny * nh;
           const isHot = childActiveIn.has(cIdx);
-          ctx.strokeStyle = isHot ? 'rgba(126, 232, 255, 0.95)' : 'rgba(126, 232, 255, 0.34)';
-          ctx.lineWidth = isHot ? (isFanOutIn ? 1.3 : 1.8) : 0.95;
+          ctx.strokeStyle = isHot ? 'rgba(126, 232, 255, 0.95)' : 'rgba(126, 232, 255, 0.55)';
+          ctx.lineWidth = isHot ? (isFanOutIn ? crispLw * 1.15 : crispHotLw) : crispLw;
           ctx.beginPath();
           ctx.moveTo(ox, oy);
           ctx.bezierCurveTo((ox + ix) * 0.5, oy, (ox + ix) * 0.5, iy, ix, iy);
           ctx.stroke();
-          ctx.fillStyle = isHot ? '#b8f4ff' : 'rgba(126, 232, 255, 0.45)';
-          ctx.beginPath();
-          ctx.arc(ix, iy, isHot ? 1.7 : 1.15, 0, Math.PI * 2);
-          ctx.fill();
         }
         for (const { pIdx, cIdx } of outPairs) {
           if (!cOuts[cIdx]) continue;
           const fracY = outCount <= 1 ? 0.48 : 0.12 + ((pIdx + 0.5) / outCount) * 0.68;
           const ox = rx + nw;
           const oy = ry + fracY * nh;
-          const ix = rx + (cOuts[cIdx].nx + nestedPadHalfNorm) * nw;
+          // Exact outer-right face of the nested rounded pin pad rectangle
+          const ix = rx + cOuts[cIdx].nx * nw + nestedPadHalfW;
           const iy = ry + cOuts[cIdx].ny * nh;
           const isHot = childActiveOut.has(cIdx);
-          ctx.strokeStyle = isHot ? 'rgba(82, 227, 182, 0.95)' : 'rgba(82, 227, 182, 0.34)';
-          ctx.lineWidth = isHot ? (isFanOutOut ? 1.3 : 1.8) : 0.95;
+          ctx.strokeStyle = isHot ? 'rgba(82, 227, 182, 0.95)' : 'rgba(82, 227, 182, 0.55)';
+          ctx.lineWidth = isHot ? (isFanOutOut ? crispLw * 1.15 : crispHotLw) : crispLw;
           ctx.beginPath();
           ctx.moveTo(ix, iy);
           ctx.bezierCurveTo((ox + ix) * 0.5, iy, (ox + ix) * 0.5, oy, ox, oy);
           ctx.stroke();
-          ctx.fillStyle = isHot ? '#a8ffe2' : 'rgba(82, 227, 182, 0.45)';
-          ctx.beginPath();
-          ctx.arc(ix, iy, isHot ? 1.7 : 1.15, 0, Math.PI * 2);
-          ctx.fill();
         }
         ctx.restore();
       }
@@ -1561,6 +1571,9 @@ export class SemanticZoomModal {
     const nh = Math.max(24, nd.h * h);
     const isSw = nd.type === 'SW';
     const isPull = nd.type === 'PULL';
+    const isSplit = nd.type === 'SPLIT4' || nd.type === 'SPLIT8';
+    const isJoin = nd.type === 'JOIN4' || nd.type === 'JOIN8';
+    const isBusConn = isSplit || isJoin;
     const isHover = nd.id === this.hoverNodeId;
     const drillable = this._isNodeDrillable(nd);
 
@@ -1572,13 +1585,38 @@ export class SemanticZoomModal {
       ctx.shadowColor = isSw ? '#52e3b6' : '#ffd166';
       ctx.shadowBlur = 14;
     }
-    ctx.fillStyle = isHover ? '#1a2f44' : isSw ? '#103a2e' : isPull ? '#3b2810' : '#0b1622';
-    ctx.strokeStyle = isHover || isFocus ? '#ffd166' : isSw ? '#52e3b6' : isPull ? '#ffd166' : nd.accent;
-    ctx.lineWidth = isHover || isSw || isPull ? 2.2 : 1.3;
+    ctx.fillStyle = isHover ? '#1a2f44' : isSw ? '#103a2e' : isPull ? '#3b2810' : isBusConn ? '#09151d' : '#0b1622';
+    ctx.strokeStyle = isHover || isFocus ? '#ffd166' : isSw ? '#52e3b6' : isPull ? '#ffd166' : isBusConn ? 'rgba(82, 227, 182, 0.55)' : nd.accent;
+    ctx.lineWidth = isHover || isSw || isPull ? 2.2 : isBusConn ? 1.1 : 1.3;
+    if (isBusConn) ctx.setLineDash([3, 2]);
     this._roundRect(ctx, cx - nw * 0.5, cy - nh * 0.5, nw, nh, 7);
     ctx.fill();
     ctx.stroke();
+    ctx.setLineDash([]);
     ctx.shadowBlur = 0;
+
+    // Physical ribbon-cable split/merge glyph for 0-MOSFET bus connectors (SPL4/JON4/SPL8/JON8)
+    if (isBusConn && nw >= 30 && nh >= 22) {
+      const branches = nd.type.endsWith('8') ? 2 : 4;
+      const lx = cx - nw * 0.42;
+      const rx = cx + nw * 0.42;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(82, 227, 182, 0.65)';
+      ctx.lineWidth = 1.1;
+      for (let i = 0; i < branches; i += 1) {
+        const by = cy - nh * 0.28 + (branches === 1 ? 0 : (i / (branches - 1)) * nh * 0.56);
+        ctx.beginPath();
+        if (isSplit) {
+          ctx.moveTo(lx, cy);
+          ctx.bezierCurveTo(cx, cy, cx, by, rx, by);
+        } else {
+          ctx.moveTo(lx, by);
+          ctx.bezierCurveTo(cx, by, cx, cy, rx, cy);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // Live X-ray internal schematic peek inside EVERY drillable sibling chip!
     if (drillable && nw >= 42 && nh >= 26) {

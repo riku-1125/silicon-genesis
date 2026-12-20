@@ -1,4 +1,4 @@
-import { GOAL_SPECS } from './storyDiagramGoalSpecs.js?v=66';
+import { GOAL_SPECS } from './storyDiagramGoalSpecs.js?v=67';
 
 /**
  * SILICON GENESIS — Live Animated Logic & Physics Diagram Engine for Story Theater
@@ -11,7 +11,7 @@ import { GOAL_SPECS } from './storyDiagramGoalSpecs.js?v=66';
  * without advancing the story dialogue.
  */
 
-import { sound } from '../audio/sound.js?v=66';
+import { sound } from '../audio/sound.js?v=67';
 
 const W = 340;
 const H = 126;

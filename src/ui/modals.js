@@ -4,8 +4,8 @@
  * Campaign Map, CS History Codex, and Custom Chip Internal Schematic Inspector.
  */
 
-import { ACTS, STAGES, SUB_STAGES, SANDBOX_STAGE } from '../data/stages.js?v=66';
-import { CODEX_ENTRIES } from '../data/codex.js?v=66';
+import { ACTS, STAGES, SUB_STAGES, SANDBOX_STAGE } from '../data/stages.js?v=67';
+import { CODEX_ENTRIES } from '../data/codex.js?v=67';
 import {
   ARK4_ISA_TABLE,
   ARK8_ISA_TABLE,
@@ -14,7 +14,7 @@ import {
   stageUsesIsaTable,
   stageUsesArk8IsaTable,
   stageUsesArk8OsIsaTable,
-} from '../data/symbolReference.js?v=66';
+} from '../data/symbolReference.js?v=67';
 import {
   GLOSSARY_TERMS,
   MODULE_ENCYCLOPEDIA_IDS,
@@ -23,11 +23,11 @@ import {
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=66';
+} from '../data/glossary.js?v=67';
 import { PRIMITIVE_CHIPS, getChipDef, computeCircuitMetrics, parsePinSpec } from '../engine/circuit.js';
-import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=66';
-import { hasPinGuide } from '../engine/pinGuide.js?v=66';
-import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=66';
+import { hasStarterBoard, getStarterBoardMeta } from '../engine/blueprints.js?v=67';
+import { hasPinGuide } from '../engine/pinGuide.js?v=67';
+import { exportSiliconBlueprint } from '../engine/siliconExport.js?v=67';
 import {
   isStageUnlocked,
   countClearedMainStages,
@@ -45,14 +45,14 @@ import {
   isChapter6Cleared,
   isChapter7Unlocked,
   isChapter7Cleared,
-} from '../state/storage.js?v=66';
-import { sound } from '../audio/sound.js?v=66';
-import { StoryDiagramGroup } from './storyDiagram.js?v=66';
-import { SemanticZoomModal, buildSemanticZoomChain } from './semanticZoom.js?v=66';
-import { glossaryPopover } from './glossaryPopover.js?v=66';
-import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=66';
-import { svgIcon } from './icons.js?v=66';
-import { codexModalMethods } from './codexModalMethods.js?v=66';
+} from '../state/storage.js?v=67';
+import { sound } from '../audio/sound.js?v=67';
+import { StoryDiagramGroup } from './storyDiagram.js?v=67';
+import { SemanticZoomModal, buildSemanticZoomChain } from './semanticZoom.js?v=67';
+import { glossaryPopover } from './glossaryPopover.js?v=67';
+import { renderMiniSchematicSvg, startMiniSchematicLoop } from './miniSchematic.js?v=67';
+import { svgIcon } from './icons.js?v=67';
+import { codexModalMethods } from './codexModalMethods.js?v=67';
 
 function resolveSiliconStats(defOrMetrics, circuit = null, customChips = {}) {
   const calc = circuit ? computeCircuitMetrics(circuit, customChips) : null;
