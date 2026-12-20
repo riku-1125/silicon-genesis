@@ -420,4 +420,36 @@ export const MODULE_FUNCTION_SPECS = {
     role: 'オンボード開発環境',
     fn: '実機上で動作するミニCコンパイラ（cc）でUNIXコマンド（ls）をコンパイル・保存・実行する、ハードウェアから言語処理系までの垂直統合。',
   },
+
+  // === Mini-C Completion & UNIX Pipelines (ACT XVIII–XIX) ===
+  c_func_frame: {
+    domain: 'software',
+    role: '関数呼出',
+    fn: '引数と戻り番地をスタック上に確保・復元（PUSH / CALL / POP / RET）し、処理を再利用可能な単位へ分割する実行規約。',
+  },
+  c_ptr_array: {
+    domain: 'software',
+    role: '間接参照',
+    fn: '先頭アドレスと増分演算により連続メモリ領域（配列・文字列・バッファ）を走査・更新するポインタ抽象。',
+  },
+  c_struct_def: {
+    domain: 'software',
+    role: 'データ構造',
+    fn: '複数フィールドを連続領域へ配置し、メンバ名を「先頭番地 + 固定オフセット」へコンパイル時展開する構造体抽象。',
+  },
+  pipe_ring: {
+    domain: 'software',
+    role: 'IPCバッファ',
+    fn: '書き込み端（head）と読み出し端（tail）を分離し、生産者と消費者を FIFO 順序で結合するリングバッファ。',
+  },
+  pipe_rw_eof: {
+    domain: 'software',
+    role: 'ストリーム終端',
+    fn: 'EOF（0）境界までデータを連続読込・計数し、通信終了を確実に伝達するパイプ入出力契約。',
+  },
+  arksh_pipe_wc: {
+    domain: 'system',
+    role: 'シェルパイプライン',
+    fn: '対話シェル arksh 上で ls の出力を struct pipe 経由で wc へ連結し、小さなコマンド同士を合成実行する統合環境。',
+  },
 };

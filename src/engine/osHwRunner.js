@@ -3491,5 +3491,54 @@ export function evaluateArk8OsStage(stage, slots = {}, customChips = {}, options
     };
   }
 
+  // Chapter 8 (Stages 75–80): Mini-C Completion (Functions, Pointers, Structs) & UNIX Pipelines (`ls | wc`)!
+  if (
+    stage.id === 'stage_75' ||
+    stage.id === 'stage_76' ||
+    stage.id === 'stage_77' ||
+    stage.id === 'stage_78' ||
+    stage.id === 'stage_79' ||
+    stage.id === 'stage_80'
+  ) {
+    const targetCrt = spec.targetCrt || '';
+    const altCrt = spec.altCrt || '';
+    if (!run.haltedNormally || run.stats.faultCount !== 0 || run.final.crtText !== targetCrt) {
+      return {
+        passed: false,
+        message: `実行結果が「${run.final.crtText || '(空)'}」（FAULT=${run.stats.faultCount}）です（目標:「${targetCrt}」）。${stage.incidentBrief?.shortRule || '命令と番地を確認しよう！'}`,
+        run,
+        trace: run.trace,
+      };
+    }
+
+    const run2Opts = { hw: sharedHw, fast: true };
+    if (spec.altInitialRam) run2Opts.initialRam = spec.altInitialRam;
+    if (spec.altKeys !== undefined) run2Opts.initialKeys = spec.altKeys;
+    if (spec.altDiskFs) run2Opts.diskFs = spec.altDiskFs;
+    const run2 = runArk8OsProgram(stage, slots, customChips, run2Opts);
+    if (run2.unstable || !run2.haltedNormally || run2.stats.faultCount !== 0 || run2.final.crtText !== altCrt) {
+      return {
+        passed: false,
+        message: `別入力の汎用検証（目標:「${altCrt}」）に失敗しました（実測:「${run2.final.crtText || '(空)'}」）。固定値ではなく汎用的に動作する命令を選ぼう！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    if (stage.id === 'stage_80') {
+      return {
+        passed: true,
+        message: `第8章完全制覇！！拡張ミニC（関数・ポインタ・構造体）と struct pipe で、実機 ARK8_OS_HW 上の「ls | wc」（"${targetCrt}" ＆ "${altCrt}"）を完全実行しました！`,
+        run,
+        trace: run.trace,
+      };
+    }
+    return {
+      passed: true,
+      message: `合格！主検証「${targetCrt}」＆別入力検証「${altCrt}」を実機 ARK8_OS_HW 上で完全実行しました！`,
+      run,
+      trace: run.trace,
+    };
+  }
+
   return { passed: true, message: 'ARK8-OS ハードウェア検証完了！', run, trace: run.trace };
 }

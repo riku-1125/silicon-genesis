@@ -5,23 +5,23 @@
  * Attached onto ModalManager.prototype via Object.assign.
  */
 
-import { ACTS, STAGES } from '../data/stages.js?v=67';
-import { CODEX_ENTRIES } from '../data/codex.js?v=67';
-import { HISTORY_ERAS, CODEX_HISTORY_META } from '../data/codexHistoryMeta.js?v=67';
-import { MODULE_DOMAINS, MODULE_DOMAIN_MAP, MODULE_FUNCTION_SPECS } from '../data/moduleSpecs.js?v=67';
+import { ACTS, STAGES } from '../data/stages.js?v=68';
+import { CODEX_ENTRIES } from '../data/codex.js?v=68';
+import { HISTORY_ERAS, CODEX_HISTORY_META } from '../data/codexHistoryMeta.js?v=68';
+import { MODULE_DOMAINS, MODULE_DOMAIN_MAP, MODULE_FUNCTION_SPECS } from '../data/moduleSpecs.js?v=68';
 import {
   MODULE_ENCYCLOPEDIA_IDS,
   getGlossaryTerm,
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=67';
+} from '../data/glossary.js?v=68';
 import { computeCircuitMetrics } from '../engine/circuit.js';
-import { isChapter1Cleared, isChapter4Cleared } from '../state/storage.js?v=67';
-import { sound } from '../audio/sound.js?v=67';
-import { glossaryPopover } from './glossaryPopover.js?v=67';
-import { buildSemanticZoomChain } from './semanticZoom.js?v=67';
-import { svgIcon } from './icons.js?v=67';
+import { isChapter1Cleared, isChapter4Cleared } from '../state/storage.js?v=68';
+import { sound } from '../audio/sound.js?v=68';
+import { glossaryPopover } from './glossaryPopover.js?v=68';
+import { buildSemanticZoomChain } from './semanticZoom.js?v=68';
+import { svgIcon } from './icons.js?v=68';
 
 function esc(str) {
   return String(str ?? '')
@@ -134,6 +134,14 @@ export const codexModalMethods = {
         color: '#ff8cb0',
         actIds: [16, 17],
         actLabels: ['ACT XVI', 'ACT XVII'],
+      },
+      {
+        id: 8,
+        short: '第8章',
+        title: '第八章：ミニC拡張＆パイプ',
+        color: '#38bdf8',
+        actIds: [18, 19],
+        actLabels: ['ACT XVIII', 'ACT XIX'],
       },
     ];
 

@@ -29,8 +29,8 @@ import {
   evaluateRomStage,
   formatProgramText,
   assembleProgramText,
-} from '../engine/romRunner.js?v=67';
-import { svgIcon } from './icons.js?v=67';
+} from '../engine/romRunner.js?v=68';
+import { svgIcon } from './icons.js?v=68';
 
 const EDITABLE_OPCODES = ['LDI', 'ADD', 'SUB', 'JNZ'];
 const FALLBACK_OPCODES = {

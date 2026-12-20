@@ -12,8 +12,8 @@
  */
 
 import { getChipDef, computeCircuitMetrics } from '../engine/circuit.js';
-import { sound } from '../audio/sound.js?v=67';
-import { svgIcon } from './icons.js?v=67';
+import { sound } from '../audio/sound.js?v=68';
+import { svgIcon } from './icons.js?v=68';
 
 const PREFERRED_DESCEND_ORDER = [
   'ARK8_OS_HW',

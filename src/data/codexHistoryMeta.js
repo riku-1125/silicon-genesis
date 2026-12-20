@@ -386,4 +386,35 @@ export const CODEX_HISTORY_META = {
     modern: '本編第3章の集大成──自作 MOSFET 上で動く 8bit データ × 16bit 命令の汎用計算機。',
     wiki: { label: '8ビット', url: W('8ビット') },
   },
+  c_func_frame: {
+    era: 'os_arch', sortYear: 1972,
+    wall: '処理の再利用や再帰呼出を手作業のジャンプ先管理で行うと、すぐに破綻した。',
+    modern: 'C / Rust / Python / JS のすべての関数呼出とコールスタックで現役。',
+    people: [{ name: 'デニス・リッチー', role: 'C言語設計', wiki: W('デニス・リッチー') }],
+    wiki: { label: 'コールスタック', url: W('コールスタック') },
+  },
+  c_ptr_array: {
+    era: 'os_arch', sortYear: 1972,
+    wall: '固定番地しか書けないと、任意長の文字列や動的バッファを汎用的に処理できなかった。',
+    modern: 'OSカーネル・ドライバ・配列・スライス実装の根本機構。',
+    people: [{ name: 'デニス・リッチー', role: 'C言語設計', wiki: W('デニス・リッチー') }],
+    wiki: { label: 'ポインタ (プログラミング)', url: W('ポインタ_(プログラミング)') },
+  },
+  c_struct_def: {
+    era: 'os_arch', sortYear: 1972,
+    wall: '関連データをバラバラの変数や生オフセット数字で管理すると、保守と設計が破綻した。',
+    modern: 'OSのPCB・inode・ネットワークパケット定義やオブジェクト指向の基礎。',
+    people: [{ name: 'デニス・リッチー', role: 'C言語設計', wiki: W('デニス・リッチー') }],
+    wiki: { label: '構造体', url: W('構造体') },
+  },
+  unix_pipe: {
+    era: 'os_arch', sortYear: 1973,
+    wall: '毎回一時ファイルに書き出してから別コマンドに読ませる手順が煩雑で遅かった。',
+    modern: 'Linux/macOSのシェル（|）・Node/WebのStreams・gRPCストリーミングへ直結。',
+    people: [
+      { name: 'ケン・トンプソン', role: 'パイプ実装', wiki: W('ケン・トンプソン') },
+      { name: 'ダグラス・マキルロイ', role: 'パイプ発案', wiki: W('ダグラス・マキルロイ') },
+    ],
+    wiki: { label: 'パイプ (コンピュータ)', url: W('パイプ_(コンピュータ)') },
+  },
 };

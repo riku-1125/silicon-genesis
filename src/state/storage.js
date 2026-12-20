@@ -26,6 +26,7 @@ export function createDefaultSave() {
     chapter5Unlocked: false,
     chapter6Unlocked: false,
     chapter7Unlocked: false,
+    chapter8Unlocked: false,
     seenIntroStages: [],
     seenTheaterStages: [],    // stage IDs whose full-screen Story Theater has been shown at least once
     soundEnabled: true,
@@ -232,6 +233,24 @@ export function isChapter7Unlocked(save) {
 export function isChapter7Cleared(save) {
   const cleared = Array.isArray(save?.clearedStages) ? save.clearedStages : [];
   return cleared.includes('stage_74');
+}
+
+/**
+ * Chapter 8 (Mini-C Completion & UNIX Pipelines) unlocks upon
+ * clearing Chapter 7 (STAGE 74) or if any Chapter 8 stage is already cleared.
+ */
+export function isChapter8Unlocked(save) {
+  if (isChapter7Cleared(save)) return true;
+  const cleared = Array.isArray(save?.clearedStages) ? save.clearedStages : [];
+  return cleared.some((id) => (STAGES.find((s) => s.id === id)?.chapter || 1) >= 8);
+}
+
+/**
+ * Returns true once the player has cleared Chapter 8 Finale (STAGE 80 / id: stage_80).
+ */
+export function isChapter8Cleared(save) {
+  const cleared = Array.isArray(save?.clearedStages) ? save.clearedStages : [];
+  return cleared.includes('stage_80');
 }
 
 /**

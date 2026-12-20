@@ -8,6 +8,7 @@ import { CHAPTER4_STAGES } from './chapter4Stages.js';
 import { CHAPTER5_STAGES } from './chapter5Stages.js';
 import { CHAPTER6_STAGES } from './chapter6Stages.js';
 import { CHAPTER7_STAGES } from './chapter7Stages.js';
+import { CHAPTER8_STAGES } from './chapter8Stages.js';
 import { SUB_STAGES } from './subStages.js';
 
 export { SUB_STAGES };
@@ -138,6 +139,8 @@ export const ACTS = [
   { id: 15, roman: 'ACT XV', title: 'UNIXファイルシステム＆arksh', subtitle: 'inode・fd・永続化・最終対話シェル', color: '#ffd166', chapter: 6 },
   { id: 16, roman: 'ACT XVI', title: '文字から機械語へ', subtitle: '字句解析・セルフホスト・アセンブラ・数式スタック', color: '#7ee8ff', chapter: 7 },
   { id: 17, roman: 'ACT XVII', title: '高級言語ミニC＆自己完結UNIX', subtitle: '変数シンボル表・while制御構文・cc→ls', color: '#ff8cb0', chapter: 7 },
+  { id: 18, roman: 'ACT XVIII', title: 'ミニC言語の完成', subtitle: '関数フレーム・ポインタ/配列・構造体 struct', color: '#38bdf8', chapter: 8 },
+  { id: 19, roman: 'ACT XIX', title: '拡張Cで書くUNIXパイプライン', subtitle: 'struct pipe・EOF制御・ls | wc', color: '#a78bfa', chapter: 8 },
 ];
 
 export const STAGES = [
@@ -3393,6 +3396,7 @@ export const STAGES = [
   ...CHAPTER5_STAGES,
   ...CHAPTER6_STAGES,
   ...CHAPTER7_STAGES,
+  ...CHAPTER8_STAGES,
 ];
 
 export const SANDBOX_STAGE = {
