@@ -220,6 +220,22 @@ export class WorkbenchCanvas {
     };
   }
 
+  shrinkBoard(dw = 220, dh = 180) {
+    const prevW = this.boardW;
+    const prevH = this.boardH;
+    const prevPadW = this.boardPadW;
+    const prevPadH = this.boardPadH;
+    this.boardPadW = Math.max(0, this.boardPadW - dw);
+    this.boardPadH = Math.max(0, this.boardPadH - dh);
+    this.fitToView();
+    return {
+      boardW: this.boardW,
+      boardH: this.boardH,
+      shrunk: this.boardW < prevW || this.boardH < prevH,
+      atMin: prevPadW === 0 && prevPadH === 0,
+    };
+  }
+
   zoomBy(factor) {
     const rect = this.canvas.getBoundingClientRect();
     const cx = rect.width / 2;
