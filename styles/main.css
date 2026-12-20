@@ -12567,6 +12567,191 @@ textarea:focus-visible {
   }
 }
 
+/* Inline Paused Semantic Zoom inside Module Encyclopedia Detail View */
+.sz-inline-section {
+  margin-top: 12px;
+}
+.sz-inline-sec-lbl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sz-inline-hint {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: rgba(142, 169, 196, 0.85);
+}
+.sz-inline-shell {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(126, 232, 255, 0.2);
+  background: #060c13;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+.sz-inline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: rgba(10, 20, 32, 0.88);
+  border-bottom: 1px solid rgba(126, 232, 255, 0.14);
+}
+.sz-inline-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.sz-inline-layer {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #e6f4ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sz-inline-stats {
+  font-size: 10px;
+  color: #8ea9c4;
+  font-family: ui-monospace, Menlo, monospace;
+}
+.sz-inline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.sz-inline-act {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid rgba(126, 232, 255, 0.24);
+  background: rgba(18, 36, 54, 0.85);
+  color: #d6edff;
+  border-radius: 7px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sz-inline-act:hover {
+  border-color: rgba(255, 209, 102, 0.55);
+  color: #fff3c4;
+}
+.sz-inline-stage {
+  position: relative;
+  width: 100%;
+  height: 230px;
+  background: #060c13;
+}
+.sz-inline-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.sz-inline-crumbs {
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  padding: 4px 8px;
+}
+.sz-inline-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  background: rgba(10, 20, 32, 0.88);
+  border-top: 1px solid rgba(126, 232, 255, 0.14);
+}
+.sz-inline-play {
+  padding: 5px 10px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.sz-inline-slider-wrap {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 520px) {
+  .sz-inline-stage {
+    height: 205px;
+  }
+  .sz-inline-hint {
+    display: none;
+  }
+}
+
+/* Abstract Functional Spec Card in Module Encyclopedia */
+.cdx-fn-card {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: rgba(16, 28, 44, 0.72);
+  border: 1px solid rgba(126, 232, 255, 0.22);
+  border-left: 3px solid var(--art-accent, #52e3b6);
+}
+.cdx-fn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.cdx-fn-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #7ee8ff;
+}
+.cdx-fn-role {
+  font-size: 10px;
+  font-weight: 700;
+  color: #d7ecff;
+  background: rgba(126, 232, 255, 0.12);
+  border: 1px solid rgba(126, 232, 255, 0.28);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.cdx-fn-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.62;
+  color: #e4f0fb;
+}
+.cdx-fn-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.cdx-domain-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--dom-c, #7ee8ff);
+  background: color-mix(in srgb, var(--dom-c, #7ee8ff) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dom-c, #7ee8ff) 38%, transparent);
+  border-radius: 999px;
+  padding: 1px 6px;
+  vertical-align: middle;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+.cdx-domain-pill.is-lg {
+  font-size: 10px;
+  padding: 2px 8px;
+  margin-left: 0;
+}
+
 /* ============================================================================
    CS HISTORY TIMELINE, STUDY CARDS & WIKIPEDIA LINKS (v64)
    ============================================================================ */

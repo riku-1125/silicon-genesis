@@ -6,7 +6,7 @@
  *   Row 2 (.lab-tool-strip): horizontally scrollable mode-specific tools
  */
 
-import { svgIcon } from './icons.js?v=64';
+import { svgIcon } from './icons.js?v=65';
 
 const LAB_MODES = [
   { id: 'circuit', label: '回路', icon: 'cpu', unlockKey: null, lockHint: '' },

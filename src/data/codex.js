@@ -54,7 +54,7 @@ export const CODEX_ENTRIES = {
   },
   not_gate: {
     id: 'not_gate',
-    term: 'NOTゲート（インバーター）',
+    term: 'NOTゲート（インバータ）',
     act: 'ACT I',
     subtitle: '0を1に、1を0へひっくり返す「否定」の最小単位',
     year: '1854',
@@ -134,7 +134,7 @@ export const CODEX_ENTRIES = {
   },
   mux_selector: {
     id: 'mux_selector',
-    term: 'マルチプレクサ（MUX / データセレクタ）',
+    term: 'マルチプレクサ（MUX）',
     act: 'ACT III',
     subtitle: '電気の進路を切り替える「分岐」のハードウェア',
     year: '1950s',

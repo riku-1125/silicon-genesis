@@ -52,6 +52,8 @@ export class WorkbenchCanvas {
     this.inputBits = [];
     this.boardW = BASE_BOARD_W;
     this.boardH = 380;
+    this.boardPadW = 0;
+    this.boardPadH = 0;
 
     // Camera transform (screen = world * scale + offset)
     this.scale = 1;
@@ -92,6 +94,8 @@ export class WorkbenchCanvas {
 
     if (stageChanged) {
       this.pinGuide = null;
+      this.boardPadW = 0;
+      this.boardPadH = 0;
     }
 
     if (stageChanged || fit) {
@@ -184,16 +188,16 @@ export class WorkbenchCanvas {
     if (isLandscape) {
       // Landscape phone / tablet: keep buttons chunky on short screens and fill full widescreen width!
       const idealH = availH >= 460 ? Math.max(minH, Math.min(620, Math.round(availH * 0.96))) : minH;
-      this.boardH = clamp(Math.max(idealH, maxNodeBottom), minH, 900);
+      this.boardH = clamp(Math.max(idealH + this.boardPadH, maxNodeBottom), minH, 2000);
       const sy = availH / this.boardH;
       const wideWorldW = sy > 0 ? Math.floor(availW / sy) : BASE_BOARD_W;
-      this.boardW = clamp(Math.max(BASE_BOARD_W, wideWorldW, maxNodeRight), BASE_BOARD_W, 1280);
+      this.boardW = clamp(Math.max(BASE_BOARD_W + this.boardPadW, wideWorldW, maxNodeRight), BASE_BOARD_W, 2400);
     } else {
       // Portrait phone / tablet: expand boardH vertically so the PCB fills the entire workbench height!
-      this.boardW = clamp(Math.max(BASE_BOARD_W, maxNodeRight), BASE_BOARD_W, 1180);
+      this.boardW = clamp(Math.max(BASE_BOARD_W + this.boardPadW, maxNodeRight), BASE_BOARD_W, 2400);
       const sx = availW / this.boardW;
       const portraitWorldH = sx > 0 ? Math.floor(availH / sx) : minH;
-      this.boardH = clamp(Math.max(minH, portraitWorldH, maxNodeBottom), minH, 1120);
+      this.boardH = clamp(Math.max(minH + this.boardPadH, portraitWorldH, maxNodeBottom), minH, 2000);
     }
 
     const sx = availW / this.boardW;
@@ -201,6 +205,19 @@ export class WorkbenchCanvas {
     this.scale = clamp(Math.min(sx, sy), 0.34, 2.4);
     this.offsetX = (rect.width - this.boardW * this.scale) / 2;
     this.offsetY = padTop + (availH - this.boardH * this.scale) / 2;
+  }
+
+  expandBoard(dw = 220, dh = 180) {
+    const prevW = this.boardW;
+    const prevH = this.boardH;
+    this.boardPadW = Math.min(1800, this.boardPadW + dw);
+    this.boardPadH = Math.min(1400, this.boardPadH + dh);
+    this.fitToView();
+    return {
+      boardW: this.boardW,
+      boardH: this.boardH,
+      expanded: this.boardW > prevW || this.boardH > prevH,
+    };
   }
 
   zoomBy(factor) {
@@ -216,7 +233,7 @@ export class WorkbenchCanvas {
   }
 
   /** Finds a clean unoccupied board position for auto-placing a chip. */
-  findOpenSpot(chipType) {
+  findOpenSpot(chipType, _didExpand = false) {
     const dim = this.getChipDimensions(chipType);
     const midX = this.boardW / 2;
     const minX = NODE_MIN_X;
@@ -262,10 +279,70 @@ export class WorkbenchCanvas {
         if (!overlaps) return { x, y };
       }
     }
+    // Board is full — auto-expand once and pick the first clean slot in the new area!
+    if (!_didExpand && this.boardW < 2400) {
+      this.expandBoard(200, 140);
+      return this.findOpenSpot(chipType, true);
+    }
     return {
       x: snap(clamp(this.boardW / 2 - dim.w / 2 + ((Math.random() * 64) | 0) - 32, minX, maxX)),
       y: snap(clamp(this.boardH / 2 - dim.h / 2 + ((Math.random() * 64) | 0) - 32, minY, maxY)),
     };
+  }
+
+  /** Returns true if placing `chipType` at (x, y) overlaps another node (including pin lead margin). */
+  _overlapsOtherNode(nodeId, chipType, x, y, padX = 16, padY = 12) {
+    const dim = this.getChipDimensions(chipType);
+    const l1 = x - padX;
+    const r1 = x + dim.w + padX;
+    const t1 = y - padY;
+    const b1 = y + dim.h + padY;
+    return (this.circuit?.nodes || []).some((n) => {
+      if (n.id === nodeId) return false;
+      const nd = this.getChipDimensions(n.type);
+      const l2 = n.x;
+      const r2 = n.x + nd.w;
+      const t2 = n.y;
+      const b2 = n.y + nd.h;
+      return l1 < r2 && r1 > l2 && t1 < b2 && b1 > t2;
+    });
+  }
+
+  /** Snaps a dropped node to the nearest unoccupied grid spot so chips never stack. */
+  _resolveNonOverlappingSpot(node, rawX, rawY, fallbackX, fallbackY) {
+    const dim = this.getChipDimensions(node.type);
+    const minX = NODE_MIN_X;
+    const maxX = Math.max(minX, this.boardW - NODE_MIN_X - dim.w);
+    const minY = this.boardH >= 640 ? 78 : 48;
+    const maxY = Math.max(minY, this.boardH - dim.h - 16);
+
+    const sx = snap(clamp(rawX, minX, maxX));
+    const sy = snap(clamp(rawY, minY, maxY));
+    if (!this._overlapsOtherNode(node.id, node.type, sx, sy)) {
+      return { x: sx, y: sy };
+    }
+
+    // Expanding square ring search on the snap grid for the closest free slot
+    const step = 20;
+    for (let ring = 1; ring <= 14; ring += 1) {
+      let best = null;
+      let bestDist = Infinity;
+      for (let gx = -ring; gx <= ring; gx += 1) {
+        for (let gy = -ring; gy <= ring; gy += 1) {
+          if (Math.abs(gx) !== ring && Math.abs(gy) !== ring) continue;
+          const cx = snap(clamp(sx + gx * step, minX, maxX));
+          const cy = snap(clamp(sy + gy * step, minY, maxY));
+          if (this._overlapsOtherNode(node.id, node.type, cx, cy)) continue;
+          const d = Math.hypot(cx - sx, cy - sy);
+          if (d < bestDist) {
+            bestDist = d;
+            best = { x: cx, y: cy };
+          }
+        }
+      }
+      if (best) return best;
+    }
+    return { x: fallbackX, y: fallbackY };
   }
 
   _isBusMode() {
@@ -921,12 +998,15 @@ export class WorkbenchCanvas {
       } else if (wasGesture?.kind === 'dragNode' && wasGesture.moved) {
         const node = this.circuit?.nodes.find((n) => n.id === wasGesture.nodeId);
         if (node) {
-          const dim = this.getChipDimensions(node.type);
-          const minX = NODE_MIN_X;
-          const maxX = Math.max(minX, this.boardW - NODE_MIN_X - dim.w);
-          const minY = this.boardH >= 640 ? 78 : 48;
-          node.x = snap(clamp(node.x, minX, maxX));
-          node.y = snap(clamp(node.y, minY, this.boardH - dim.h - 16));
+          const resolved = this._resolveNonOverlappingSpot(
+            node,
+            node.x,
+            node.y,
+            wasGesture.origX,
+            wasGesture.origY
+          );
+          node.x = resolved.x;
+          node.y = resolved.y;
           this.cb.onMoveChip?.(node.id, node.x, node.y);
         }
       } else if (wasGesture?.kind === 'pan' && !wasGesture.moved) {

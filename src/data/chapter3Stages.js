@@ -125,8 +125,8 @@ export const CHAPTER3_STAGES = [
     chapter: 3,
     code: '27',
     busMode: true,
-    title: 'リボンケーブル解禁・4入力セレクタ',
-    revealedTitle: '4入力4ビット・セレクタ（MUX4_4B）',
+    title: 'リボンケーブル解禁・4入力マルチプレクサ',
+    revealedTitle: '4入力4ビット・マルチプレクサ（MUX4_4B）',
     scene: 'horizon_camp',
     storyBgm: 'story',
     widget: 'data_bus',
@@ -150,7 +150,7 @@ export const CHAPTER3_STAGES = [
     },
     allowedPrimitives: ['NAND', 'CONST_0', 'CONST_1'],
     allowedCustomChips: [...CH12_CHIPS],
-    plainGoal: '4本の4ビット・リボン束線（D0〜D3）から、2ビット選択（S0, S1）で1つを選ぶ 4入力セレクタを作ろう！',
+    plainGoal: '4本の4ビット・リボン束線（D0〜D3）から、2ビット選択（S0, S1）で1つを選ぶ 4入力マルチプレクサを作ろう！',
     beginnerNote:
       'ここから「4ビット・リボンケーブル（バス束線）」が使えます！太い端子 D[3:0] は1本の操作で4ビットまとめて配線でき、裏では1ビットずつあなたのMOSFETへ完全に繋がっています。2入力の MUX_4B をトーナメント表のように3個組もう！',
     introDialogue: [
@@ -167,12 +167,12 @@ export const CHAPTER3_STAGES = [
         speaker: 'kagari',
         visualCard: {
           tag: '新技術解放：物理リボンケーブル（4bit / 8bit バス束線）',
-          title: '🔌 4本の銅線を1本の帯へ！ MUX_4B × 3 で 4入力セレクタ',
+          title: '🔌 4本の銅線を1本の帯へ！ MUX_4B × 3 で 4入力マルチプレクサ',
           anim: 'goal_mux4_4b',
           rule: 'S1=0なら (S0で D0 / D1)、S1=1なら (S0で D2 / D3) を選ぶトーナメント構造！',
           accent: '#56ccf2',
         },
-        text: 'そこで地上開拓の新道具──【バス束線（リボンケーブル）】を解禁しよう！ 4本の平行銅線を1個のコネクタに圧着しただけの純粋な物理配線だから、裏では1ビットずつ君の MOSFET へそのまま繋がる。さあ MUX_4B を3個組んで、4系統セレクタ【MUX4_4B】を作ってくれ！',
+        text: 'そこで地上開拓の新道具──【バス束線（リボンケーブル）】を解禁しよう！ 4本の平行銅線を1個のコネクタに圧着しただけの純粋な物理配線だから、裏では1ビットずつ君の MOSFET へそのまま繋がる。さあ MUX_4B を3個組んで、4入力マルチプレクサ【MUX4_4B】を作ってくれ！',
       },
     ],
     outroDialogue: [
@@ -183,7 +183,7 @@ export const CHAPTER3_STAGES = [
       {
         speaker: 'kagari',
         visualCard: {
-          tag: 'モジュール図鑑へ登録：4入力4ビットセレクタ',
+          tag: 'モジュール図鑑へ登録：4入力4ビット・マルチプレクサ',
           title: '🔌 MUX4_4B（96 NAND）完成！',
           anim: 'mux4_4b',
           rule: '次はいよいよ、電源ONのまま何度でも書き換えられる本物のメモリ【RAM_4W】へ！',
@@ -208,7 +208,7 @@ export const CHAPTER3_STAGES = [
       id: 'MUX4_4B',
       name: 'MUX4_4B',
       shortName: 'MX4',
-      titleJa: '4入力4ビットセレクタ',
+      titleJa: '4入力4ビット・マルチプレクサ',
       descJa: 'S0, S1 (00〜11) で4系統の4ビット束線から1つを選ぶマルチプレクサ。',
       color: '#1f6f8b',
       accent: '#56ccf2',
@@ -704,17 +704,17 @@ export const CHAPTER3_STAGES = [
     chapter: 3,
     code: '33',
     busMode: true,
-    title: '1バイトの交差点・8bit 4入力セレクタ',
-    revealedTitle: '4入力8ビット・セレクタ（MUX4_8B）',
+    title: '1バイトの交差点・8bit 4入力マルチプレクサ',
+    revealedTitle: '4入力8ビット・マルチプレクサ（MUX4_8B）',
     scene: 'horizon_camp',
     storyBgm: 'story',
     widget: 'data_bus',
     mode: 'combinational',
     incidentBrief: {
       where: '開拓拠点ホライズン・8ビットデータバス切替盤',
-      trouble: 'これから作る「4本の8bitレジスタ（R0〜R3）」「16バイトSRAM」「CPUのデータ書戻し」のすべてで、8ビット束線4系統から1本を選ぶ共通セレクタが必要になる！',
+      trouble: 'これから作る「4本の8bitレジスタ（R0〜R3）」「16バイトSRAM」「CPUのデータ書戻し」のすべてで、8ビット束線4系統から1本を選ぶ共通マルチプレクサが必要になる！',
       condition: '4本の8ビット入力 D0[7:0]〜D3[7:0] から、S0,S1 (00〜11) で選んだ1本を Y[7:0] へ出力せよ！',
-      shortRule: '4入力を SPLIT8 で下位4/上位4に分け、MUX4_4B × 2 と JOIN8 で8ビット4入力セレクタを組め！',
+      shortRule: '4入力を SPLIT8 で下位4/上位4に分け、MUX4_4B × 2 と JOIN8 で8ビット4入力マルチプレクサを組め！',
       stakes: 'レジスタファイル・SRAM・PC・CPUすべてに共通投入する最重要バス切替モジュールを作る',
     },
     inputs: ['D0[7:0]', 'D1[7:0]', 'D2[7:0]', 'D3[7:0]', 'S0', 'S1'],
@@ -730,12 +730,12 @@ export const CHAPTER3_STAGES = [
     allowedCustomChips: [...CH12_CHIPS, 'MUX4_4B', 'RAM_4W', 'ADD_8B', 'REG_8B', 'XOR_4B', 'ALU_8B'],
     plainGoal: 'Stage 27 の MUX4_4B を2個（下位4bit用・上位4bit用）並列に並べて、1バイト×4系統を切り替える【MUX4_8B】を作ろう！',
     beginnerNote:
-      'S1 をアース0に固定すれば「2入力の8bitセレクタ」としてもそのまま使える超万能チップです！ これ1つ作れば、以降の全8bit切替が劇的にスッキリします。',
+      'S1 をアース0に固定すれば「2入力の8bitマルチプレクサ」としてもそのまま使える超万能チップです！ これ1つ作れば、以降の全8bit切替が劇的にスッキリします。',
     introDialogue: [
       {
         speaker: 'kagari',
         showIncident: true,
-        text: 'さあ、ここから ACT IX──本格8ビット汎用計算機【ARK8_SYS】の組み立てだ！ その要になる「8ビット4系統バスセレクタ【MUX4_8B】」を最初に1つだけ作っておこう。',
+        text: 'さあ、ここから ACT IX──本格8ビット汎用計算機【ARK8_SYS】の組み立てだ！ その要になる「8ビット4入力マルチプレクサ【MUX4_8B】」を最初に1つだけ作っておこう。',
       },
       {
         speaker: 'hako',
@@ -763,8 +763,8 @@ export const CHAPTER3_STAGES = [
       id: 'MUX4_8B',
       name: 'MUX4_8B',
       shortName: 'MX8',
-      titleJa: '4入力8ビットセレクタ',
-      descJa: '4系統の8ビットバスから S0,S1 で1つを選ぶ汎用セレクタ（S1=0で2入力8bitMUXにもなる）。',
+      titleJa: '4入力8ビット・マルチプレクサ',
+      descJa: '4系統の8ビットバスから S0,S1 で1つを選ぶ汎用マルチプレクサ（S1=0で2入力8bitMUXにもなる）。',
       color: '#1b6d7c',
       accent: '#56ccf2',
     },
@@ -1084,7 +1084,7 @@ export const CHAPTER3_STAGES = [
     allowedCustomChips: [...CH12_CHIPS, 'MUX4_4B', 'RAM_4W', 'ADD_8B', 'REG_8B', 'XOR_4B', 'ALU_8B', 'MUX4_8B', 'REGFILE_4', 'RAM4_8B', 'SRAM_16B'],
     plainGoal: 'RST で 0番地へ戻り、HALT で停止し、JNZ（BR=1 かつ V≠0）で J へジャンプ、それ以外は +1 で進む【PC_8B】を作ろう！',
     beginnerNote:
-      '「PC + 1」は ADD_8B(PC, アース0, CIN=でんち1) で簡単に作れます！ また MUX4_8B は S1=アース0 にすれば「0=PC+1 ／ 1=J」の2択セレクタとして使えます。REG_8B.LOAD に NOT(HALT) を繋げば HALT=1 でピタッと止まります！',
+      '「PC + 1」は ADD_8B(PC, アース0, CIN=でんち1) で簡単に作れます！ また MUX4_8B は S1=アース0 にすれば「0=PC+1 ／ 1=J」の2入力マルチプレクサとして使えます。REG_8B.LOAD に NOT(HALT) を繋げば HALT=1 でピタッと止まります！',
     introDialogue: [
       {
         speaker: 'hako',

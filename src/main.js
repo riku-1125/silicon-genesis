@@ -2,7 +2,7 @@
  * SILICON GENESIS — Main Application Orchestrator
  */
 
-import { STAGES, SUB_STAGES, ACTS, getStageById } from './data/stages.js?v=64';
+import { STAGES, SUB_STAGES, ACTS, getStageById } from './data/stages.js?v=65';
 import {
   buildChapter1EndingSteps,
   buildChapter2EndingSteps,
@@ -11,7 +11,7 @@ import {
   buildChapter5EndingSteps,
   buildChapter6EndingSteps,
   buildChapter7EndingSteps,
-} from './data/endings.js?v=64';
+} from './data/endings.js?v=65';
 import {
   PRIMITIVE_CHIPS,
   getChipDef,
@@ -32,8 +32,8 @@ import {
   provisionStandardChips,
   hasStarterBoard,
   buildStarterCircuit,
-} from './engine/blueprints.js?v=64';
-import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=64';
+} from './engine/blueprints.js?v=65';
+import { hasPinGuide, computePinGuideStep } from './engine/pinGuide.js?v=65';
 import {
   loadSaveData,
   persistSaveData,
@@ -49,7 +49,7 @@ import {
   isChapter7Unlocked,
   upsertLabSlot,
   deleteLabSlot,
-} from './state/storage.js?v=64';
+} from './state/storage.js?v=65';
 import {
   SANDBOX_PIN_PROFILES,
   CIRCUIT_LAB_PRESETS,
@@ -57,24 +57,24 @@ import {
   ARK8_LAB_PRESETS,
   ARKOS_LAB_PRESETS,
   buildSandboxStageConfig,
-} from './data/sandboxPresets.js?v=64';
-import { runArk8OsProgram, makeArk8OsInstruction } from './engine/osHwRunner.js?v=64';
-import { sound } from './audio/sound.js?v=64';
-import { SceneCanvas } from './ui/sceneCanvas.js?v=64';
-import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=64';
-import { PhysicsLabCanvas } from './ui/physicsLab.js?v=64';
-import { AssemblyIdePanel } from './ui/assemblyIde.js?v=64';
-import { Ark8IdePanel } from './ui/ark8Ide.js?v=64';
-import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=64';
-import { LabToolbar } from './ui/labBar.js?v=64';
-import { ArkshTerminal } from './ui/arkshTerminal.js?v=64';
-import { DialogueController } from './ui/dialogue.js?v=64';
-import { ModalManager } from './ui/modals.js?v=64';
-import { PrologueOverlay } from './ui/prologue.js?v=64';
-import { glossaryPopover } from './ui/glossaryPopover.js?v=64';
-import { LiquidGlassMenu } from './ui/glassMenu.js?v=64';
-import { svgIcon } from './ui/icons.js?v=64';
-import { freeLabMethods } from './lab/freeLabMethods.js?v=64';
+} from './data/sandboxPresets.js?v=65';
+import { runArk8OsProgram, makeArk8OsInstruction } from './engine/osHwRunner.js?v=65';
+import { sound } from './audio/sound.js?v=65';
+import { SceneCanvas } from './ui/sceneCanvas.js?v=65';
+import { WorkbenchCanvas } from './ui/workbenchCanvas.js?v=65';
+import { PhysicsLabCanvas } from './ui/physicsLab.js?v=65';
+import { AssemblyIdePanel } from './ui/assemblyIde.js?v=65';
+import { Ark8IdePanel } from './ui/ark8Ide.js?v=65';
+import { Ark8OsIdePanel } from './ui/ark8OsIde.js?v=65';
+import { LabToolbar } from './ui/labBar.js?v=65';
+import { ArkshTerminal } from './ui/arkshTerminal.js?v=65';
+import { DialogueController } from './ui/dialogue.js?v=65';
+import { ModalManager } from './ui/modals.js?v=65';
+import { PrologueOverlay } from './ui/prologue.js?v=65';
+import { glossaryPopover } from './ui/glossaryPopover.js?v=65';
+import { LiquidGlassMenu } from './ui/glassMenu.js?v=65';
+import { svgIcon } from './ui/icons.js?v=65';
+import { freeLabMethods } from './lab/freeLabMethods.js?v=65';
 
 class SiliconGenesisApp {
   constructor() {
@@ -418,6 +418,7 @@ class SiliconGenesisApp {
       btnZoomOut: $('btn-zoom-out'),
       btnResetView: $('btn-reset-view'),
       btnZoomIn: $('btn-zoom-in'),
+      btnBoardExpand: $('btn-board-expand'),
       btnClearBoard: $('btn-clear-board'),
       btnClockPulse: $('btn-clock-pulse'),
       btnNextStageQuick: $('btn-next-stage-quick'),
@@ -829,6 +830,16 @@ class SiliconGenesisApp {
       sound.playSwitch(true);
       this.workbench.zoomBy(1.22);
     });
+    this.dom.btnBoardExpand?.addEventListener('click', () => {
+      if (this.stage?.mode === 'physics') return;
+      const res = this.workbench.expandBoard(220, 180);
+      sound.playSwitch(res.expanded);
+      this.showToast(
+        res.expanded
+          ? `基板エリアを広げました（${res.boardW}×${res.boardH}）`
+          : '基板エリアは最大サイズです'
+      );
+    });
     this.dom.btnClearBoard.addEventListener('click', () => {
       if (this._isAsmStage(this.stage)) {
         this._getActiveIde(this.stage).clearAll();
@@ -1232,6 +1243,7 @@ class SiliconGenesisApp {
     this.dom.btnUndo.classList.toggle('hidden', isPhysics);
     this.dom.btnZoomOut?.classList.toggle('hidden', isPhysics);
     this.dom.btnZoomIn?.classList.toggle('hidden', isPhysics);
+    this.dom.btnBoardExpand?.classList.toggle('hidden', isPhysics);
     this.selection = { nodeId: null, wireId: null, pendingPin: null, armedChipType: null };
     this._renderSelectionToolbar();
 
@@ -2919,7 +2931,7 @@ class SiliconGenesisApp {
         }
       });
       navigator.serviceWorker
-        .register('./sw.js?v=64', { updateViaCache: 'none' })
+        .register('./sw.js?v=65', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     }

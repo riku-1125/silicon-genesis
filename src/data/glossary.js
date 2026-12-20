@@ -264,7 +264,7 @@ export const GLOSSARY_TERMS = {
   // =========================================================================
   not_gate: {
     id: 'not_gate',
-    title: 'NOTゲート（インバーター）',
+    title: 'NOTゲート（インバータ）',
     reading: 'NOT Gate / Inverter',
     category: 'ACT I · 論理ゲート',
     act: 1,
@@ -513,7 +513,7 @@ export const GLOSSARY_TERMS = {
   },
   mux_4bit: {
     id: 'mux_4bit',
-    title: '4ビット切替バス（MUX_4B）',
+    title: '4ビット・マルチプレクサ（MUX_4B）',
     reading: '4-Bit Data Bus Multiplexer',
     category: 'ACT III · 経路制御モジュール',
     act: 3,
@@ -1061,7 +1061,7 @@ export const GLOSSARY_TERMS = {
   },
   mux4_4b: {
     id: 'mux4_4b',
-    title: 'MUX4_4B（4入力4ビットセレクタ）',
+    title: '4入力4ビット・マルチプレクサ（MUX4_4B）',
     reading: '4-to-1 4-Bit Multiplexer',
     category: 'ACT VIII · バス束線＆8ビット基礎',
     act: 8,
@@ -1070,7 +1070,7 @@ export const GLOSSARY_TERMS = {
     unlockClearedStage: 'stage_27',
     unlockLabel: 'STAGE 27 クリア',
     summary:
-      '2ビット選択線（S0, S1）で、4系統の4ビット束線（D0〜D3）から1つを選んで出力するトーナメント型セレクタ。RAM_4W の読み出し口として必須です。',
+      '2ビット選択線（S0, S1）で、4系統の4ビット束線（D0〜D3）から1つを選んで出力するトーナメント型マルチプレクサ。RAM_4W の読み出し口として必須です。',
     analogy: '4つの発電パネルから1つを切り替えて計器へ映す4連ロータリースイッチ。',
     pins: { inputs: ['D0[3:0]', 'D1[3:0]', 'D2[3:0]', 'D3[3:0]', 'S0', 'S1'], outputs: ['Y[3:0]'] },
     anim: 'mux4_4b',
@@ -1180,7 +1180,7 @@ export const GLOSSARY_TERMS = {
   },
   mux4_8b: {
     id: 'mux4_8b',
-    title: 'MUX4_8B（4入力8ビットセレクタ）',
+    title: '4入力8ビット・マルチプレクサ（MUX4_8B）',
     reading: '4-to-1 8-Bit Multiplexer',
     category: 'ACT VIII · バス束線＆8ビット基礎',
     act: 8,
@@ -1189,7 +1189,7 @@ export const GLOSSARY_TERMS = {
     unlockClearedStage: 'stage_33',
     unlockLabel: 'STAGE 33 クリア',
     summary:
-      '4系統の8ビット束線から S0,S1 で1本を選ぶ汎用セレクタ。S1=0 に固定すれば2入力8ビットMUXとしても使える万能切替モジュールです。',
+      '4系統の8ビット束線から S0,S1 で1本を選ぶ汎用マルチプレクサ。S1=0 に固定すれば2入力8ビットMUXとしても使える万能切替モジュールです。',
     analogy: '1バイト幅の4車線高速道路を1本へ合流させるジャンクション。',
     pins: { inputs: ['D0[7:0]', 'D1[7:0]', 'D2[7:0]', 'D3[7:0]', 'S0', 'S1'], outputs: ['Y[7:0]'] },
     anim: 'mux4_8b',
@@ -2506,7 +2506,7 @@ const TERM_ALIASES = [
   ['NAND（ナンド）', 'nand'],
   ['NAND', 'nand'],
   ['ICチップ', 'ic_chip'],
-  ['NOTゲート（インバーター）', 'not_gate'],
+  ['NOTゲート（インバータ）', 'not_gate'],
   ['NOTゲート', 'not_gate'],
   ['NOT', 'not_gate'],
   ['ANDゲート（論理積）', 'and_gate'],
@@ -2531,7 +2531,7 @@ const TERM_ALIASES = [
   ['4ビット加算器', 'ripple_adder'],
   ['ADD_4B', 'ripple_adder'],
   ['4ビット・マルチプレクサ', 'mux_4bit'],
-  ['4ビット切替バス', 'mux_4bit'],
+  ['4ビット・マルチプレクサ', 'mux_4bit'],
   ['MUX_4B', 'mux_4bit'],
   ['マルチプレクサ（MUX）', 'mux'],
   ['マルチプレクサ', 'mux'],

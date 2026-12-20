@@ -5,22 +5,23 @@
  * Attached onto ModalManager.prototype via Object.assign.
  */
 
-import { ACTS, STAGES } from '../data/stages.js?v=64';
-import { CODEX_ENTRIES } from '../data/codex.js?v=64';
-import { HISTORY_ERAS, CODEX_HISTORY_META } from '../data/codexHistoryMeta.js?v=64';
+import { ACTS, STAGES } from '../data/stages.js?v=65';
+import { CODEX_ENTRIES } from '../data/codex.js?v=65';
+import { HISTORY_ERAS, CODEX_HISTORY_META } from '../data/codexHistoryMeta.js?v=65';
+import { MODULE_DOMAINS, MODULE_DOMAIN_MAP, MODULE_FUNCTION_SPECS } from '../data/moduleSpecs.js?v=65';
 import {
   MODULE_ENCYCLOPEDIA_IDS,
   getGlossaryTerm,
   getModulesForCodexId,
   isGlossaryTermUnlocked,
   isModuleEncyclopediaUnlocked,
-} from '../data/glossary.js?v=64';
+} from '../data/glossary.js?v=65';
 import { computeCircuitMetrics } from '../engine/circuit.js';
-import { isChapter1Cleared, isChapter4Cleared } from '../state/storage.js?v=64';
-import { sound } from '../audio/sound.js?v=64';
-import { glossaryPopover } from './glossaryPopover.js?v=64';
-import { buildSemanticZoomChain } from './semanticZoom.js?v=64';
-import { svgIcon } from './icons.js?v=64';
+import { isChapter1Cleared, isChapter4Cleared } from '../state/storage.js?v=65';
+import { sound } from '../audio/sound.js?v=65';
+import { glossaryPopover } from './glossaryPopover.js?v=65';
+import { buildSemanticZoomChain } from './semanticZoom.js?v=65';
+import { svgIcon } from './icons.js?v=65';
 
 function esc(str) {
   return String(str ?? '')
@@ -164,6 +165,7 @@ export const codexModalMethods = {
     let searchQuery = '';
     let unlockedOnly = false;
     let historySort = 'timeline'; // 'timeline' | 'chapter'
+    let moduleSort = 'domain'; // 'domain' | 'chapter'
     let savedListScrollTop = 0;
 
     if (initialModuleId) {
@@ -397,73 +399,71 @@ export const codexModalMethods = {
       if (activeTab === 'modules') {
         let shownUnlocked = 0;
         let shownLocked = 0;
-        const visibleActs = ACTS.filter((act) => {
-          if (selectedChapter !== 'all' && getChapterForActId(act.id).id !== selectedChapter) return false;
-          return moduleEntries.some((m) => (m.act ?? 0) === act.id);
-        });
+        const modSortBarHtml = `
+          <div class="cdx-hist-sortbar" role="group" aria-label="モジュールの並び順">
+            <button type="button" class="cdx-hist-sort-btn ${moduleSort === 'domain' ? 'active' : ''}" data-mod-sort="domain">${svgIcon('layers', 'xs')} <span>役割分類順</span></button>
+            <button type="button" class="cdx-hist-sort-btn ${moduleSort === 'chapter' ? 'active' : ''}" data-mod-sort="chapter">${svgIcon('book', 'xs')} <span>ゲームの章順</span></button>
+          </div>
+        `;
 
-        const sectionsHtml = visibleActs
-          .map((act) => {
-            const actMods = moduleEntries.filter((m) => (m.act ?? 0) === act.id);
-            const unlockedInAct = actMods.filter((m) => isModuleUnlocked(m));
-            const lockedInAct = actMods.filter((m) => !isModuleUnlocked(m));
+        const renderModRow = (term, accentColor, showDomainPill = false) => {
+          const metric = getCompactMetric(term);
+          const spec = MODULE_FUNCTION_SPECS[term.id];
+          const dom = spec ? MODULE_DOMAIN_MAP[spec.domain] : null;
+          const cleanCat = String(term.category || '').replace(/^ACT\s+[0-9IVX]+\s*·\s*/i, '');
+          const subLine = [spec?.role || cleanCat, term.reading].filter(Boolean).join(' · ');
+          const domPill =
+            showDomainPill && dom
+              ? `<span class="cdx-domain-pill" style="--dom-c:${esc(dom.color)}">${esc(dom.label)}</span>`
+              : '';
+          return `
+            <button
+              type="button"
+              class="cdx-row"
+              data-open-module="${esc(term.id)}"
+              data-module-id="${esc(term.id)}"
+              style="--row-accent:${esc(accentColor)}"
+            >
+              <span class="cdx-row-bar"></span>
+              <span class="cdx-row-main">
+                <span class="cdx-row-title">${esc(term.title)} ${domPill}</span>
+                <span class="cdx-row-sub">${esc(subLine || term.summary)}</span>
+              </span>
+              <span class="cdx-row-right">
+                <span class="cdx-metric-pill ${metric.cls}">${esc(metric.text)}</span>
+                <span class="cdx-chevron">›</span>
+              </span>
+            </button>
+          `;
+        };
 
-            const matchedUnlocked = unlockedInAct.filter((m) => matchesModule(m, q));
-            const includeLocked = !unlockedOnly && !q && lockedInAct.length > 0;
-
+        let sectionsHtml = '';
+        if (moduleSort === 'domain') {
+          const chFilter =
+            selectedChapter === 'all' ? null : ARCHIVE_CHAPTERS.find((c) => c.id === selectedChapter);
+          sectionsHtml = MODULE_DOMAINS.map((dom) => {
+            const inDom = moduleEntries
+              .filter((m) => (MODULE_FUNCTION_SPECS[m.id]?.domain || 'system') === dom.id)
+              .filter((m) => !chFilter || chFilter.actIds.includes(m.act ?? 0));
+            const unlockedInDom = inDom.filter((m) => isModuleUnlocked(m));
+            const lockedInDom = inDom.filter((m) => !isModuleUnlocked(m));
+            const matchedUnlocked = unlockedInDom.filter((m) => matchesModule(m, q));
+            const includeLocked = !unlockedOnly && !q && lockedInDom.length > 0;
             if (matchedUnlocked.length === 0 && !includeLocked) return '';
-
             shownUnlocked += matchedUnlocked.length;
-            if (includeLocked) shownLocked += lockedInAct.length;
+            if (includeLocked) shownLocked += lockedInDom.length;
 
-            const rowsHtml = matchedUnlocked
-              .map((term) => {
-                const metric = getCompactMetric(term);
-                const cleanCat = String(term.category || '').replace(/^ACT\s+[0-9IVX]+\s*·\s*/i, '');
-                const subLine = [cleanCat, term.reading].filter(Boolean).join(' · ');
-                return `
-                  <button
-                    type="button"
-                    class="cdx-row"
-                    data-open-module="${esc(term.id)}"
-                    data-module-id="${esc(term.id)}"
-                    style="--row-accent:${esc(act.color)}"
-                  >
-                    <span class="cdx-row-bar"></span>
-                    <span class="cdx-row-main">
-                      <span class="cdx-row-title">${esc(term.title)}</span>
-                      <span class="cdx-row-sub">${esc(subLine || term.summary)}</span>
-                    </span>
-                    <span class="cdx-row-right">
-                      <span class="cdx-metric-pill ${metric.cls}">${esc(metric.text)}</span>
-                      <span class="cdx-chevron">›</span>
-                    </span>
-                  </button>
-                `;
-              })
-              .join('');
-
+            const rowsHtml = matchedUnlocked.map((term) => renderModRow(term, dom.color, false)).join('');
             const lockedSummaryHtml = includeLocked
-              ? `
-                <div class="cdx-locked-summary">
-                  <span class="cdx-locked-ico">${svgIcon('lock', 'xs')}</span>
-                  <span class="cdx-locked-msg">
-                    ${
-                      unlockedInAct.length === 0
-                        ? `未解放モジュール ${lockedInAct.length}件（${esc(lockedInAct[0]?.unlockLabel || '進行で解放')}）`
-                        : `未解放モジュール あと${lockedInAct.length}件（進行で解放）`
-                    }
-                  </span>
-                </div>
-              `
+              ? `<div class="cdx-locked-summary"><span class="cdx-locked-ico">${svgIcon('lock', 'xs')}</span><span class="cdx-locked-msg">未解放モジュール あと${lockedInDom.length}件（進行で解放）</span></div>`
               : '';
 
             return `
-              <section class="cdx-group" data-act-group="${act.id}">
+              <section class="cdx-group" data-domain-group="${dom.id}">
                 <div class="cdx-group-head">
-                  <span class="cdx-group-roman" style="color:${esc(act.color)}">${esc(act.roman)}</span>
-                  <span class="cdx-group-title">${esc(act.title)}</span>
-                  <span class="cdx-group-cnt ${unlockedInAct.length > 0 ? 'has-unlocked' : ''}">${unlockedInAct.length}/${actMods.length}</span>
+                  <span class="cdx-group-roman" style="color:${esc(dom.color)}">${esc(dom.label)}</span>
+                  <span class="cdx-group-title">${esc(dom.desc)}</span>
+                  <span class="cdx-group-cnt ${unlockedInDom.length > 0 ? 'has-unlocked' : ''}">${unlockedInDom.length}/${inDom.length}</span>
                 </div>
                 <div class="cdx-group-rows">
                   ${rowsHtml}
@@ -472,8 +472,61 @@ export const codexModalMethods = {
               </section>
             `;
           })
-          .filter(Boolean)
-          .join('');
+            .filter(Boolean)
+            .join('');
+        } else {
+          const visibleActs = ACTS.filter((act) => {
+            if (selectedChapter !== 'all' && getChapterForActId(act.id).id !== selectedChapter) return false;
+            return moduleEntries.some((m) => (m.act ?? 0) === act.id);
+          });
+
+          sectionsHtml = visibleActs
+            .map((act) => {
+              const actMods = moduleEntries.filter((m) => (m.act ?? 0) === act.id);
+              const unlockedInAct = actMods.filter((m) => isModuleUnlocked(m));
+              const lockedInAct = actMods.filter((m) => !isModuleUnlocked(m));
+
+              const matchedUnlocked = unlockedInAct.filter((m) => matchesModule(m, q));
+              const includeLocked = !unlockedOnly && !q && lockedInAct.length > 0;
+
+              if (matchedUnlocked.length === 0 && !includeLocked) return '';
+
+              shownUnlocked += matchedUnlocked.length;
+              if (includeLocked) shownLocked += lockedInAct.length;
+
+              const rowsHtml = matchedUnlocked.map((term) => renderModRow(term, act.color, true)).join('');
+              const lockedSummaryHtml = includeLocked
+                ? `
+                  <div class="cdx-locked-summary">
+                    <span class="cdx-locked-ico">${svgIcon('lock', 'xs')}</span>
+                    <span class="cdx-locked-msg">
+                      ${
+                        unlockedInAct.length === 0
+                          ? `未解放モジュール ${lockedInAct.length}件（${esc(lockedInAct[0]?.unlockLabel || '進行で解放')}）`
+                          : `未解放モジュール あと${lockedInAct.length}件（進行で解放）`
+                      }
+                    </span>
+                  </div>
+                `
+                : '';
+
+              return `
+                <section class="cdx-group" data-act-group="${act.id}">
+                  <div class="cdx-group-head">
+                    <span class="cdx-group-roman" style="color:${esc(act.color)}">${esc(act.roman)}</span>
+                    <span class="cdx-group-title">${esc(act.title)}</span>
+                    <span class="cdx-group-cnt ${unlockedInAct.length > 0 ? 'has-unlocked' : ''}">${unlockedInAct.length}/${actMods.length}</span>
+                  </div>
+                  <div class="cdx-group-rows">
+                    ${rowsHtml}
+                    ${lockedSummaryHtml}
+                  </div>
+                </section>
+              `;
+            })
+            .filter(Boolean)
+            .join('');
+        }
 
         metaCountEl.textContent = q
           ? `「${searchQuery.trim()}」の検索結果：${shownUnlocked}件`
@@ -482,13 +535,24 @@ export const codexModalMethods = {
             : `${ARCHIVE_CHAPTERS.find((c) => c.id === selectedChapter)?.short || ''} · ${shownUnlocked}件取得済${shownLocked > 0 ? ` / 未解放${shownLocked}件` : ''}`;
 
         listHostEl.innerHTML =
-          sectionsHtml ||
-          `
-            <div class="cdx-empty">
-              <div class="cdx-empty-title">${q ? `「${esc(searchQuery.trim())}」に一致するモジュールがありません` : '該当する取得済モジュールがありません'}</div>
-              <button type="button" class="cdx-empty-reset" id="btn-cdx-reset-filter">フィルタをリセット</button>
-            </div>
-          `;
+          modSortBarHtml +
+          (sectionsHtml ||
+            `
+              <div class="cdx-empty">
+                <div class="cdx-empty-title">${q ? `「${esc(searchQuery.trim())}」に一致するモジュールがありません` : '該当する取得済モジュールがありません'}</div>
+                <button type="button" class="cdx-empty-reset" id="btn-cdx-reset-filter">フィルタをリセット</button>
+              </div>
+            `);
+
+        listHostEl.querySelectorAll('[data-mod-sort]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const nextSort = btn.dataset.modSort;
+            if (!nextSort || nextSort === moduleSort) return;
+            sound.playSwitch(true);
+            moduleSort = nextSort;
+            renderListHost();
+          });
+        });
       } else {
         // CS History Directory: Chronological Timeline (`年表順`) OR Chapter (`章順`)
         let shownUnlocked = 0;
@@ -690,6 +754,7 @@ export const codexModalMethods = {
 
     const openListView = ({ restoreScroll = true } = {}) => {
       this.diagramGroup.unmountAll();
+      this.inlineSemanticZoom.close({ silent: true });
       view = 'list';
       detailViewEl.classList.add('hidden');
       listViewEl.classList.remove('hidden');
@@ -704,6 +769,7 @@ export const codexModalMethods = {
 
     const openDetailView = () => {
       this.diagramGroup.unmountAll();
+      this.inlineSemanticZoom.close({ silent: true });
       view = 'detail';
       listViewEl.classList.add('hidden');
       detailViewEl.classList.remove('hidden');
@@ -816,17 +882,6 @@ export const codexModalMethods = {
           `
           : '';
 
-        const inspectBtnHtml =
-          forged && term.chipId
-            ? `
-              <div class="codex-inspect-row">
-                <button type="button" class="mini-inspect-btn" data-inspect-chip="${esc(term.chipId)}" data-from-module="${esc(term.id)}">
-                  ${svgIcon('search', 'xs')} あなたが設計した [${esc(forged.name || term.chipId)}] の内部回路を見る ▸
-                </button>
-              </div>
-            `
-            : '';
-
         const linkedCodexEntries = (term.codexIds || []).map((cid) => CODEX_ENTRIES[cid]).filter(Boolean);
         const codexCrossLinkHtml =
           linkedCodexEntries.length > 0
@@ -883,24 +938,44 @@ export const codexModalMethods = {
             `
             : '';
 
-        // Direct 1-tap Semantic Zoom button for both forged circuit chips (>=2 layers)
-        // AND Chapter 5–7 OS/UNIX/Compiler software modules running on live ARK8_OS_HW!
-        let szBtnHtml = '';
+        // Unified "あなたが作った回路" + inline paused Semantic Zoom section
+        // Works for ALL forged circuit chips (including 1-layer NAND) AND Ch.5–7 OS/UNIX/Compiler software on ARK8_OS_HW!
         let szTargetChip = null;
         let szCrtText = '';
-        if (term.chipId && buildSemanticZoomChain(term.chipId, customChips).length >= 2) {
+        let szSectionLabel = 'あなたが作った回路';
+        let szHint = '';
+        const chipChain = term.chipId ? buildSemanticZoomChain(term.chipId, customChips) : [];
+        if (chipChain.length >= 1) {
           szTargetChip = term.chipId;
-          szBtnHtml = `<button type="button" class="sz-launch-btn" data-cdx-sz="${esc(szTargetChip)}">${svgIcon('search', 'xs')} <span>このチップの実回路をセマンティックズーム（MOSFETまで潜る）</span></button>`;
+          szSectionLabel = isProvisionedOnly
+            ? `標準支給回路（${forged?.name || term.chipId}）`
+            : `あなたが作った回路（${forged?.name || term.chipId}）`;
+          szHint = chipChain.length >= 2 ? 'ピンチ・タップで深層へ' : '';
         } else if ((term.act ?? 0) >= 12 && customChips?.ARK8_OS_HW?.circuit) {
           szTargetChip = 'ARK8_OS_HW';
           const modStage = STAGES.find((s) => s.id === term.stageId);
           szCrtText = modStage?.asmProgramSpec?.targetCrt || term.title.split('（')[0];
-          szBtnHtml = `<button type="button" class="sz-launch-btn" data-cdx-sz="${esc(szTargetChip)}" data-cdx-sz-crt="${esc(szCrtText)}">${svgIcon('search', 'xs')} <span>このソフトが動く実機 ARK8_OS_HW をセマンティックズーム（MOSFETまで潜る）</span></button>`;
+          szSectionLabel = 'このソフトが動く実機（ARK8_OS_HW）';
+          szHint = 'ピンチ・タップで深層へ';
         }
 
+        const szSectionHtml = szTargetChip
+          ? `
+            <div class="cdx-detail-section sz-inline-section">
+              <div class="cdx-sec-lbl sz-inline-sec-lbl">
+                <span>${svgIcon('cpu', 'xs')} ${esc(szSectionLabel)}</span>
+                ${szHint ? `<span class="sz-inline-hint">${esc(szHint)}</span>` : ''}
+              </div>
+              <div class="sz-inline-host" id="cdx-sz-inline-host"></div>
+            </div>
+          `
+          : '';
+
+        const modSpec = MODULE_FUNCTION_SPECS[term.id] || null;
+        const modDom = modSpec ? MODULE_DOMAIN_MAP[modSpec.domain] : null;
         const cleanDetailCat = String(term.category || '').replace(/^ACT\s+[0-9IVX]+\s*·\s*/i, '');
         detailHostEl.innerHTML = `
-          <article class="cdx-article" data-module-id="${esc(term.id)}" style="--art-accent:${esc(act.color)}">
+          <article class="cdx-article" data-module-id="${esc(term.id)}" style="--art-accent:${esc(modDom?.color || act.color)}">
             <header class="cdx-art-head">
               <div class="cdx-art-kicker">
                 <span class="cdx-art-act" style="color:${esc(act.color)}">${esc(act.roman)}</span>
@@ -920,18 +995,23 @@ export const codexModalMethods = {
             </div>
 
             ${
-              term.analogy
+              modSpec?.fn || term.analogy
                 ? `
-                  <div class="gp-analogy-wrap cdx-art-analogy">
-                    <div class="gp-analogy-lbl">${svgIcon('lightbulb', 'xs')} たとえるなら</div>
-                    <div class="gp-analogy">${esc(term.analogy)}</div>
+                  <div class="cdx-fn-card">
+                    <div class="cdx-fn-head">
+                      <span class="cdx-fn-lbl">${svgIcon('layers', 'xs')} モジュールとしての機能</span>
+                      <span class="cdx-fn-badges">
+                        ${modDom ? `<span class="cdx-domain-pill is-lg" style="--dom-c:${esc(modDom.color)}">${esc(modDom.label)}</span>` : ''}
+                        ${modSpec?.role ? `<span class="cdx-fn-role">${esc(modSpec.role)}</span>` : ''}
+                      </span>
+                    </div>
+                    <p class="cdx-fn-text">${esc(modSpec?.fn || term.analogy)}</p>
                   </div>
                 `
                 : ''
             }
 
-            ${szBtnHtml}
-            ${inspectBtnHtml}
+            ${szSectionHtml}
             ${codexCrossLinkHtml}
             ${relatedHtml}
             ${pagerHtml}
@@ -940,6 +1020,43 @@ export const codexModalMethods = {
 
         // Mount ONLY this single article's live interactive canvas!
         this.diagramGroup.mountAll(detailHostEl);
+
+        // Mount unified inline real-circuit semantic zoom viewer (starts PAUSED by default!)
+        const szInlineHost = detailHostEl.querySelector('#cdx-sz-inline-host');
+        if (szInlineHost && szTargetChip) {
+          this.inlineSemanticZoom.mountInline(szInlineHost, szTargetChip, customChips, {
+            contextTitle: term.title,
+            crtText: szCrtText,
+            boardSwCount: szTargetChip === 'ARK8_OS_HW' ? 19446 : null,
+            onExpand: () => {
+              this.semanticZoom.open(szTargetChip, customChips, {
+                contextTitle: term.title,
+                crtText: szCrtText,
+                boardSwCount: szTargetChip === 'ARK8_OS_HW' ? 19446 : null,
+                closeLabel: '図鑑へ戻る',
+              });
+            },
+            onInspect:
+              forged && term.chipId
+                ? () => {
+                    this.openChipInspector(term.chipId, customChips, {
+                      onBack: () => {
+                        this.openCodex(saveOrUnlockedIds, {
+                          highlightIds,
+                          initialTab: 'modules',
+                          initialModuleId: term.id,
+                          onNextStage,
+                          nextStageLabel,
+                          onBackToVictory,
+                          onExportSilicon,
+                          onToast,
+                        });
+                      },
+                    });
+                  }
+                : null,
+          });
+        }
       } else {
         // CS History Detail Reader
         const entry = CODEX_ENTRIES[selectedId];
